@@ -4,7 +4,11 @@ import { findSimilar, getPart, listParts, lookUpParts, messagesOf, type Candidat
 import { keyOf, labelOf, partOf } from './candidates'
 
 /** Lets the user find a part, in the inventory or at TME. */
-defineProps<{ inventoryOnly?: boolean }>()
+const props = defineProps<{
+  inventoryOnly?: boolean
+  /** Ids of parts that make no sense to choose here. */
+  exclude?: string[]
+}>()
 const emit = defineEmits<{ choose: [candidate: Candidate] }>()
 
 const maxShown = 30
@@ -87,6 +91,7 @@ const searchInventory = () =>
   run(
     async (signal) =>
       (await listParts(search.value.trim(), signal))
+        .filter((part) => !props.exclude?.includes(part.id))
         // What the user has comes first, so that it isn't cut off.
         .sort((a, b) => Number(b.quantityInStock > 0) - Number(a.quantityInStock > 0))
         .map((part) => ({ existing: part, newPart: null })),

@@ -193,3 +193,17 @@ test('shows substitutes, suggests similar parts, and saves changes right away', 
   await flushPromises()
   expect(rows()).toEqual(['Use as substitute'])
 })
+
+test('offers only other parts as a new substitute', async () => {
+  const other = (id: string) => ({ ...timer, id, manufacturerPartNumber: `LM${id}` })
+  serve({
+    'GET /api/parts/1': () => json({ ...timer, substitutes: [other('2')] }),
+    'GET /api/parts': () => json([timer, other('2'), other('3')]),
+  })
+  const { page, button } = await open('/parts/1')
+
+  await button('Add another substitute').trigger('click')
+  await flushPromises()
+
+  expect(page.findAll('dialog.picker li').map((item) => item.text())).toEqual(['LM3: NE555 timer12 in stock'])
+})

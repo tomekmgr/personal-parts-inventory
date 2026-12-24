@@ -17,6 +17,9 @@ const suggestions = computed(() =>
   similar.value.filter((item) => item.id !== part.value.id && !part.value.substitutes.some((s) => s.id === item.id)),
 )
 
+/** The part itself and the substitutes that it already has can't be added. */
+const excluded = computed(() => [part.value.id, ...part.value.substitutes.map((item) => item.id)])
+
 async function change(work: () => Promise<void>) {
   busy.value = true
   try {
@@ -80,6 +83,6 @@ onMounted(async () => {
     <button type="button" :disabled="busy" @click="picker?.open(`Choose a substitute for ${numberOf(part)}`, '')">
       Add another substitute
     </button>
-    <PartPicker ref="picker" inventory-only @choose="choose" />
+    <PartPicker ref="picker" inventory-only :exclude="excluded" @choose="choose" />
   </section>
 </template>
