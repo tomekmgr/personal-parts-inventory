@@ -47,7 +47,7 @@ const bom = ref<Bom | null>(null)
 const columns = ref<Columns>(guessColumns([]))
 /** False after the file or its columns changed, until parts are looked for again. */
 const matched = ref(false)
-const bomLines = computed(() => (bom.value ? readLines(bom.value, columns.value) : { lines: [], leftOut: [] }))
+const bomLines = computed(() => (bom.value ? readLines(bom.value, columns.value) : { lines: [], leftOut: [], split: [] }))
 
 const columnLabels: Record<Field, string> = {
   references: 'References',
@@ -63,6 +63,27 @@ const withoutPart = computed(() => form.rows.filter((r) => !chosenOf(r)).length)
 const newParts = computed(
   () => new Set(form.rows.map(chosenOf).filter((c) => c?.newPart).map((c) => keyOf(c!))).size,
 )
+/**
+ * Warns about a part that lines with different values share, such as 100nF and 1uF.
+ * That usually comes from a link that was copied in the schematic and not changed.
+ */
+function sharedWarning(row: Row) {
+  const chosen = chosenOf(row)
+  if (!row.fromBom || !row.value || !chosen) return ''
+  const others = form.rows.filter(
+    (other) =>
+      other.fromBom &&
+      other.value &&
+      simplifyValue(other.value) !== simplifyValue(row.value) &&
+      chosenOf(other) &&
+      keyOf(chosenOf(other)!) === keyOf(chosen),
+  )
+  if (!others.length) return ''
+  const list = others.map((other) => `${describe(other)} (${other.value})`).join(', ')
+  return `Same part as ${list}, but this line is ${row.value}. Check the links.`
+}
+const simplifyValue = (value: string) => value.toLowerCase().replace(/\s/g, '')
+const warningFor = (row: Row) => (row.chosen < 0 ? row.warning : sharedWarning(row))
 const describe = (row: Row) => row.references || row.partNumber || row.value || `line ${form.rows.indexOf(row) + 1}`
 /** Without the KiCad library, which takes up space and says little. */
 const shortFootprint = (footprint: string) => footprint.slice(footprint.indexOf(':') + 1)
@@ -90,7 +111,7 @@ async function readFile(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
   matched.value = false
   bom.value = file ? readBom(await file.text()) : null
-  columns.value = guessColumns(bom.value?.header ?? [])
+  columns.value = guessColumns(bom.value?.header ?? [], bom.value?.rows)
   if (file && !form.name.trim()) form.name = file.name.replace(/\.[^.]+$/, '')
 }
 
@@ -250,6 +271,10 @@ onMounted(async () => {
           <template v-if="bomLines.leftOut.length">
             Left out, because they are marked “do not populate”: {{ bomLines.leftOut.join(', ') }}.
           </template>
+          <template v-if="bomLines.split.length">
+            Made one line for each component, because each has its own link: {{ bomLines.split.join('; ') }}. Check that
+            each got the right one.
+          </template>
         </p>
         <button
           type="button"
@@ -313,7 +338,7 @@ onMounted(async () => {
                 {{ labelOf(candidate) }}
               </option>
             </select>
-            <p v-if="row.warning && row.chosen < 0" class="out">{{ row.warning }}</p>
+            <p v-if="warningFor(row)" class="out">{{ warningFor(row) }}</p>
             <button type="button" class="quiet" :aria-label="`Find a part for ${describe(row)}`" @click="pick(row)">
               {{ row.candidates.length ? 'Find another part' : 'Find a part' }}
             </button>

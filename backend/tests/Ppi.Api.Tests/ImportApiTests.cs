@@ -327,6 +327,20 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
         Assert.All(found, f => Assert.Single(f.Matches));
     }
 
+    [Fact]
+    public async Task Treats_a_comma_in_a_number_like_the_point_that_TME_writes()
+    {
+        var number = UniqueNumber();
+
+        var matches = await MatchAsync(
+            new BomLineInput($"{number},115", [LinkTo($"{number}.115")])
+        );
+
+        var line = Assert.Single(matches.Lines);
+        Assert.False(line.Conflict);
+        Assert.NotEmpty(line.Candidates);
+    }
+
     private static string LinkTo(string number) =>
         $"https://www.tme.eu/pl/details/{number.ToLowerInvariant()}-tme/kondensatory/samsung/";
 

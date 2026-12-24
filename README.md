@@ -71,7 +71,9 @@ A project lists the parts that one board needs, and how many of each.
 4. Choose **Find parts**. The app looks in your inventory first, then at TME if you saved a key.
 5. Check the parts and save. Parts that are new are added to your inventory with 0 in stock. Lines without a part are kept, so you can choose one later.
 
-Lines marked "do not populate" are left out. If a line's part number and link are for different products, the app asks you to choose.
+Lines marked "do not populate" are left out. If a line's part number and link are for different products, the app asks you to choose. It also warns when lines with different values have the same part, which usually means that a link was copied and not changed.
+
+If a cell has one link for each reference, such as two links for `D1,D2`, each component gets its own line.
 
 You can also create a project without a file, and add its parts one by one.
 

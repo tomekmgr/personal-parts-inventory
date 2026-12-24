@@ -118,6 +118,43 @@ test('reads other separators, a title above the header, and one row per componen
   ])
 })
 
+test('reads links from the column where a part number is expected', () => {
+  const [blue, red] = [linkTo('blue-5%25'), linkTo('red')]
+  const bom = readBom(
+    `"Reference","Value","Qty","TME"\n"D1,D2","LED","2","${blue},${red}"\n"D3,D4,D5","LED","3","${blue}, ${red}"\n"J3","SWD","1",""\n`,
+  )
+  const columns = guessColumns(bom.header, bom.rows)
+  expect(columns.partNumber).toBeNull()
+
+  // The same lines, even if the user says that the column holds part numbers.
+  for (const partNumber of [null, 3]) {
+    const { lines, split } = readLines(bom, { ...columns, partNumber })
+    expect(lines.map((l) => [l.references, l.quantity, l.partNumber, l.links])).toEqual([
+      ['D1', 1, '', [blue]],
+      ['D2', 1, '', [red]],
+      ['D3,D4,D5', 3, '', [blue, red]],
+      ['J3', 1, '', []],
+    ])
+    expect(split).toEqual(['D1,D2'])
+  }
+})
+
+test('warns when lines with different values share a part', async () => {
+  const same = matches.lines[0]!
+  serve({
+    'POST /api/projects/match': () => json({ problems: [], lines: [same, same, matches.lines[3], matches.lines[3]] }),
+  })
+  const { page, button, labelled } = await openWithFile()
+  await button('Find parts').trigger('click')
+  await flushPromises()
+
+  expect(page.text()).toContain('Same part as C5 (2,2uF), but this line is 10uF.')
+  expect(page.text()).toContain('Same part as C1,C2 (10uF), but this line is 2,2uF.')
+
+  await labelled('Part for C5').setValue(-1)
+  expect(page.text()).not.toContain('Same part as')
+})
+
 test('creates a project from a KiCad file', async () => {
   serve({
     'POST /api/projects/match': () => json(matches),

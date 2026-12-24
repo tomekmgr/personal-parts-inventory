@@ -16,7 +16,7 @@ export interface BomLine {
   footprint: string
   partNumber: string
   quantity: number
-  /** Every web address on the line, whichever column it is in. */
+  /** Every web address on the line, whichever column it is in. One cell can hold several. */
   links: string[]
 }
 
@@ -50,14 +50,16 @@ const simplify = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu,
 /** KiCad writes "~" for an empty field. */
 const clean = (cell: string | undefined) => (cell === undefined || cell.trim() === '~' ? '' : cell.trim())
 
+const linkPattern = /https?:\/\/.*?(?=[\s,;]+https?:\/\/|\s|$)/gi
+const linksIn = (cell: string) => [...new Set(cell.match(linkPattern) ?? [])]
+
 /** Reads a CSV file, separated by commas, semicolons or tabs. */
 export function readBom(text: string): Bom {
   const content = text.replace(/^\uFEFF/, '')
   // The separator is the one that splits the file into the most cells per row at its header.
-  const best = [',', ';', '\t']
+  return [',', ';', '\t']
     .map((separator) => withHeader(readCells(content, separator)))
     .reduce((a, b) => (b.header.length > a.header.length ? b : a))
-  return best
 }
 
 /** Finds the header. Older KiCad exports start with a few lines about the file. */
@@ -101,12 +103,13 @@ function readCells(text: string, separator: string): string[][] {
 }
 
 /** Guesses what each column holds from its name. The user can correct it. */
-export function guessColumns(header: string[]): Columns {
+export function guessColumns(header: string[], rows: string[][] = []): Columns {
   const names = header.map(simplify)
   const find = (field: Field) => {
     for (const name of usualNames[field]) {
       const index = names.indexOf(name)
-      if (index >= 0) return index
+      // A column named after a shop can hold links to it. Those are read from any column.
+      if (index >= 0 && !(field === 'partNumber' && rows.some((row) => linksIn(row[index] ?? '').length))) return index
     }
     return null
   }
@@ -116,15 +119,26 @@ export function guessColumns(header: string[]): Columns {
 /**
  * Turns the rows into lines. Leaves out rows marked "do not populate", and returns their references.
  * Rows that differ only in their references become one line, for files that list each component.
+ * A row whose cell has one link for each reference becomes a line for each. Returns those references as `split`.
  */
-export function readLines({ rows }: Bom, columns: Columns): { lines: BomLine[]; leftOut: string[] } {
+export function readLines({ rows }: Bom, columns: Columns): { lines: BomLine[]; leftOut: string[]; split: string[] } {
   const lines = new Map<string, BomLine>()
   const leftOut: string[] = []
+  const split: string[] = []
+  const add = (line: BomLine) => {
+    const key = JSON.stringify([line.value, line.footprint, line.partNumber, line.links])
+    const same = lines.get(key)
+    if (same && line.references && same.references) {
+      same.references += `,${line.references}`
+      same.quantity += line.quantity
+    } else lines.set(same ? `${key}${lines.size}` : key, line)
+  }
+
   for (const row of rows) {
     const cell = (field: Field) => clean(columns[field] === null ? undefined : row[columns[field]])
     const references = cell('references')
     const value = cell('value')
-    const partNumber = cell('partNumber')
+    const partNumber = linksIn(cell('partNumber')).length ? '' : cell('partNumber')
     if (!references && !value && !partNumber) continue
 
     if (cell('dnp') && !/^(0|no?|false)$/i.test(cell('dnp'))) {
@@ -138,21 +152,26 @@ export function readLines({ rows }: Bom, columns: Columns): { lines: BomLine[]; 
       footprint: cell('footprint'),
       partNumber,
       quantity: readQuantity(cell('quantity'), references),
-      links: [...new Set(row.map(clean).filter((c) => /^https?:\/\//i.test(c)))],
+      links: [...new Set(row.flatMap(linksIn))],
     }
-    const key = JSON.stringify([value, line.footprint, partNumber, line.links])
-    const same = lines.get(key)
-    if (same && references && same.references) {
-      same.references += `,${references}`
-      same.quantity += line.quantity
-    } else lines.set(same ? `${key}${lines.size}` : key, line)
+    const parts = listReferences(references)
+    const linkEach = row.map(linksIn).find((links) => links.length > 1 && links.length === parts.length)
+    if (linkEach && line.quantity === parts.length) {
+      split.push(references)
+      const shared = line.links.filter((link) => !linkEach.includes(link))
+      parts.forEach((part, index) =>
+        add({ ...line, references: part, quantity: 1, links: [linkEach[index]!, ...shared] }),
+      )
+    } else add(line)
   }
-  return { lines: [...lines.values()], leftOut }
+  return { lines: [...lines.values()], leftOut, split }
 }
+
+const listReferences = (references: string) => references.split(/[\s,;]+/).filter(Boolean)
 
 /** The quantity, or else the number of references. */
 function readQuantity(quantity: string, references: string) {
   const amount = Number(quantity)
   if (quantity && Number.isInteger(amount) && amount > 0) return amount
-  return Math.max(1, references.split(/[\s,;]+/).filter(Boolean).length)
+  return Math.max(1, listReferences(references).length)
 }
