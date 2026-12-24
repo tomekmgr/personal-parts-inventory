@@ -76,6 +76,12 @@ onMounted(load)
         <td data-label="Boards">{{ progress(run) }}</td>
         <td data-label="Started">{{ dateOf(run) }}</td>
         <td class="actions">
+          <RouterLink
+            :to="`/assembly/new?from=${run.id}`"
+            class="button"
+            :aria-label="`Build ${run.projectName} again, like the run from ${dateOf(run)}`"
+            >Build again</RouterLink
+          >
           <button
             type="button"
             class="quiet"

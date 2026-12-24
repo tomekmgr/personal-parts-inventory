@@ -164,6 +164,24 @@ test('keeps the order of the last run, with or without a new file', () => {
   expect(summary(planSteps(changed, readIbom(ibomFile).footprints, previous).steps)).toEqual([...order, 'Bottom 1 R9'])
 })
 
+test('keeps steps of the same part apart if the last run had them apart', () => {
+  const resistor = line('R1, R2', 'resistor')
+  const part = { ...step('R1', 'Bottom').part!, id: resistor.part!.id }
+  const previous = [
+    { ...step('R1', 'Bottom'), part },
+    step('J1', 'Bottom'),
+    { ...step('R2', 'Bottom'), part },
+  ]
+  const lines = [resistor, line('J1', 'header')]
+  expect(summary(planSteps(project(...lines), null, previous).steps)).toEqual(['Bottom 1 R1', 'Bottom 1 J1', 'Bottom 1 R2'])
+
+  // A piece without a place joins the first step of its part.
+  const more = { ...resistor, quantity: 3 }
+  expect(summary(planSteps(project(more, lines[1]!), null, previous).steps)).toEqual([
+    'Bottom 2 R1', 'Bottom 1 J1', 'Bottom 1 R2',
+  ])
+})
+
 const fetchMock = vi.fn<typeof fetch>()
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -228,6 +246,7 @@ beforeEach(() => vi.stubGlobal('fetch', fetchMock))
 afterEach(() => {
   fetchMock.mockReset()
   vi.unstubAllGlobals()
+  localStorage.clear()
   document.body.innerHTML = ''
 })
 
@@ -292,7 +311,7 @@ test('undo takes back a lost part, a whole board and a new order', async () => {
   for (let i = 0; i < 4; i++) await click('Undo')
   expect(JSON.stringify(run)).toBe(before)
   expect(current()).toBe('Board 1: 1 × Part U1')
-  expect(wrapper.find('.page-head button').attributes('disabled')).toBeDefined()
+  expect(wrapper.findAll('.page-head button').at(-1)!.attributes('disabled')).toBeDefined()
   wrapper.unmount()
 })
 
@@ -353,6 +372,62 @@ test('asks for the file when a run has no picture', async () => {
   await vi.waitFor(() => expect(wrapper.find('.board').exists()).toBe(true))
   expect(sent[0]).toMatch(/^r\/drawing /)
   wrapper.unmount()
+})
+
+test('builds again with the flow of a chosen run', async () => {
+  const flow = (id: string, order: string[], boards: number): AssemblyRun => ({
+    ...newRun(), id,
+    boards: Array.from({ length: boards }, (_, index) => ({ number: index + 1, status: 'Works' })),
+    steps: order.map((references) => step(references, references === 'D1' ? 'Bottom' : 'Top')),
+  })
+  const order = ['J1', 'C1, C2, C3', 'U2', 'D1', 'U1']
+  const runs = [flow('new', [...order].reverse(), 9), flow('old', order, 4)]
+  const drawing = readIbom(ibomFile).drawing!
+  let started: { boards: number; steps: { session: string; references: string; quantity: number }[] } | undefined
+  let saved: unknown
+  fetchMock.mockImplementation(async (url, init) => {
+    if (init?.method === 'PUT') {
+      saved = [url, JSON.parse(init.body as string).data]
+      return new Response(null, { status: 204 })
+    }
+    if (init?.method === 'POST') {
+      started = JSON.parse(init.body as string)
+      return json(newRun(), 201)
+    }
+    if (String(url).endsWith('/drawing')) return json({ data: String(url).includes('/old/') ? JSON.stringify(drawing) : null })
+    if (url === '/api/projects') return json([{ id: 'p', name: 'Station' }])
+    if (url === '/api/projects/p') return json({ ...station, plannedQuantity: 0 })
+    if (url === '/api/assembly-runs')
+      return json(runs.map(({ id, boards }) => ({ id, projectId: 'p', projectName: 'Station', createdAt: '', boards: boards.length, finished: 0, setAside: 0 })))
+    return json(runs.find((run) => String(url).endsWith(`/${run.id}`)) ?? newRun())
+  })
+  const { wrapper } = await open('/assembly')
+  await wrapper.findAll('a.button').filter((link) => link.text() === 'Build again')[1]!.trigger('click')
+  await flushPromises()
+
+  expect(wrapper.find<HTMLSelectElement>('select').element.value).toBe('p')
+  expect(wrapper.find<HTMLInputElement>('#boards').element.value).toBe('4')
+  expect(wrapper.find('.notice').text()).toContain('Uses the sessions, mount order and board picture')
+  await wrapper.find('#boards').setValue('6')
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+
+  expect(started!.boards).toBe(6)
+  expect(summary(started!.steps)).toEqual(['Top 1 J1', 'Top 3 C1, C2, C3', 'Top 1 U2', 'Bottom 1 D1', 'Top 1 U1'])
+  expect(saved).toEqual(['/api/assembly-runs/r/drawing', JSON.stringify(drawing)])
+  wrapper.unmount()
+})
+
+test('remembers whether to work board by board', async () => {
+  serve(newRun())
+  const first = await open('/assembly/r')
+  await first.click('Same part')
+  first.wrapper.unmount()
+
+  const second = await open('/assembly/r')
+  await pressSpace()
+  expect(second.current()).toBe('Board 2: 1 × Part U1')
+  second.wrapper.unmount()
 })
 
 test('keeps the number of boards that was typed while the project loads', async () => {

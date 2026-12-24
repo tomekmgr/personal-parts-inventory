@@ -6,6 +6,8 @@ interface Place {
   reference: string
   session: Session
   rank: number[]
+  /** The step of the previous run that has it, or -1. */
+  before: number
 }
 
 export interface Plan {
@@ -34,7 +36,7 @@ function suggestPlace(footprint: Footprint): Place {
     if (['D', 'LED'].includes(kind)) return 4
     return kind === 'R' ? 2 : 3
   }
-  return { reference, session: throughHole ? 'Bottom' : side, rank: [group(), -pads] }
+  return { reference, session: throughHole ? 'Bottom' : side, rank: [group(), -pads], before: -1 }
 }
 
 /** Splits "C1, C2" and "C1-C3" into single references. */
@@ -59,7 +61,8 @@ function compareRanks(a: number[], b: number[]) {
 }
 
 /**
- * Makes the steps of a run: all pieces of one part in one session are one step.
+ * Makes the steps of a run: all pieces of one part in one session are one step,
+ * unless the previous run had them in separate steps.
  * Every piece that the project needs is in a step, so that the stock is right at the end.
  *
  * @param board The components from the iBOM file, or null to use the places of the previous run.
@@ -73,21 +76,37 @@ export function planSteps(project: Project, board: Footprint[] | null, previous:
   }
   previous.forEach((step, index) => {
     for (const reference of listReferences(step.references)) {
-      if (!board || places.has(reference)) places.set(reference, { reference, session: step.session, rank: [index, 0, 0] })
+      if (!board || places.has(reference)) {
+        places.set(reference, { reference, session: step.session, rank: [index, 0, 0], before: index })
+      }
     }
   })
+
+  /** The step of the previous run that a new piece joins, so that a part isn't split without a reason. */
+  const stepBefore = (line: ProjectLine, session: Session) => {
+    const references = listReferences(line.references)
+    return previous.findIndex(
+      (step) =>
+        step.session === session &&
+        (line.part
+          ? step.part?.id === line.part.id
+          : !step.part && listReferences(step.references).some((reference) => references.includes(reference))),
+    )
+  }
 
   type Step = AssemblyStepInput & { found: string[]; rank: number[] }
   const steps = new Map<string, Step>()
   const notOnBoard: string[] = []
   const inProject = new Set<string>()
   const add = (line: ProjectLine, place: Omit<Place, 'reference'>, quantity: number, references: string[]) => {
-    const key = `${place.session} ${line.part?.id ?? line.id}`
+    const before = place.before < 0 ? stepBefore(line, place.session) : place.before
+    const rank = place.before < 0 && before >= 0 ? [before, 0, 0] : place.rank
+    const key = `${place.session} ${line.part?.id ?? line.id} ${before}`
     const step = steps.get(key)
     if (step) {
       step.quantity += quantity
       step.found.push(...references)
-      if (compareRanks(place.rank, step.rank) < 0) step.rank = place.rank
+      if (compareRanks(rank, step.rank) < 0) step.rank = rank
     } else {
       const { value, part } = line
       steps.set(key, {
@@ -97,7 +116,7 @@ export function planSteps(project: Project, board: Footprint[] | null, previous:
         value,
         quantity,
         found: [...references],
-        rank: place.rank,
+        rank,
       })
     }
   }
@@ -117,8 +136,8 @@ export function planSteps(project: Project, board: Footprint[] | null, previous:
     // Pieces without a place on the board, such as a cable, go last. So do pieces that the file doesn't know.
     if (line.quantity > placed) {
       const before = previous.findIndex((step) => !step.references && step.part && step.part.id === line.part?.id)
-      const place = { session: previous[before]?.session ?? 'Bottom', rank: [before < 0 ? Infinity : before, 9, 0] } as const
-      add(line, { ...place, rank: [...place.rank] }, line.quantity - placed, missing)
+      const session = previous[before]?.session ?? 'Bottom'
+      add(line, { session, rank: [before < 0 ? Infinity : before, 9, 0], before }, line.quantity - placed, missing)
       notOnBoard.push(...missing)
     }
   }

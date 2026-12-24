@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import {
   adjustStock,
   arrangeSteps,
@@ -31,7 +31,8 @@ const stepId = ref('')
 /** Null if the run has none, undefined while it loads. */
 const drawing = shallowRef<Drawing | null>()
 /** Whether to finish a board before the next one, or to place a part on every board before the next part. */
-const walk = ref<'board' | 'part'>('board')
+const walk = ref<'board' | 'part'>(localStorage.getItem('assembly-walk') === 'part' ? 'part' : 'board')
+watch(walk, (value) => localStorage.setItem('assembly-walk', value))
 /** What takes back each change made on this page, newest last. */
 const undos = ref<(() => Promise<void>)[]>([])
 const placeButton = ref<HTMLButtonElement>()
@@ -317,7 +318,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 <template>
   <div v-if="run" class="page-head">
     <h1>{{ run.projectName }}, {{ run.boards.length }} {{ run.boards.length === 1 ? 'board' : 'boards' }}</h1>
-    <button type="button" :disabled="!undos.length" @click="undo">Undo</button>
+    <div class="buttons">
+      <RouterLink :to="`/assembly/new?from=${run.id}`" class="button">Build again</RouterLink>
+      <button type="button" :disabled="!undos.length" @click="undo">Undo</button>
+    </div>
   </div>
 
   <div v-if="errors.length" class="errors" role="alert">

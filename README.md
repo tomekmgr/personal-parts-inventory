@@ -98,7 +98,7 @@ An assembly run guides you through building a number of boards, and takes the pa
 4. When the top side is done, test the boards and mark them under **Test**. Boards that you set aside get no more parts.
 5. Go on with **Bottom side**, now or another day.
 
-The suggested order is fine-pitch chips first, and through-hole parts last, in the bottom session. Change it with the arrows, or click any part on the board or in the list to place it next. The project's next run starts with the same order, and doesn't need the file again.
+The suggested order is fine-pitch chips first, and through-hole parts last, in the bottom session. Change it with the arrows, or click any part on the board or in the list to place it next. To build the same board again, choose **Build again** on a run. It keeps the sessions, the order and the board, so you only enter the number of boards.
 
 **Undo** takes back what you did since you opened the page. **Lost one** takes a piece out of stock without placing it. If you place more than the stock says, the stock stays at 0 and the app asks you to count the part.
 

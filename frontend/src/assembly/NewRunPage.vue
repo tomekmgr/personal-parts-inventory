@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   getDrawing,
   getProject,
@@ -18,12 +18,13 @@ import {
 import { NotAnIbom, readIbom, type Board } from './ibom'
 import { planSteps } from './steps'
 
+const route = useRoute()
 const router = useRouter()
 const projects = ref<ProjectSummary[] | null>(null)
 const runs = ref<AssemblyRunSummary[]>([])
 const projectId = ref('')
 const project = ref<Project | null>(null)
-/** The project's last run, which knows the order the user likes. */
+/** The run that "Build again" was chosen for, or else the project's last run. Its flow is used again. */
 const previous = ref<AssemblyRun | null>(null)
 const boards = ref<number | ''>(1)
 /** The user's own number stays when the project's plan arrives or another project is chosen. */
@@ -48,6 +49,7 @@ async function load() {
   try {
     ;[projects.value, runs.value] = await Promise.all([listProjects(), listRuns()])
     errors.value = []
+    projectId.value = runs.value.find((run) => run.id === route.query.from)?.projectId ?? ''
   } catch (error) {
     errors.value = messagesOf(error)
   }
@@ -56,12 +58,13 @@ async function load() {
 watch(projectId, async (id) => {
   project.value = previous.value = null
   try {
-    const last = runs.value.find((run) => run.projectId === id)
+    const ofProject = runs.value.filter((run) => run.projectId === id)
+    const last = ofProject.find((run) => run.id === route.query.from) ?? ofProject[0]
     const [chosen, run] = await Promise.all([getProject(id), last ? getRun(last.id) : null])
     if (id !== projectId.value) return
     project.value = chosen
     previous.value = run
-    if (!boardsTyped.value) boards.value = Math.min(chosen.plannedQuantity || 1, 200)
+    if (!boardsTyped.value) boards.value = Math.min(chosen.plannedQuantity || run?.boards.length || 1, 200)
     errors.value = []
   } catch (error) {
     if (id === projectId.value) errors.value = messagesOf(error)
@@ -143,11 +146,11 @@ onMounted(load)
         />
       </div>
       <div class="full">
-        <label for="ibom">iBOM file</label>
+        <label for="ibom">{{ previous ? 'New iBOM file, only if the board has changed' : 'iBOM file' }}</label>
         <input id="ibom" type="file" accept=".html,.htm" aria-describedby="ibom-help" @change="readFile" />
         <p id="ibom-help" class="muted">
           <template v-if="previous">
-            Not needed if the board is the same as in your last run. Its sessions and mount order are used again.
+            Steps that you already have keep their session and order. New ones go to the end.
           </template>
           <template v-else>
             The HTML file from KiCad's InteractiveHtmlBom plugin. It says where each part is.
@@ -162,6 +165,11 @@ onMounted(load)
     <div v-else-if="plan" class="notice">
       <p v-if="!plan.steps.length">This project has no parts yet.</p>
       <p v-else>
+        <template v-if="previous">
+          Uses the sessions, mount order and board picture of your run from
+          {{ new Date(previous.createdAt).toLocaleDateString() }}, with {{ previous.boards.length }}
+          {{ previous.boards.length === 1 ? 'board' : 'boards' }}.
+        </template>
         <strong>{{ stepsIn('Top') }} steps for the top side, {{ stepsIn('Bottom') }} for the bottom.</strong>
         You can change the order at any time during the run.
       </p>
