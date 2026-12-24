@@ -23,67 +23,78 @@ public sealed class Part
     public DateTimeOffset UpdatedAt { get; private set; }
     public IReadOnlyCollection<PartVendor> Vendors => _vendors.AsReadOnly();
 
-    /// <summary>Creates a part, or returns every rule that the values break.</summary>
-    public static ErrorOr<Part> Create(
-        string? name,
-        int quantityInStock,
-        DateTimeOffset now,
-        string? manufacturerPartNumber = null,
-        string? manufacturer = null,
-        string? category = null,
-        string? package = null,
-        string? location = null,
-        string? notes = null
-    )
+    /// <summary>Creates a part, or returns every rule that the details break.</summary>
+    public static ErrorOr<Part> Create(PartDetails details, DateTimeOffset now)
     {
-        var part = new Part
-        {
-            Id = Guid.CreateVersion7(),
-            Name = Text.Clean(name) ?? "",
-            ManufacturerPartNumber = Text.Clean(manufacturerPartNumber),
-            Manufacturer = Text.Clean(manufacturer),
-            Category = Text.Clean(category),
-            Package = Text.Clean(package),
-            Location = Text.Clean(location),
-            Notes = Text.Clean(notes),
-            QuantityInStock = quantityInStock,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
+        var part = new Part { Id = Guid.CreateVersion7(), CreatedAt = now };
+        var updated = part.Update(details, now);
+        return updated.IsError ? updated.Errors : part;
+    }
+
+    /// <summary>Replaces the details, or changes nothing and returns every rule that they break.</summary>
+    public ErrorOr<Updated> Update(PartDetails details, DateTimeOffset now)
+    {
+        var name = Text.Clean(details.Name);
+        var manufacturerPartNumber = Text.Clean(details.ManufacturerPartNumber);
+        var manufacturer = Text.Clean(details.Manufacturer);
+        var category = Text.Clean(details.Category);
+        var package = Text.Clean(details.Package);
+        var location = Text.Clean(details.Location);
+        var notes = Text.Clean(details.Notes);
 
         List<Error> errors = [];
-        if (part.Name.Length == 0)
+        if (name is null)
         {
             errors.Add(PartErrors.NameRequired);
         }
 
-        if (quantityInStock < 0)
+        if (details.QuantityInStock is null)
+        {
+            errors.Add(PartErrors.QuantityRequired);
+        }
+        else if (details.QuantityInStock < 0)
         {
             errors.Add(PartErrors.QuantityNegative);
         }
 
-        Text.CheckLength(errors, part.Name, PartLimits.Name, "Part.Name", "name");
+        Text.CheckLength(errors, name, PartLimits.Name, "Part.Name", "name");
         Text.CheckLength(
             errors,
-            part.ManufacturerPartNumber,
+            manufacturerPartNumber,
             PartLimits.ShortText,
             "Part.ManufacturerPartNumber",
             "manufacturer part number"
         );
         Text.CheckLength(
             errors,
-            part.Manufacturer,
+            manufacturer,
             PartLimits.ShortText,
             "Part.Manufacturer",
             "manufacturer"
         );
-        Text.CheckLength(errors, part.Category, PartLimits.ShortText, "Part.Category", "category");
-        Text.CheckLength(errors, part.Package, PartLimits.ShortText, "Part.Package", "package");
-        Text.CheckLength(errors, part.Location, PartLimits.ShortText, "Part.Location", "location");
-        Text.CheckLength(errors, part.Notes, PartLimits.Notes, "Part.Notes", "notes");
+        Text.CheckLength(errors, category, PartLimits.ShortText, "Part.Category", "category");
+        Text.CheckLength(errors, package, PartLimits.ShortText, "Part.Package", "package");
+        Text.CheckLength(errors, location, PartLimits.ShortText, "Part.Location", "location");
+        Text.CheckLength(errors, notes, PartLimits.Notes, "Part.Notes", "notes");
 
-        return errors.Count > 0 ? errors : part;
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        Name = name!;
+        ManufacturerPartNumber = manufacturerPartNumber;
+        Manufacturer = manufacturer;
+        Category = category;
+        Package = package;
+        Location = location;
+        Notes = notes;
+        QuantityInStock = details.QuantityInStock!.Value;
+        UpdatedAt = now;
+        return Result.Updated;
     }
+
+    public void ClearVendors() => _vendors.Clear();
 
     /// <summary>
     /// Records that a vendor sells this part. The same vendor can be added again with a different SKU,

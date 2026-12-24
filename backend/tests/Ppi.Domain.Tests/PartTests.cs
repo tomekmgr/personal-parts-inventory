@@ -4,12 +4,15 @@ public sealed class PartTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
 
-    private static Part CreatePart() => Part.Create("NE555 timer", 12, Now).Value;
+    private static Part CreatePart() => Part.Create(new("NE555 timer", 12), Now).Value;
 
     [Fact]
     public void Create_trims_text_and_drops_blank_text()
     {
-        var part = Part.Create("  NE555 timer ", 12, Now, package: " DIP-8 ", notes: "  ").Value;
+        var part = Part.Create(
+            new("  NE555 timer ", 12, Package: " DIP-8 ", Notes: "  "),
+            Now
+        ).Value;
 
         Assert.Equal("NE555 timer", part.Name);
         Assert.Equal("DIP-8", part.Package);
@@ -23,7 +26,10 @@ public sealed class PartTests
     [Fact]
     public void Create_returns_every_broken_rule()
     {
-        var result = Part.Create(" ", -1, Now, category: new string('x', PartLimits.ShortText + 1));
+        var result = Part.Create(
+            new(" ", -1, Category: new string('x', PartLimits.ShortText + 1)),
+            Now
+        );
 
         Assert.True(result.IsError);
         Assert.Equal(
@@ -35,8 +41,36 @@ public sealed class PartTests
     [Fact]
     public void Create_accepts_text_at_the_limit()
     {
-        Assert.False(Part.Create(new string('x', PartLimits.Name), 0, Now).IsError);
-        Assert.True(Part.Create(new string('x', PartLimits.Name + 1), 0, Now).IsError);
+        Assert.False(Part.Create(new(new string('x', PartLimits.Name), 0), Now).IsError);
+        Assert.True(Part.Create(new(new string('x', PartLimits.Name + 1), 0), Now).IsError);
+    }
+
+    [Fact]
+    public void Update_replaces_every_detail()
+    {
+        var part = Part.Create(new("NE555 timer", 12, Location: "Drawer 3"), Now).Value;
+        var later = Now.AddDays(1);
+
+        var result = part.Update(new("NE555P", 7), later);
+
+        Assert.False(result.IsError);
+        Assert.Equal("NE555P", part.Name);
+        Assert.Equal(7, part.QuantityInStock);
+        Assert.Null(part.Location);
+        Assert.Equal(Now, part.CreatedAt);
+        Assert.Equal(later, part.UpdatedAt);
+    }
+
+    [Fact]
+    public void Update_changes_nothing_when_a_rule_is_broken()
+    {
+        var part = CreatePart();
+
+        var result = part.Update(new("NE555P", null), Now.AddDays(1));
+
+        Assert.Equal("Part.QuantityRequired", Assert.Single(result.Errors).Code);
+        Assert.Equal("NE555 timer", part.Name);
+        Assert.Equal(Now, part.UpdatedAt);
     }
 
     [Fact]

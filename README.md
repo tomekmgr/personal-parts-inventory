@@ -4,9 +4,9 @@ An app to keep track of your electronic components: what you have, how many, whe
 
 You run it on your own computer with Docker. Your data stays in a Postgres database next to the app.
 
-**Status:** this is the framework only. The app starts, creates its database tables and shows whether it is connected. You can't manage parts yet.
+**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price).
 
-**Planned:** a parts inventory with several vendors per part, projects that use your parts, a dashboard that shows how many of each project you can build and what is missing, and stock updates from vendor invoices.
+**Planned:** projects that use your parts, a dashboard that shows how many of each project you can build and what is missing, and stock updates from vendor invoices.
 
 ## Run it
 
@@ -81,6 +81,8 @@ Open <http://localhost:5173>. The frontend reloads as you edit and passes `/api`
 | Screens, with a fake API | `frontend` | `npm test` |
 | Whole app in a browser, against the running Docker app | `frontend` | `npx playwright install chromium` once, then `npm run test:e2e` |
 
+The browser test adds one part and removes it again. The vendors it uses, Mouser and TME, stay in the suggestions list.
+
 ### Change the database
 
 Edit the entities in `Ppi.Domain` and their table setup in `Ppi.Infrastructure/Configurations`, then create a migration. The app applies it the next time it starts.
@@ -95,8 +97,8 @@ dotnet ef migrations add DescribeYourChange --project src/Ppi.Infrastructure --s
 
 ```
 backend/src/Ppi.Domain               Entities and their rules
-backend/src/Ppi.Application          Use cases: commands, queries and their handlers
-backend/src/Ppi.Infrastructure       Database: EF Core context, table setup, migrations
+backend/src/Ppi.Application          Use cases: commands with their handlers, and queries
+backend/src/Ppi.Infrastructure       Database: EF Core context, table setup, migrations, query handlers
 backend/src/Ppi.Api                  Controllers and startup
 backend/tests/Ppi.Api.Tests          API, database and convention tests
 backend/tests/Ppi.Application.Tests  Tests of the dispatcher
@@ -113,9 +115,10 @@ Api uses Application and Infrastructure, Infrastructure uses Application, and Ap
 - Every class is `sealed`. A test checks this. It leaves out migrations, because `dotnet ef` generates them.
 - Entities check their own rules. Create them with their `Create` method, which returns `ErrorOr<T>`, and change them only through their methods.
 - Expected failures, such as invalid input, are returned as `ErrorOr` errors, not thrown as exceptions.
-- Each use case is a command (`ICommand<TResult>`) or a query (`IQuery<TResult>`) in `Ppi.Application`, with one handler that returns `ErrorOr<TResult>`. Command handlers go in `Ppi.Application`. Query handlers can also go in `Ppi.Infrastructure`, where they can use the database directly.
+- Each use case is a command (`ICommand<TResult>`) or a query (`IQuery<TResult>`) in `Ppi.Application`, with one handler that returns `ErrorOr<TResult>`. Command handlers go in `Ppi.Application`. Query handlers go in `Ppi.Infrastructure`, where they read the database directly.
+- Command handlers change data through the repositories in `Ppi.Domain`, and save once at the end with `IUnitOfWork`.
 - Scrutor registers the handlers. They must be `public`, or it skips them. A test checks this.
-- Controllers send commands and queries through `IDispatcher`, and turn errors into responses with `ToProblem()`. See `StatusController` for an example.
+- Controllers send commands and queries through `IDispatcher`, and turn errors into responses with `ToProblem()`. See `PartsController` for an example.
 - CSharpier formats the code when you build. On GitHub, the build fails if code isn't formatted.
 - Package versions are in `Directory.Packages.props`. Project files name packages without a version.
 - Map entities to tables with `IEntityTypeConfiguration` classes, not annotations.
