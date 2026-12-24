@@ -1,0 +1,108 @@
+# Personal Parts Inventory
+
+Keep track of your electronic components: what you have, how many, where they are, and which vendors sell them.
+
+You run it on your own computer with Docker. Your data stays in a Postgres database next to the app.
+
+**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price).
+
+**Planned:** projects that use your parts, a dashboard that shows how many of each project you can build and what is missing, and stock updates from vendor invoices.
+
+## Run it
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose.
+
+```sh
+git clone https://github.com/tomekmgr/personal-parts-inventory.git
+cd personal-parts-inventory
+docker compose up --build --detach
+```
+
+Open <http://localhost:8080>. The first start takes a few minutes, because it builds the app.
+
+| To | Run |
+| --- | --- |
+| Stop the app and keep your data | `docker compose down` |
+| Update to the latest version | `git pull`, then `docker compose up --build --detach` |
+| Delete the app **and all your data** | `docker compose down --volumes` |
+
+To back up your data to a file named `ppi.dump`:
+
+```sh
+docker compose exec db pg_dump -U ppi -Fc -f /tmp/ppi.dump ppi
+docker compose cp db:/tmp/ppi.dump ppi.dump
+```
+
+To restore it, replacing what the app holds now:
+
+```sh
+docker compose cp ppi.dump db:/tmp/ppi.dump
+docker compose exec db pg_restore -U ppi -d ppi --clean --if-exists /tmp/ppi.dump
+```
+
+If port 8080 or 5433 is taken, create a file named `.env` next to `compose.yaml` and choose others:
+
+```sh
+PPI_PORT=8090
+PPI_DB_PORT=5434
+```
+
+> [!WARNING]
+> The app has no sign-in. Docker publishes it only to your own computer (`127.0.0.1`). Don't expose it to a network or the internet.
+
+## Develop
+
+You also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Node.js 24](https://nodejs.org/).
+
+Start the database, the backend and the frontend, each in its own terminal from the repository root:
+
+```sh
+docker compose up db
+```
+
+```sh
+cd backend
+dotnet run --project src/Ppi.Api
+```
+
+```sh
+cd frontend
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173>. The frontend reloads as you edit and passes `/api` calls to the backend on port 5080. This uses the same database as the Docker app.
+
+### Tests
+
+| What | Where | Command |
+| --- | --- | --- |
+| API, against a temporary Postgres container (Docker must be running) | `backend` | `dotnet test` |
+| Screens, with a fake API | `frontend` | `npm test` |
+| Whole app in a browser, against the running Docker app | `frontend` | `npx playwright install chromium` once, then `npm run test:e2e` |
+
+The browser test adds one part and removes it again. The vendors it uses, Mouser and TME, stay in the suggestions list.
+
+### Change the database
+
+Edit the classes in `backend/src/Ppi.Api/Data`, then create a migration. The app applies it the next time it starts.
+
+```sh
+cd backend
+dotnet tool restore
+dotnet ef migrations add DescribeYourChange --project src/Ppi.Api --output-dir Data/Migrations
+```
+
+### Layout
+
+```
+backend/src/Ppi.Api          ASP.NET Core API (Data: tables, Parts: endpoints)
+backend/tests/Ppi.Api.Tests  API tests
+frontend/src                 Vue 3 + TypeScript app
+frontend/e2e                 Browser test
+compose.yaml, Dockerfile     How the app is packaged and run
+```
+
+## License
+
+[AGPL-3.0](LICENSE)
