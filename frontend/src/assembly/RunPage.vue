@@ -197,6 +197,8 @@ const mark = (number: number, status: BoardStatus) =>
       () => markBoard(props.id, number, status),
       () => markBoard(props.id, number, before),
     )
+    // The next session can already be open, on the board that was just set aside.
+    if (!active.value.includes(board.value)) selectOpen()
   })
 
 function arrange(rearranged: AssemblyStep[]) {
