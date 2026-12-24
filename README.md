@@ -1,0 +1,125 @@
+# Personal Parts Inventory
+
+An app to keep track of your electronic components: what you have, how many, where they are, and which vendors sell them.
+
+You run it on your own computer with Docker. Your data stays in a Postgres database next to the app.
+
+**Status:** this is the framework only. The app starts, creates its database tables and shows whether it is connected. You can't manage parts yet.
+
+**Planned:** a parts inventory with several vendors per part, projects that use your parts, a dashboard that shows how many of each project you can build and what is missing, and stock updates from vendor invoices.
+
+## Run it
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) with Compose.
+
+```sh
+git clone https://github.com/tomekmgr/personal-parts-inventory.git
+cd personal-parts-inventory
+docker compose up --build --detach
+```
+
+Open <http://localhost:8080>. The first start takes a few minutes, because it builds the app.
+
+| To | Run |
+| --- | --- |
+| Stop the app and keep your data | `docker compose down` |
+| Update to the latest version | `git pull`, then `docker compose up --build --detach` |
+| Delete the app **and all your data** | `docker compose down --volumes` |
+
+To back up your data to a file named `ppi.dump`:
+
+```sh
+docker compose exec db pg_dump -U ppi -Fc -f /tmp/ppi.dump ppi
+docker compose cp db:/tmp/ppi.dump ppi.dump
+```
+
+To restore it, replacing what the app holds now:
+
+```sh
+docker compose cp ppi.dump db:/tmp/ppi.dump
+docker compose exec db pg_restore -U ppi -d ppi --clean --if-exists /tmp/ppi.dump
+```
+
+If port 8080 or 5433 is taken, create a file named `.env` next to `compose.yaml` and choose others:
+
+```sh
+PPI_PORT=8090
+PPI_DB_PORT=5434
+```
+
+> [!WARNING]
+> The app has no sign-in. Docker publishes it only to your own computer (`127.0.0.1`). Don't expose it to a network or the internet.
+
+## Develop
+
+You also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Node.js 26](https://nodejs.org/).
+
+Start the database, the backend and the frontend, each in its own terminal from the repository root:
+
+```sh
+docker compose up db
+```
+
+```sh
+cd backend
+dotnet run --project src/Ppi.Api
+```
+
+```sh
+cd frontend
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173>. The frontend reloads as you edit and passes `/api` calls to the backend on port 5080. This uses the same database as the Docker app.
+
+### Tests
+
+| What | Where | Command |
+| --- | --- | --- |
+| Backend, partly against a temporary Postgres container (Docker must be running) | `backend` | `dotnet test` |
+| Screens, with a fake API | `frontend` | `npm test` |
+| Whole app in a browser, against the running Docker app | `frontend` | `npx playwright install chromium` once, then `npm run test:e2e` |
+
+### Change the database
+
+Edit the entities in `Ppi.Domain` and their table setup in `Ppi.Infrastructure/Configurations`, then create a migration. The app applies it the next time it starts.
+
+```sh
+cd backend
+dotnet tool restore
+dotnet ef migrations add DescribeYourChange --project src/Ppi.Infrastructure --startup-project src/Ppi.Api
+```
+
+### Layout
+
+```
+backend/src/Ppi.Domain               Entities and their rules
+backend/src/Ppi.Application          Use cases: commands, queries and their handlers
+backend/src/Ppi.Infrastructure       Database: EF Core context, table setup, migrations
+backend/src/Ppi.Api                  Controllers and startup
+backend/tests/Ppi.Api.Tests          API, database and convention tests
+backend/tests/Ppi.Application.Tests  Tests of the dispatcher
+backend/tests/Ppi.Domain.Tests       Tests of the domain rules
+frontend/src                         Vue 3 + TypeScript app
+frontend/e2e                         Browser test
+compose.yaml, Dockerfile             How the app is packaged and run
+```
+
+Api uses Application and Infrastructure, Infrastructure uses Application, and Application uses Domain.
+
+### Backend conventions
+
+- Every class is `sealed`. A test checks this. It leaves out migrations, because `dotnet ef` generates them.
+- Entities check their own rules. Create them with their `Create` method, which returns `ErrorOr<T>`, and change them only through their methods.
+- Expected failures, such as invalid input, are returned as `ErrorOr` errors, not thrown as exceptions.
+- Each use case is a command (`ICommand<TResult>`) or a query (`IQuery<TResult>`) in `Ppi.Application`, with one handler that returns `ErrorOr<TResult>`. Command handlers go in `Ppi.Application`. Query handlers can also go in `Ppi.Infrastructure`, where they can use the database directly.
+- Scrutor registers the handlers. They must be `public`, or it skips them. A test checks this.
+- Controllers send commands and queries through `IDispatcher`, and turn errors into responses with `ToProblem()`. See `StatusController` for an example.
+- CSharpier formats the code when you build. On GitHub, the build fails if code isn't formatted.
+- Package versions are in `Directory.Packages.props`. Project files name packages without a version.
+- Map entities to tables with `IEntityTypeConfiguration` classes, not annotations.
+
+## License
+
+[AGPL-3.0](LICENSE)

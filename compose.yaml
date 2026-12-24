@@ -1,0 +1,35 @@
+name: ppi
+
+# Ports are published on 127.0.0.1 only. The app has no sign-in, so don't open it to a network.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PPI_PORT:-8080}:8080"
+    environment:
+      ConnectionStrings__Ppi: Host=db;Database=ppi;Username=ppi;Password=ppi
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PPI_DB_PORT:-5433}:5432"
+    environment:
+      POSTGRES_DB: ppi
+      POSTGRES_USER: ppi
+      POSTGRES_PASSWORD: ppi
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the image's first-time setup answers on the local socket before it is ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ppi -d ppi"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:

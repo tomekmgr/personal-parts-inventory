@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Ppi.Api/Ppi.Api.csproj" />
+    <Project Path="src/Ppi.Application/Ppi.Application.csproj" />
+    <Project Path="src/Ppi.Domain/Ppi.Domain.csproj" />
+    <Project Path="src/Ppi.Infrastructure/Ppi.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Ppi.Api.Tests/Ppi.Api.Tests.csproj" />
+    <Project Path="tests/Ppi.Application.Tests/Ppi.Application.Tests.csproj" />
+    <Project Path="tests/Ppi.Domain.Tests/Ppi.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

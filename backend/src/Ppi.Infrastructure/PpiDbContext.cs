@@ -1,0 +1,14 @@
+using Microsoft.EntityFrameworkCore;
+using Ppi.Domain;
+
+namespace Ppi.Infrastructure;
+
+public sealed class PpiDbContext(DbContextOptions<PpiDbContext> options) : DbContext(options)
+{
+    public DbSet<Part> Parts => Set<Part>();
+    public DbSet<Vendor> Vendors => Set<Vendor>();
+    public DbSet<PartVendor> PartVendors => Set<PartVendor>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(PpiDbContext).Assembly);
+}
