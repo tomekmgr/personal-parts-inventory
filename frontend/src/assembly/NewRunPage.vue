@@ -181,8 +181,8 @@ onMounted(load)
         In the iBOM file but not in the project, so left out: {{ plan.notInProject.join(', ') }}.
       </p>
       <p v-if="linesWithoutPart">
-        {{ linesWithoutPart }} {{ linesWithoutPart === 1 ? 'line has' : 'lines have' }} no part from your inventory. You
-        can place them, but no stock changes.
+        {{ linesWithoutPart }} {{ linesWithoutPart === 1 ? 'part' : 'parts' }} not chosen from your inventory yet. You can
+        still place {{ linesWithoutPart === 1 ? 'it' : 'them' }}, but no stock changes.
       </p>
     </div>
 

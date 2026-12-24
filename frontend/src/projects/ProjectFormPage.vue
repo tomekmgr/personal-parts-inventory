@@ -61,6 +61,11 @@ const columnLabels: Record<Field, string> = {
 
 const chosenOf = (row: Row) => row.candidates[row.chosen]
 const withoutPart = computed(() => form.rows.filter((r) => !chosenOf(r)).length)
+/** Rows can share a part. Each row without one counts as a different part. */
+const differentParts = computed(
+  () => new Set(form.rows.map(chosenOf).filter((c) => !!c).map(keyOf)).size + withoutPart.value,
+)
+const piecesPerBoard = computed(() => form.rows.reduce((sum, row) => sum + (row.quantity || 0), 0))
 const newParts = computed(
   () => new Set(form.rows.map(chosenOf).filter((c) => c?.newPart).map((c) => keyOf(c!))).size,
 )
@@ -81,11 +86,11 @@ function sharedWarning(row: Row) {
   )
   if (!others.length) return ''
   const list = others.map((other) => `${describe(other)} (${other.value})`).join(', ')
-  return `Same part as ${list}, but this line is ${row.value}. Check the links.`
+  return `Same part as ${list}, but this one is ${row.value}. Check the links.`
 }
 const simplifyValue = (value: string) => value.toLowerCase().replace(/\s/g, '')
 const warningFor = (row: Row) => (row.chosen < 0 ? row.warning : sharedWarning(row))
-const describe = (row: Row) => row.references || row.partNumber || row.value || `line ${form.rows.indexOf(row) + 1}`
+const describe = (row: Row) => row.references || row.partNumber || row.value || `row ${form.rows.indexOf(row) + 1}`
 /** Without the KiCad library, which takes up space and says little. */
 const shortFootprint = (footprint: string) => footprint.slice(footprint.indexOf(':') + 1)
 const text = (value: string) => value.trim() || null
@@ -153,7 +158,7 @@ let picking: Row | null = null
 function pick(row: Row | null) {
   picking = row
   picker.value?.open(
-    `Choose a part for ${row ? describe(row) : 'a new line'}`,
+    `Choose a part for ${row ? describe(row) : 'this project'}`,
     row ? row.partNumber || row.value : '',
     row ? (chosenOf(row) ?? row.candidates[0]) : undefined,
   )
@@ -270,14 +275,14 @@ onMounted(async () => {
         </div>
         <p class="muted" role="status">
           <template v-if="bomLines.lines.length">
-            {{ count(bomLines.lines.length, 'line') }} found. Links to TME products are used from any column.
+            {{ count(bomLines.lines.length, 'row') }} found. Links to TME products are used from any column.
           </template>
-          <template v-else>No lines found. Check that the file is a CSV file, and that the columns are right.</template>
+          <template v-else>No rows found. Check that the file is a CSV file, and that the columns are right.</template>
           <template v-if="bomLines.leftOut.length">
             Left out, because they are marked “do not populate”: {{ bomLines.leftOut.join(', ') }}.
           </template>
           <template v-if="bomLines.split.length">
-            Made one line for each component, because each has its own link: {{ bomLines.split.join('; ') }}. Check that
+            Made one row for each component, because each has its own link: {{ bomLines.split.join('; ') }}. Check that
             each got the right one.
           </template>
         </p>
@@ -298,12 +303,12 @@ onMounted(async () => {
     </div>
     <p v-if="!form.rows.length" class="muted">No parts yet.</p>
     <p v-else class="muted" role="status">
-      {{ count(form.rows.length, 'line') }}.
+      {{ count(differentParts, 'different part') }}, {{ count(piecesPerBoard, 'piece') }} per board.
       <template v-if="newParts">
         Saving adds {{ count(newParts, 'new part') }} to your inventory, with 0 in stock.
       </template>
       <template v-if="withoutPart">
-        {{ count(withoutPart, 'line has', 'lines have') }} no part yet. You can save now and choose later.
+        {{ count(withoutPart, 'part') }} not chosen yet. You can save now and choose later.
       </template>
     </p>
 
@@ -325,7 +330,7 @@ onMounted(async () => {
               v-model="row.references"
               maxlength="4000"
               :title="row.references"
-              :aria-label="`References of line ${index + 1}`"
+              :aria-label="`References of row ${index + 1}`"
             />
           </td>
           <td data-label="Value">

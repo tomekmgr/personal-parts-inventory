@@ -109,17 +109,17 @@ You need your own free TME API key. [TME explains how to get one](https://develo
 
 ### Create a project from a KiCad BOM
 
-A project lists the parts that one board needs, and how many of each.
+A project lists the parts that one board needs, and how many of each. In the list of projects, **Different parts** counts each part once, and **Pieces per board** adds up how many go on one board.
 
 1. In KiCad's schematic editor, choose **Tools** > **Generate Bill of Materials**, and export a CSV file.
 2. In the app, open **Projects**, choose **New project**, and select the file.
 3. Check which column holds what. The app guesses it from the column names. Links to TME product pages work in any column.
 4. Choose **Find parts**. The app looks in your inventory first, then at TME if you saved a key.
-5. Check the parts and save. Parts that are new are added to your inventory with 0 in stock. Lines without a part are kept, so you can choose one later.
+5. Check the parts and save. Parts that are new are added to your inventory with 0 in stock. Rows without a part are kept, so you can choose one later.
 
-Lines marked "do not populate" are left out. If a line's part number and link are for different products, the app asks you to choose. It also warns when lines with different values have the same part, which usually means that a link was copied and not changed.
+Rows marked "do not populate" are left out. If a row's part number and link are for different products, the app asks you to choose. It also warns when rows with different values have the same part, which usually means that a link was copied and not changed.
 
-If a cell has one link for each reference, such as two links for `D1,D2`, each component gets its own line.
+If a cell has one link for each reference, such as two links for `D1,D2`, each component gets its own row.
 
 You can also create a project without a file, and add its parts one by one.
 
@@ -127,7 +127,7 @@ You can also create a project without a file, and add its parts one by one.
 
 The dashboard is the first page of the app.
 
-- **Can build** says how many boards of a project your stock is enough for, if no other project uses it. Lines without a part aren't counted.
+- **Can build** says how many boards of a project your stock is enough for, if no other project uses it. Parts that you haven't chosen yet aren't counted.
 - **Plan to build** is how many you want to build from now on. The app saves it when you leave the field or press Enter.
 - **Missing** lists what the plan still needs. Without a plan, it lists what one board needs.
 - **Parts to order** adds up what all your plans need, minus your stock.

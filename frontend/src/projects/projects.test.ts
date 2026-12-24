@@ -148,8 +148,8 @@ test('warns when lines with different values share a part', async () => {
   await button('Find parts').trigger('click')
   await flushPromises()
 
-  expect(page.text()).toContain('Same part as C5 (2,2uF), but this line is 10uF.')
-  expect(page.text()).toContain('Same part as C1,C2 (10uF), but this line is 2,2uF.')
+  expect(page.text()).toContain('Same part as C5 (2,2uF), but this one is 10uF.')
+  expect(page.text()).toContain('Same part as C1,C2 (10uF), but this one is 2,2uF.')
 
   await labelled('Part for C5').setValue(-1)
   expect(page.text()).not.toContain('Same part as')
@@ -172,7 +172,7 @@ test('creates a project from a KiCad file', async () => {
     links: [linkTo('stm32c031c6u6')],
   })
   expect(page.text()).toContain('The part number is STM32C071K6U6, but the link is for STM32C031C6U6.')
-  expect(page.text()).toContain('2 lines have no part yet')
+  expect(page.text()).toContain('2 parts not chosen yet')
   expect(page.text()).toContain('Saving adds 1 new part to your inventory')
 
   await labelled('Part for U1').setValue(0)
@@ -264,4 +264,22 @@ test('edits a project and chooses a part for a line that had none', async () => 
   expect(sent('PUT', '/api/projects/1').lines).toEqual([
     { references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, partId: 'conn', newPart: null },
   ])
+})
+
+test('lists how many parts and pieces a board has, and only mentions parts that are not chosen', async () => {
+  const summary = { notes: null, updatedAt: '' }
+  serve({
+    'GET /api/projects': () =>
+      json([
+        { ...summary, id: '1', name: 'Station', parts: 12, linesWithoutPart: 0, piecesPerBoard: 47 },
+        { ...summary, id: '2', name: 'Switch', parts: 5, linesWithoutPart: 1, piecesPerBoard: 9 },
+      ]),
+  })
+  const { page } = await open('/projects')
+
+  expect(page.findAll('th').map((th) => th.text())).toEqual(['Project', 'Different parts', 'Pieces per board', 'Actions'])
+  const [station, other] = page.findAll('tbody tr')
+  expect(station!.findAll('td.number').map((td) => td.text())).toEqual(['12', '47'])
+  expect(station!.text()).not.toContain('not chosen')
+  expect(other!.text()).toContain('1 part not chosen yet')
 })
