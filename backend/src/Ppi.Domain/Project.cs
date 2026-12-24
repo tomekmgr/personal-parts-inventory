@@ -1,0 +1,75 @@
+using ErrorOr;
+
+namespace Ppi.Domain;
+
+/// <summary>Something the user builds, with the parts that one board of it needs.</summary>
+public sealed class Project
+{
+    private readonly List<ProjectLine> _lines = [];
+
+    // For EF Core.
+    private Project() { }
+
+    public Guid Id { get; private set; }
+    public string Name { get; private set; } = null!;
+    public string? Notes { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset UpdatedAt { get; private set; }
+    public IReadOnlyCollection<ProjectLine> Lines => _lines.AsReadOnly();
+
+    /// <summary>Creates a project, or returns every rule that the values break.</summary>
+    public static ErrorOr<Project> Create(string? name, string? notes, DateTimeOffset now)
+    {
+        var project = new Project { Id = Guid.CreateVersion7(), CreatedAt = now };
+        var updated = project.Update(name, notes, now);
+        return updated.IsError ? updated.Errors : project;
+    }
+
+    /// <summary>Replaces the values, or changes nothing and returns every rule that they break.</summary>
+    public ErrorOr<Updated> Update(string? name, string? notes, DateTimeOffset now)
+    {
+        var cleanName = Text.Clean(name);
+        var cleanNotes = Text.Clean(notes);
+
+        List<Error> errors = [];
+        if (cleanName is null)
+        {
+            errors.Add(ProjectErrors.NameRequired);
+        }
+
+        Text.CheckLength(errors, cleanName, ProjectLimits.Name, "Project.Name", "name");
+        Text.CheckLength(errors, cleanNotes, ProjectLimits.Notes, "Project.Notes", "notes");
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        Name = cleanName!;
+        Notes = cleanNotes;
+        UpdatedAt = now;
+        return Result.Updated;
+    }
+
+    public void ClearLines() => _lines.Clear();
+
+    /// <summary>
+    /// Adds a line. Several lines can use the same part, and a line without a part is one
+    /// that the user still has to find a part for.
+    /// </summary>
+    public ErrorOr<ProjectLine> AddLine(ProjectLineDetails details, Part? part = null)
+    {
+        if (_lines.Count >= ProjectLimits.Lines)
+        {
+            return ProjectErrors.TooManyLines;
+        }
+
+        var position = _lines.Count == 0 ? 0 : _lines.Max(l => l.Position) + 1;
+        var created = ProjectLine.Create(Id, details, part, position);
+        if (!created.IsError)
+        {
+            _lines.Add(created.Value);
+        }
+
+        return created;
+    }
+}

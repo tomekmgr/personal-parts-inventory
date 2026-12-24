@@ -61,6 +61,22 @@ You need your own free TME API key. [TME explains how to get one](https://develo
 
 3. Check what was found, set the quantities and locations, and import. Parts that are already in your inventory are left out.
 
+### Create a project from a KiCad BOM
+
+A project lists the parts that one board needs, and how many of each.
+
+1. In KiCad's schematic editor, choose **Tools** > **Generate Bill of Materials**, and export a CSV file.
+2. In the app, open **Projects**, choose **New project**, and select the file.
+3. Check which column holds what. The app guesses it from the column names. Links to TME product pages work in any column.
+4. Choose **Find parts**. The app looks in your inventory first, then at TME if you saved a key.
+5. Check the parts and save. Parts that are new are added to your inventory with 0 in stock. Lines without a part are kept, so you can choose one later.
+
+Lines marked "do not populate" are left out. If a line's part number and link are for different products, the app asks you to choose.
+
+You can also create a project without a file, and add its parts one by one.
+
+### Your TME key
+
 The key is stored unencrypted in the app's database, so your backups contain it too. The app never shows it again after you save it.
 
 [TME's terms](https://developers.tme.eu/en/terms) apply to the data you import.
@@ -99,7 +115,7 @@ Open <http://localhost:5173>. The frontend reloads as you edit and passes `/api`
 | Screens, with a fake API | `frontend` | `npm test` |
 | Whole app in a browser, against the running Docker app | `frontend` | `npx playwright install chromium` once, then `npm run test:e2e` |
 
-The browser tests don't call TME. One adds one part and removes it again. The vendors it uses, Mouser and TME, stay in the suggestions list.
+The browser tests don't call TME. They add a part and a project, and remove them again. The vendors they use, Mouser and TME, stay in the suggestions list.
 
 ### Change the database
 

@@ -7,14 +7,23 @@ namespace Ppi.Application.Parts;
 
 public sealed record DeletePartCommand(Guid Id) : ICommand<Deleted>;
 
-public sealed class DeletePartCommandHandler(IPartRepository parts, IUnitOfWork unitOfWork)
-    : ICommandHandler<DeletePartCommand, Deleted>
+public sealed class DeletePartCommandHandler(
+    IPartRepository parts,
+    IProjectRepository projects,
+    IUnitOfWork unitOfWork
+) : ICommandHandler<DeletePartCommand, Deleted>
 {
     public async Task<ErrorOr<Deleted>> HandleAsync(DeletePartCommand command, CancellationToken ct)
     {
         if (await parts.FindAsync(command.Id, ct) is not { } part)
         {
             return PartErrors.NotFound;
+        }
+
+        var usedIn = await projects.FindNamesUsingPartAsync(part.Id, ct);
+        if (usedIn.Count > 0)
+        {
+            return PartErrors.UsedInProjects(usedIn);
         }
 
         parts.Remove(part);

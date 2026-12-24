@@ -22,6 +22,19 @@ internal sealed class PartRepository(PpiDbContext db) : IPartRepository
             .Distinct()
             .ToListAsync(ct);
 
+    public Task<List<Part>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        db.Parts.Where(p => ids.Contains(p.Id)).ToListAsync(ct);
+
+    public Task<List<Part>> FindByManufacturerPartNumbersAsync(
+        IReadOnlyCollection<string> numbers,
+        CancellationToken ct
+    ) =>
+        db
+            .Parts.Where(p => numbers.Contains(p.ManufacturerPartNumber!.ToUpper()))
+            .OrderBy(p => p.CreatedAt)
+            .ThenBy(p => p.Id)
+            .ToListAsync(ct);
+
     public void Add(Part part) => db.Parts.Add(part);
 
     public void Remove(Part part) => db.Parts.Remove(part);

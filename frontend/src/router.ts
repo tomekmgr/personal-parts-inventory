@@ -2,6 +2,8 @@ import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import ImportPage from './parts/ImportPage.vue'
 import PartFormPage from './parts/PartFormPage.vue'
 import PartsPage from './parts/PartsPage.vue'
+import ProjectFormPage from './projects/ProjectFormPage.vue'
+import ProjectsPage from './projects/ProjectsPage.vue'
 import SettingsPage from './settings/SettingsPage.vue'
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
@@ -13,6 +15,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/parts/new', component: PartFormPage },
       { path: '/parts/import', component: ImportPage },
       { path: '/parts/:id', component: PartFormPage, props: true },
+      { path: '/projects', component: ProjectsPage },
+      { path: '/projects/new', component: ProjectFormPage },
+      { path: '/projects/:id', component: ProjectFormPage, props: true },
       { path: '/settings', component: SettingsPage },
       { path: '/:path(.*)*', redirect: '/parts' },
     ],

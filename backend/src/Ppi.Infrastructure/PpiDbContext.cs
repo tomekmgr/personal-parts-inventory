@@ -8,6 +8,8 @@ public sealed class PpiDbContext(DbContextOptions<PpiDbContext> options) : DbCon
     public DbSet<Part> Parts => Set<Part>();
     public DbSet<Vendor> Vendors => Set<Vendor>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+    public DbSet<Project> Projects => Set<Project>();
+    public DbSet<ProjectLine> ProjectLines => Set<ProjectLine>();
     public DbSet<PartVendor> PartVendors => Set<PartVendor>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>

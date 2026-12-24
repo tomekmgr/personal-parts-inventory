@@ -69,7 +69,10 @@ public sealed class FakeTme : HttpMessageHandler
                 .. numbers
                     .Where(n => n.StartsWith("GEN-") && !n.EndsWith("-TME"))
                     .Select(n => Generated(n, n + "-TME")),
-                .. symbols.Where(s => s.EndsWith("-TME")).Select(s => Generated(s[..^4], s)),
+                // Symbols have slashes. The underscore is only how links write them.
+                .. symbols
+                    .Where(s => s.EndsWith("-TME") && !s.Contains('_'))
+                    .Select(s => Generated(s[..^4], s)),
             ]),
             "/products/parameters" => Elements(
                 symbols

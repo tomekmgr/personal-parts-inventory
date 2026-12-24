@@ -1,0 +1,363 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  createProject,
+  getProject,
+  matchBom,
+  messagesOf,
+  updateProject,
+  type BomMatches,
+  type Candidate,
+  type ProjectInput,
+} from '../api'
+import { guessColumns, readBom, readLines, type Bom, type Columns, type Field } from './bom'
+import { keyOf, labelOf } from './candidates'
+import PartPicker from './PartPicker.vue'
+
+const props = defineProps<{ id?: string }>()
+const router = useRouter()
+
+interface Row {
+  key: number
+  references: string
+  value: string
+  footprint: string
+  partNumber: string
+  /** An empty string while the field is cleared. */
+  quantity: number | ''
+  candidates: Candidate[]
+  /** Index of the chosen candidate, or -1 for none. */
+  chosen: number
+  /** Why the user should look at this line. */
+  warning: string
+  fromBom: boolean
+}
+
+const form = reactive({ name: '', notes: '', rows: [] as Row[] })
+const ready = ref(!props.id)
+const busy = ref<'match' | 'save' | null>(null)
+const errors = ref<string[]>([])
+const problems = ref<string[]>([])
+const errorBox = useTemplateRef('errorBox')
+const picker = useTemplateRef('picker')
+let nextKey = 0
+
+const bom = ref<Bom | null>(null)
+const columns = ref<Columns>(guessColumns([]))
+/** False after the file or its columns changed, until parts are looked for again. */
+const matched = ref(false)
+const bomLines = computed(() => (bom.value ? readLines(bom.value, columns.value) : { lines: [], leftOut: [] }))
+
+const columnLabels: Record<Field, string> = {
+  references: 'References',
+  quantity: 'Quantity per board',
+  value: 'Value',
+  footprint: 'Footprint',
+  partNumber: 'Part number',
+  dnp: 'Do not populate',
+}
+
+const chosenOf = (row: Row) => row.candidates[row.chosen]
+const withoutPart = computed(() => form.rows.filter((r) => !chosenOf(r)).length)
+const newParts = computed(
+  () => new Set(form.rows.map(chosenOf).filter((c) => c?.newPart).map((c) => keyOf(c!))).size,
+)
+const describe = (row: Row) => row.references || row.partNumber || row.value || `line ${form.rows.indexOf(row) + 1}`
+/** Without the KiCad library, which takes up space and says little. */
+const shortFootprint = (footprint: string) => footprint.slice(footprint.indexOf(':') + 1)
+const text = (value: string) => value.trim() || null
+
+function count(amount: number, one: string, many = `${one}s`) {
+  return `${amount} ${amount === 1 ? one : many}`
+}
+
+async function run(action: 'match' | 'save', work: () => Promise<void>) {
+  busy.value = action
+  errors.value = []
+  try {
+    await work()
+  } catch (error) {
+    errors.value = messagesOf(error)
+    await nextTick()
+    errorBox.value?.focus()
+  } finally {
+    busy.value = null
+  }
+}
+
+async function readFile(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  matched.value = false
+  bom.value = file ? readBom(await file.text()) : null
+  columns.value = guessColumns(bom.value?.header ?? [])
+  if (file && !form.name.trim()) form.name = file.name.replace(/\.[^.]+$/, '')
+}
+
+function warningOf({ conflict, partNumber, linkNumber }: BomMatches['lines'][number]) {
+  if (!conflict) return ''
+  return partNumber && linkNumber && partNumber !== linkNumber
+    ? `The part number is ${partNumber}, but the link is for ${linkNumber}. Choose the right one.`
+    : 'The links are for different products. Choose the right one.'
+}
+
+const findParts = () =>
+  run('match', async () => {
+    const { lines } = bomLines.value
+    const result = await matchBom(lines.map((l) => ({ partNumber: text(l.partNumber), links: l.links })))
+    const rows = lines.map((line, index): Row => {
+      const match = result.lines[index]!
+      return {
+        key: nextKey++,
+        references: line.references,
+        value: line.value,
+        footprint: line.footprint,
+        partNumber: match.partNumber ?? '',
+        quantity: line.quantity,
+        candidates: match.candidates,
+        chosen: match.candidates.length && !match.conflict ? 0 : -1,
+        warning: warningOf(match),
+        fromBom: true,
+      }
+    })
+    form.rows = [...rows, ...form.rows.filter((r) => !r.fromBom)]
+    problems.value = result.problems
+    matched.value = true
+  })
+
+/** The line that the picker is open for. Null adds a new line. */
+let picking: Row | null = null
+
+function pick(row: Row | null) {
+  picking = row
+  picker.value?.open(row ? describe(row) : 'a new line', row ? row.partNumber || row.value : '')
+}
+
+function choose(candidate: Candidate) {
+  if (!picking) {
+    form.rows.push({
+      key: nextKey++,
+      references: '',
+      value: '',
+      footprint: '',
+      partNumber: '',
+      quantity: 1,
+      candidates: [candidate],
+      chosen: 0,
+      warning: '',
+      fromBom: false,
+    })
+    return
+  }
+
+  const known = picking.candidates.findIndex((c) => keyOf(c) === keyOf(candidate))
+  picking.chosen = known >= 0 ? known : picking.candidates.push(candidate) - 1
+}
+
+function toInput(): ProjectInput {
+  return {
+    name: form.name,
+    notes: text(form.notes),
+    lines: form.rows.map((row) => ({
+      references: text(row.references),
+      value: text(row.value),
+      footprint: text(row.footprint),
+      partNumber: text(row.partNumber),
+      quantity: row.quantity || 0,
+      partId: chosenOf(row)?.existing?.id ?? null,
+      newPart: chosenOf(row)?.newPart ?? null,
+    })),
+  }
+}
+
+const save = () =>
+  run('save', async () => {
+    await (props.id ? updateProject(props.id, toInput()) : createProject(toInput()))
+    await router.push('/projects')
+  })
+
+onMounted(async () => {
+  if (!props.id) return
+  try {
+    const project = await getProject(props.id)
+    form.name = project.name
+    form.notes = project.notes ?? ''
+    form.rows = project.lines.map((line) => ({
+      key: nextKey++,
+      references: line.references ?? '',
+      value: line.value ?? '',
+      footprint: line.footprint ?? '',
+      partNumber: line.partNumber ?? '',
+      quantity: line.quantity,
+      candidates: line.part ? [{ existing: line.part, newPart: null }] : [],
+      chosen: line.part ? 0 : -1,
+      warning: '',
+      fromBom: false,
+    }))
+    ready.value = true
+  } catch (error) {
+    errors.value = messagesOf(error)
+  }
+})
+</script>
+
+<template>
+  <h1>{{ id ? 'Edit project' : 'New project' }}</h1>
+
+  <div v-if="errors.length" ref="errorBox" class="errors" role="alert" tabindex="-1">
+    <p v-for="message in errors" :key="message">{{ message }}</p>
+  </div>
+  <p v-if="!ready && !errors.length" class="muted">Loading project…</p>
+  <RouterLink v-if="!ready && errors.length" to="/projects" class="button">Back to projects</RouterLink>
+
+  <form v-if="ready" @submit.prevent="save">
+    <div class="fields">
+      <label class="wide">
+        Name
+        <input v-model="form.name" required maxlength="200" placeholder="Weather station" />
+      </label>
+      <label class="full">Notes <textarea v-model="form.notes" maxlength="4000" rows="2"></textarea></label>
+    </div>
+
+    <section v-if="!id" aria-labelledby="bom-title">
+      <h2 id="bom-title">KiCad bill of materials</h2>
+      <p id="bom-help" class="muted">
+        Optional. In KiCad's schematic editor, choose Tools, then Generate Bill of Materials, and export a CSV file.
+      </p>
+      <label>
+        CSV file
+        <input type="file" accept=".csv,.tsv,.txt,text/csv" aria-describedby="bom-help" @change="readFile" />
+      </label>
+
+      <template v-if="bom">
+        <h3>Which column holds what?</h3>
+        <div class="fields">
+          <label v-for="(label, field) in columnLabels" :key="field">
+            {{ label }}
+            <select v-model="columns[field]" @change="matched = false">
+              <option :value="null">Not in this file</option>
+              <option v-for="(name, index) in bom.header" :key="index" :value="index">
+                {{ name || `Column ${index + 1}` }}
+              </option>
+            </select>
+          </label>
+        </div>
+        <p class="muted" role="status">
+          <template v-if="bomLines.lines.length">
+            {{ count(bomLines.lines.length, 'line') }} found. Links to TME products are used from any column.
+          </template>
+          <template v-else>No lines found. Check that the file is a CSV file, and that the columns are right.</template>
+          <template v-if="bomLines.leftOut.length">
+            Left out, because they are marked “do not populate”: {{ bomLines.leftOut.join(', ') }}.
+          </template>
+        </p>
+        <button
+          type="button"
+          :class="{ primary: !matched }"
+          :disabled="busy !== null || !bomLines.lines.length"
+          @click="findParts"
+        >
+          {{ busy === 'match' ? 'Finding parts…' : matched ? 'Find parts again' : 'Find parts' }}
+        </button>
+      </template>
+    </section>
+
+    <h2>Parts for one board</h2>
+    <div v-for="problem in problems" :key="problem" class="notice">
+      Only your inventory was searched. {{ problem }}
+    </div>
+    <p v-if="!form.rows.length" class="muted">No parts yet.</p>
+    <p v-else class="muted" role="status">
+      {{ count(form.rows.length, 'line') }}.
+      <template v-if="newParts">
+        Saving adds {{ count(newParts, 'new part') }} to your inventory, with 0 in stock.
+      </template>
+      <template v-if="withoutPart">
+        {{ count(withoutPart, 'line has', 'lines have') }} no part yet. You can save now and choose later.
+      </template>
+    </p>
+
+    <table v-if="form.rows.length" class="parts lines">
+      <thead>
+        <tr>
+          <th scope="col">References</th>
+          <th scope="col">Value</th>
+          <th scope="col">Part</th>
+          <th scope="col" class="number">In stock</th>
+          <th scope="col">Per board</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="(row, index) in form.rows" :key="row.key">
+          <td>
+            <input
+              v-model="row.references"
+              maxlength="4000"
+              :title="row.references"
+              :aria-label="`References of line ${index + 1}`"
+            />
+          </td>
+          <td data-label="Value">
+            {{ row.value }}
+            <span v-if="row.footprint" class="muted footprint" :title="row.footprint">{{
+              shortFootprint(row.footprint)
+            }}</span>
+          </td>
+          <td class="choice">
+            <select v-model="row.chosen" :aria-label="`Part for ${describe(row)}`" :class="{ out: row.chosen < 0 }">
+              <option :value="-1">
+                No part yet{{ row.partNumber && !row.candidates.length ? ` (${row.partNumber})` : '' }}
+              </option>
+              <option v-for="(candidate, option) in row.candidates" :key="keyOf(candidate)" :value="option">
+                {{ labelOf(candidate) }}
+              </option>
+            </select>
+            <p v-if="row.warning && row.chosen < 0" class="out">{{ row.warning }}</p>
+            <button type="button" class="quiet" :aria-label="`Find a part for ${describe(row)}`" @click="pick(row)">
+              {{ row.candidates.length ? 'Find another part' : 'Find a part' }}
+            </button>
+          </td>
+          <td data-label="In stock" class="number">
+            <template v-if="chosenOf(row)?.existing">
+              {{ chosenOf(row)!.existing!.quantityInStock.toLocaleString() }}
+            </template>
+            <template v-else-if="chosenOf(row)">New</template>
+          </td>
+          <td data-label="Per board">
+            <input
+              v-model="row.quantity"
+              type="number"
+              required
+              min="1"
+              max="1000000"
+              step="1"
+              :aria-label="`Quantity per board of ${describe(row)}`"
+            />
+          </td>
+          <td class="actions">
+            <button
+              type="button"
+              class="quiet"
+              :aria-label="`Remove ${describe(row)}`"
+              @click="form.rows.splice(index, 1)"
+            >
+              Remove
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <button type="button" class="add" @click="pick(null)">Add a part</button>
+
+    <div class="buttons end">
+      <button type="submit" class="primary" :disabled="busy !== null || (!!bom && !matched)">
+        {{ busy === 'save' ? 'Saving…' : 'Save project' }}
+      </button>
+      <RouterLink to="/projects" class="button">Cancel</RouterLink>
+      <span v-if="bom && !matched" class="muted" role="status">Choose “Find parts” before you save.</span>
+    </div>
+  </form>
+
+  <PartPicker ref="picker" @choose="choose" />
+</template>

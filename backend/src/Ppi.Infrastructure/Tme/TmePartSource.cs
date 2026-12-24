@@ -90,6 +90,29 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
         }
     }
 
+    public IReadOnlyList<string> ReadLink(string? link)
+    {
+        if (
+            !Uri.TryCreate(link?.Trim(), UriKind.Absolute, out var uri)
+            || !(uri.Host == "tme.eu" || uri.Host.EndsWith(".tme.eu", StringComparison.Ordinal))
+        )
+        {
+            return [];
+        }
+
+        // Such as /pl/details/24aa02e48t-i_ot/pamieci-eeprom-szeregowe/microchip-technology/.
+        var path = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var details = Array.IndexOf(path, "details");
+        if (details < 0 || details + 1 >= path.Length)
+        {
+            return [];
+        }
+
+        var symbol = Uri.UnescapeDataString(path[details + 1]).ToUpperInvariant();
+        // An underscore usually stands for a slash, but it can also be part of the symbol.
+        return symbol.Contains('_') ? [symbol.Replace('_', '/'), symbol] : [symbol];
+    }
+
     /// <summary>Gets an access token, or null if TME doesn't accept the key.</summary>
     private async Task<string?> SignInAsync(ApiKey key, CancellationToken ct)
     {
@@ -125,13 +148,13 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
         foreach (var batch in numbers.Chunk(BatchSize))
         {
             var products = await GetAsync<TmeProduct>("/products", parameter, batch, ct);
-            var byNumber = batch.ToLookup(Simplify);
+            var byNumber = batch.ToLookup(PartNumbers.Simplify);
             foreach (var product in products)
             {
                 // TME doesn't say which number a product answers, so compare them.
                 var answers = (product.ManufacturerSymbols ?? [])
                     .Append(product.Symbol)
-                    .Select(Simplify)
+                    .Select(PartNumbers.Simplify)
                     .Distinct()
                     .SelectMany(number => byNumber[number]);
                 found.AddRange(answers.Select(number => (number, product)));
@@ -257,10 +280,6 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
     /// <summary>The product's page. TME writes "24AA02E48T-I/OT" as "24aa02e48t-i_ot" there.</summary>
     private static string PageOf(string symbol) =>
         $"https://www.tme.eu/en/details/{Uri.EscapeDataString(symbol.ToLowerInvariant().Replace('/', '_'))}/";
-
-    /// <summary>Letters and digits only, because vendors write "LM358D/NOPB" in different ways.</summary>
-    private static string Simplify(string number) =>
-        string.Concat(number.Where(char.IsLetterOrDigit)).ToUpperInvariant();
 
     private static string? Shorten(string? text, int maxLength) =>
         string.IsNullOrWhiteSpace(text) ? null
