@@ -12,11 +12,11 @@ const board = {
 test('builds boards from an iBOM file and takes the parts out of stock', async ({ page }) => {
   const id = Date.now()
   const part = await (
-    await page.request.post('/api/parts', { data: { name: `Test part ${id}`, quantityInStock: 10, vendors: [] } })
+    await page.request.post('/api/parts', { data: { name: `Assembly part ${id}`, quantityInStock: 10, vendors: [] } })
   ).json()
   const project = await (
     await page.request.post('/api/projects', {
-      data: { name: `Test board ${id}`, lines: [{ quantity: 3, references: 'C1,C2,C3', partId: part.id }] },
+      data: { name: `Assembly board ${id}`, lines: [{ quantity: 3, references: 'C1,C2,C3', partId: part.id }] },
     })
   ).json()
   const stock = async () => (await (await page.request.get(`/api/parts/${part.id}`)).json()).quantityInStock

@@ -44,3 +44,5 @@ public sealed record MountOrderStepInput(
 public sealed record BoardStatusInput(
     [property: JsonConverter(typeof(JsonStringEnumConverter<BoardStatus>))] BoardStatus? Status
 );
+
+public sealed record DrawingInput(string? Data);

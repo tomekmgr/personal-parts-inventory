@@ -104,6 +104,37 @@ public sealed class AssemblyRunsController(IDispatcher dispatcher) : ControllerB
             )
         );
 
+    /// <summary>Gets the picture of the board. It never changes with the progress of the run.</summary>
+    [HttpGet("{id:guid}/drawing")]
+    public async Task<ActionResult<DrawingDto>> GetDrawing(
+        Guid id,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchQueryAsync(
+            new GetDrawingQuery(id),
+            cancellationToken
+        );
+        return result.Match<ActionResult<DrawingDto>>(
+            drawing => drawing,
+            errors => errors.ToProblem()
+        );
+    }
+
+    [HttpPut("{id:guid}/drawing")]
+    public async Task<IActionResult> SaveDrawing(
+        Guid id,
+        DrawingInput input,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new SaveDrawingCommand(id, input.Data),
+            cancellationToken
+        );
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {

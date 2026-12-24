@@ -1,4 +1,5 @@
 import LZString from 'lz-string'
+import { readDrawing, type Drawing, type IbomDrawing } from './drawing'
 
 /** One component on the board, as InteractiveHtmlBom lists it. */
 export interface Footprint {
@@ -24,14 +25,20 @@ interface PcbData {
   bom: { skipped?: number[] }
 }
 
+export interface Board {
+  footprints: Footprint[]
+  /** Null if the file lacks something that it takes to draw the board. A run works without it. */
+  drawing: Drawing | null
+}
+
 /** The file isn't an InteractiveHtmlBom page, or one that can't be read. */
 export class NotAnIbom extends Error {}
 
 /**
  * Reads the board from an InteractiveHtmlBom page. The page's own scripts are never run.
- * Leaves out what the page doesn't list as a part, such as logos.
+ * The footprints leave out what the page doesn't list as a part, such as logos.
  */
-export function readIbom(html: string): Footprint[] {
+export function readIbom(html: string): Board {
   const compressed = html.match(/^var pcbdata = JSON\.parse\(LZString\.decompressFromBase64\("([^"]+)"\)\)/m)
   // The data isn't compressed if the user switched that off.
   const plain = html.match(/^var pcbdata = (\{.*\});?\s*$/m)
@@ -42,7 +49,7 @@ export function readIbom(html: string): Footprint[] {
   try {
     data = JSON.parse(text) as PcbData
     const skipped = new Set(data.bom.skipped)
-    return data.footprints
+    const footprints: Footprint[] = data.footprints
       .filter((footprint, index) => footprint.pads.length && !skipped.has(index))
       .map(({ ref, layer, bbox, pads }) => ({
         reference: ref,
@@ -52,8 +59,17 @@ export function readIbom(html: string): Footprint[] {
         pitch: smallestDistance(pads.map((pad) => pad.pos)),
         area: bbox.size[0] * bbox.size[1],
       }))
+    return { footprints, drawing: tryReadDrawing(data) }
   } catch {
     throw new NotAnIbom()
+  }
+}
+
+function tryReadDrawing(data: PcbData) {
+  try {
+    return readDrawing(data as unknown as IbomDrawing)
+  } catch {
+    return null
   }
 }
 

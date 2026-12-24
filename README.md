@@ -6,7 +6,7 @@ You run it on your own computer with Docker. Your data stays in a Postgres datab
 
 **What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number. Create projects from a KiCad bill of materials. See how many of each project you can build, and what to order for the number you plan. Build the boards step by step while the stock goes down.
 
-**Planned:** a picture of the board during assembly, and stock updates from vendor invoices.
+**Planned:** stock updates from vendor invoices.
 
 ## Run it
 
@@ -94,11 +94,11 @@ An assembly run guides you through building a number of boards, and takes the pa
 
 1. In KiCad, create the iBOM page with the [InteractiveHtmlBom](https://github.com/openscopeproject/InteractiveHtmlBom) plugin.
 2. In the app, open **Assembly**, choose **New run**, and select the project, the number of boards and the iBOM file. The boards come off the project's plan.
-3. Press Space each time you have placed a part. One step is all pieces of that part on this side of the board.
+3. The board shows where the current part goes. Press Space each time you have placed a part. One step is all pieces of that part on this side of the board.
 4. When the top side is done, test the boards and mark them under **Test**. Boards that you set aside get no more parts.
 5. Go on with **Bottom side**, now or another day.
 
-The suggested order is fine-pitch chips first, and through-hole parts last, in the bottom session. Change it with the arrows. The project's next run starts with the same order, and doesn't need the file again.
+The suggested order is fine-pitch chips first, and through-hole parts last, in the bottom session. Change it with the arrows, or click any part on the board or in the list to place it next. The project's next run starts with the same order, and doesn't need the file again.
 
 **Undo** takes back what you did since you opened the page. **Lost one** takes a piece out of stock without placing it. If you place more than the stock says, the stock stays at 0 and the app asks you to count the part.
 

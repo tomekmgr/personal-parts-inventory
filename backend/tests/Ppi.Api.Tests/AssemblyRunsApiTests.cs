@@ -111,6 +111,34 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Keeps_the_picture_of_the_board()
+    {
+        var (_, _, run) = await StartAsync(stock: 1, boards: 1);
+        var url = $"/api/assembly-runs/{run.Id}/drawing";
+        Assert.Null((await GetAsync<DrawingDto>(url)).Data);
+
+        foreach (var data in new[] { "first", "second" })
+        {
+            var saved = await _client.PutAsJsonAsync(url, new DrawingInput(data), Cancel);
+            Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+            Assert.Equal(data, (await GetAsync<DrawingDto>(url)).Data);
+        }
+
+        var empty = await _client.PutAsJsonAsync(url, new DrawingInput(" "), Cancel);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        var unknown = await _client.PutAsJsonAsync(
+            $"/api/assembly-runs/{Guid.NewGuid()}/drawing",
+            new DrawingInput("x"),
+            Cancel
+        );
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await _client.DeleteAsync($"/api/assembly-runs/{run.Id}", Cancel)).StatusCode
+        );
+    }
+
+    [Fact]
     public async Task Adjusts_the_stock_of_a_part()
     {
         var part = await PostAsync<PartDto>(

@@ -12,4 +12,9 @@ internal sealed class AssemblyRunRepository(PpiDbContext db) : IAssemblyRunRepos
     public void Add(AssemblyRun run) => db.AssemblyRuns.Add(run);
 
     public void Remove(AssemblyRun run) => db.AssemblyRuns.Remove(run);
+
+    public Task<AssemblyDrawing?> FindDrawingAsync(Guid runId, CancellationToken ct) =>
+        db.AssemblyDrawings.FirstOrDefaultAsync(d => d.RunId == runId, ct);
+
+    public void AddDrawing(AssemblyDrawing drawing) => db.AssemblyDrawings.Add(drawing);
 }

@@ -5,6 +5,7 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../App.vue'
 import type { AssemblyRun, AssemblyStep, Project, ProjectLine } from '../api'
 import { createAppRouter } from '../router'
+import type { Drawing } from './drawing'
 import { NotAnIbom, readIbom } from './ibom'
 import { listReferences, planSteps } from './steps'
 
@@ -12,8 +13,17 @@ import { listReferences, planSteps } from './steps'
 const footprint = (ref: string, layer: 'F' | 'B', pads: number, { pitch = 2, size = [3, 1.5], type = 'smd' } = {}) => ({
   ref,
   layer,
-  bbox: { size },
-  pads: Array.from({ length: pads }, (_, index) => ({ pos: [index * pitch, 0], type })),
+  bbox: { size, pos: [10, 5], relpos: [-1, -0.5], angle: 90 },
+  pads: Array.from({ length: pads }, (_, index) => ({
+    pos: [index * pitch, 0],
+    size: [1, 0.5],
+    angle: 90,
+    shape: 'rect',
+    type,
+    layers: type === 'th' ? ['F', 'B'] : [layer],
+    ...(type === 'th' && { drillsize: [0.4, 0.4], drillshape: 'circle' }),
+    ...(index === 0 && { pin1: 1 }),
+  })),
 })
 const pcbData = {
   footprints: [
@@ -28,6 +38,21 @@ const pcbData = {
     footprint('LOGO', 'B', 1),
   ],
   bom: { skipped: [8] },
+  edges_bbox: { minx: 0, miny: 0, maxx: 40, maxy: 20 },
+  edges: [
+    { type: 'segment', start: [0, 0], end: [40, 0], width: 0.1 },
+    { type: 'arc', start: [40, 10], radius: 10, startangle: -90, endangle: 90, width: 0.1 },
+  ],
+  drawings: {
+    silkscreen: {
+      F: [
+        { type: 'circle', start: [5, 5], radius: 1, width: 0.2, filled: 1 },
+        { svgpath: 'M1 1L2 2', thickness: 0.15, ref: 1 },
+        { svgpath: 'M3 3L4 4', thickness: 0.15, val: 1 },
+      ],
+      B: [],
+    },
+  },
 }
 const page = (data: string) => `<html>\n<script>\nvar config = {}\n${data}\n</script></html>`
 const ibomFile = page(
@@ -65,14 +90,44 @@ const step = (id: string, session: 'Top' | 'Bottom', changes: Partial<AssemblySt
 })
 
 test('reads the board from an iBOM file, compressed or not', () => {
-  const board = readIbom(ibomFile)
+  const { footprints: board, drawing } = readIbom(ibomFile)
 
   expect(board.map((item) => item.reference)).toEqual(['J1', 'D1', 'C1', 'C2', 'C3', 'U2', 'U1', 'R9'])
   expect(board[0]).toMatchObject({ side: 'Top', throughHole: true, pads: 6, area: 4.5 })
   expect(board[0]!.pitch).toBeCloseTo(2.54)
-  expect(readIbom(page(`var pcbdata = ${JSON.stringify(pcbData)}`))).toEqual(board)
+  expect(readIbom(page(`var pcbdata = ${JSON.stringify(pcbData)}`))).toEqual({ footprints: board, drawing })
   expect(() => readIbom('<html></html>')).toThrow(NotAnIbom)
   expect(() => readIbom(page('var pcbdata = {"footprints": 1}'))).toThrow(NotAnIbom)
+})
+
+test('reads what it takes to draw the board', () => {
+  const drawing = readIbom(ibomFile).drawing!
+
+  expect(drawing.box).toEqual({ x: 0, y: 0, width: 40, height: 20 })
+  expect(drawing.outline.map((shape) => shape.path)).toEqual(['M0 0L40 0', 'M40 0A10 10 0 0 1 40 20'])
+  // The value of a part, such as "10k", is left out. Its reference stays.
+  expect(drawing.silkscreen.Top).toEqual([
+    { path: 'M4 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z', line: undefined },
+    { path: 'M1 1L2 2', line: 0.15 },
+  ])
+  const part = (reference: string) => drawing.parts.find((item) => item.reference === reference)!
+  expect(part('C3').side).toBe('Bottom')
+  expect(part('C1').box).toEqual({ transform: 'translate(10 5) rotate(-90) translate(-1 -0.5)', width: 3, height: 1.5 })
+  expect(part('J1').pads[1]).toMatchObject({
+    shape: { path: 'M-0.5 -0.25h1v0.5h-1v-0.5Z', transform: 'translate(2.54 0) rotate(-90)' },
+    sides: ['Top', 'Bottom'],
+    hole: { transform: 'translate(2.54 0) rotate(-90)' },
+  })
+  // Pin 1 matters for a diode, but not for a small capacitor.
+  expect(['D1', 'C1', 'U1'].map((reference) => part(reference).pads[0]!.first)).toEqual([true, undefined, true])
+})
+
+test('a run works with a file that can not be drawn', () => {
+  const { drawings: _, ...rest } = pcbData
+  const board = readIbom(page(`var pcbdata = ${JSON.stringify(rest)}`))
+
+  expect(board.drawing).toBeNull()
+  expect(board.footprints).toHaveLength(8)
 })
 
 test('splits references and ranges', () => {
@@ -81,7 +136,7 @@ test('splits references and ranges', () => {
 })
 
 test('suggests fine-pitch chips first and through-hole parts last', () => {
-  const plan = planSteps(station, readIbom(ibomFile))
+  const plan = planSteps(station, readIbom(ibomFile).footprints)
 
   expect(summary(plan.steps)).toEqual([
     'Top 1 U1', 'Top 1 U2', 'Top 2 C1, C2', 'Bottom 1 C3', 'Top 1 D1', 'Bottom 1 J1',
@@ -91,7 +146,7 @@ test('suggests fine-pitch chips first and through-hole parts last', () => {
 })
 
 test('gives every piece a step, also those that are not on the board', () => {
-  const plan = planSteps(project(line('C1,C8', 'capacitor'), line(null, 'cable', 2)), readIbom(ibomFile))
+  const plan = planSteps(project(line('C1,C8', 'capacitor'), line(null, 'cable', 2)), readIbom(ibomFile).footprints)
 
   expect(summary(plan.steps)).toEqual(['Top 1 C1', 'Bottom 2 null', 'Bottom 1 C8'])
   expect(plan.notOnBoard).toEqual(['C8'])
@@ -106,19 +161,24 @@ test('keeps the order of the last run, with or without a new file', () => {
   expect(summary(planSteps(station, null, previous).steps)).toEqual(order)
   // R9 is new in the project, so it goes after what is known.
   const changed = project(line('R9', 'resistor'), ...station.lines)
-  expect(summary(planSteps(changed, readIbom(ibomFile), previous).steps)).toEqual([...order, 'Bottom 1 R9'])
+  expect(summary(planSteps(changed, readIbom(ibomFile).footprints, previous).steps)).toEqual([...order, 'Bottom 1 R9'])
 })
 
 const fetchMock = vi.fn<typeof fetch>()
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
 /** Plays the server for one run, and lists what was sent to it. */
-function serve(run: AssemblyRun) {
+function serve(run: AssemblyRun, drawing: Drawing | null = null) {
   const sent: string[] = []
   fetchMock.mockImplementation(async (url, init) => {
     const body = init?.body ? JSON.parse(init.body as string) : null
     if (init?.method) sent.push(`${String(url).split('/').slice(3).join('/')} ${init.body}`)
     const action = String(url).split('/').at(-1)
+    if (action === 'drawing') {
+      if (!body) return json({ data: drawing && JSON.stringify(drawing) })
+      drawing = JSON.parse(body.data)
+      return new Response(null, { status: 204 })
+    }
     for (const { stepId, board } of body?.placements ?? []) {
       const target = run.steps.find((item) => item.id === stepId)!
       target.placedOn = target.placedOn.filter((number) => number !== board)
@@ -253,6 +313,48 @@ test('warns before the session when parts are short, and skips boards set aside'
   wrapper.unmount()
 })
 
+test('shows the current part on the board, and lets the user click another one', async () => {
+  const run = newRun()
+  serve(run, readIbom(ibomFile).drawing)
+  const { wrapper, click, current } = await open('/assembly/r')
+  const parts = (which: string) => wrapper.findAll(`.footprint${which} title`).map((title) => title.text())
+
+  expect(wrapper.find('.board figcaption').text()).toContain('Top side')
+  expect(parts('.selected')).toEqual(['U1'])
+  await pressSpace()
+  expect(parts('.selected')).toEqual(['C1'])
+  expect(parts('.placed')).toEqual(['U1'])
+
+  await wrapper.findAll('.footprint').find((part) => part.find('title').text() === 'U1')!.trigger('click')
+  expect(current()).toBe('Board 1: 1 × Part U1')
+  // It has no step in this run.
+  await wrapper.findAll('.footprint').find((part) => part.find('title').text() === 'U2')!.trigger('click')
+  expect(current()).toBe('Board 1: 1 × Part U1')
+
+  // J1 is soldered in the bottom session, but goes in from the top.
+  await click('Bottom side')
+  expect(parts('.selected')).toEqual(['J1'])
+  expect(wrapper.find('.board figcaption').text()).toContain('Top side')
+  wrapper.unmount()
+})
+
+test('asks for the file when a run has no picture', async () => {
+  const sent = serve(newRun())
+  const { wrapper } = await open('/assembly/r')
+  const file = wrapper.find<HTMLInputElement>('#ibom')
+  const choose = (content: string) => {
+    Object.defineProperty(file.element, 'files', { value: [new File([content], 'ibom.html')], configurable: true })
+    return file.trigger('change')
+  }
+
+  await choose(page(`var pcbdata = ${JSON.stringify({ ...pcbData, footprints: [footprint('X9', 'F', 2)] })}`))
+  await vi.waitFor(() => expect(wrapper.find('[role=alert]').text()).toBe("ibom.html doesn't have a picture of this board."))
+  await choose(ibomFile)
+  await vi.waitFor(() => expect(wrapper.find('.board').exists()).toBe(true))
+  expect(sent[0]).toMatch(/^r\/drawing /)
+  wrapper.unmount()
+})
+
 test('keeps the number of boards that was typed while the project loads', async () => {
   let answer!: (response: Response) => void
   fetchMock.mockImplementation((url) => {
@@ -271,7 +373,13 @@ test('keeps the number of boards that was typed while the project loads', async 
 
 test('starts a run from an iBOM file', async () => {
   let started: unknown
+  let drawing: unknown
   fetchMock.mockImplementation(async (url, init) => {
+    if (init?.method === 'PUT') {
+      drawing = [url, JSON.parse(JSON.parse(init.body as string).data)]
+      return new Response(null, { status: 204 })
+    }
+    if (url === '/api/assembly-runs/r/drawing') return json({ data: null })
     if (init?.method === 'POST') {
       started = JSON.parse(init.body as string)
       return json(newRun(), 201)
@@ -304,6 +412,7 @@ test('starts a run from an iBOM file', async () => {
   await wrapper.find('form').trigger('submit')
   await flushPromises()
   expect(started).toMatchObject({ projectId: 'p', boards: 3, steps: { length: 6 } })
+  expect(drawing).toEqual(['/api/assembly-runs/r/drawing', JSON.parse(JSON.stringify(readIbom(ibomFile).drawing))])
   expect(router.currentRoute.value.path).toBe('/assembly/r')
   wrapper.unmount()
 })

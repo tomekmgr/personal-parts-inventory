@@ -1,3 +1,5 @@
+import type { Drawing } from './assembly/drawing'
+
 export interface PartVendor {
   vendorId: string
   vendorName: string
@@ -275,6 +277,13 @@ export const arrangeSteps = (id: string, steps: Pick<AssemblyStep, 'id' | 'sessi
   request<AssemblyRun>(`${runPath(id)}/order`, send('PUT', { steps }))
 export const markBoard = (id: string, board: number, status: BoardStatus) =>
   request<AssemblyRun>(`${runPath(id)}/boards/${board}`, send('PUT', { status }))
+/** Null if the run has no picture of its board. The format is up to the app, so the server doesn't check it. */
+export const getDrawing = async (id: string) => {
+  const { data } = await request<{ data: string | null }>(`${runPath(id)}/drawing`)
+  return data === null ? null : (JSON.parse(data) as Drawing)
+}
+export const saveDrawing = (id: string, drawing: Drawing) =>
+  request<void>(`${runPath(id)}/drawing`, send('PUT', { data: JSON.stringify(drawing) }))
 export const deleteRun = (id: string) => request<void>(runPath(id), { method: 'DELETE' })
 export const matchBom = (lines: { partNumber: string | null; links: string[] }[]) =>
   request<BomMatches>('/api/projects/match', send('POST', { lines }))

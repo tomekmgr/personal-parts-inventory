@@ -64,6 +64,20 @@ namespace Ppi.Infrastructure.Migrations
                     b.ToTable("AssemblyBoards", (string)null);
                 });
 
+            modelBuilder.Entity("Ppi.Domain.AssemblyDrawing", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("RunId");
+
+                    b.ToTable("AssemblyDrawings");
+                });
+
             modelBuilder.Entity("Ppi.Domain.AssemblyPlacement", b =>
                 {
                     b.Property<Guid>("StepId")
@@ -346,6 +360,15 @@ namespace Ppi.Infrastructure.Migrations
                     b.HasOne("Ppi.Domain.AssemblyRun", null)
                         .WithMany("Boards")
                         .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ppi.Domain.AssemblyDrawing", b =>
+                {
+                    b.HasOne("Ppi.Domain.AssemblyRun", null)
+                        .WithOne()
+                        .HasForeignKey("Ppi.Domain.AssemblyDrawing", "RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

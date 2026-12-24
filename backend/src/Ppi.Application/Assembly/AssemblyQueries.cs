@@ -6,3 +6,5 @@ namespace Ppi.Application.Assembly;
 public sealed record ListAssemblyRunsQuery : IQuery<List<AssemblyRunSummaryDto>>;
 
 public sealed record GetAssemblyRunQuery(Guid Id) : IQuery<AssemblyRunDto>;
+
+public sealed record GetDrawingQuery(Guid RunId) : IQuery<DrawingDto>;

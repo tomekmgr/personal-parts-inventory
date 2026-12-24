@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import {
   adjustStock,
   arrangeSteps,
+  getDrawing,
   getRun,
   markBoard,
   messagesOf,
   placeParts,
+  saveDrawing,
   unplaceParts,
   type AssemblyRun,
   type AssemblyStep,
@@ -14,6 +16,10 @@ import {
   type Placement,
   type Session,
 } from '../api'
+import BoardView from './BoardView.vue'
+import type { Drawing } from './drawing'
+import { NotAnIbom, readIbom } from './ibom'
+import { listReferences } from './steps'
 
 const props = defineProps<{ id: string }>()
 
@@ -22,6 +28,8 @@ const errors = ref<string[]>([])
 const stage = ref<Session | 'Test'>('Top')
 const board = ref(1)
 const stepId = ref('')
+/** Null if the run has none, undefined while it loads. */
+const drawing = shallowRef<Drawing | null>()
 /** Whether to finish a board before the next one, or to place a part on every board before the next part. */
 const walk = ref<'board' | 'part'>('board')
 /** What takes back each change made on this page, newest last. */
@@ -34,6 +42,10 @@ const steps = computed(() => stepsIn(session.value))
 const step = computed(() => steps.value.find((item) => item.id === stepId.value) ?? steps.value[0])
 const details = computed(() =>
   [step.value?.value, step.value?.part?.package, step.value?.part?.location].filter(Boolean).join(', '),
+)
+const selectedReferences = computed(() => listReferences(step.value?.references ?? null))
+const placedReferences = computed(
+  () => run.value?.steps.filter((item) => isDone(item)).flatMap((item) => listReferences(item.references)) ?? [],
 )
 /** The boards that still get parts. */
 const active = computed(() => run.value?.boards.filter((b) => b.status !== 'SetAside').map((b) => b.number) ?? [])
@@ -242,6 +254,32 @@ async function selectStep(id: string) {
   placeButton.value?.focus({ preventScroll: true })
 }
 
+function selectReference(reference: string) {
+  const item = steps.value.find((other) => listReferences(other.references).includes(reference))
+  if (item) void selectStep(item.id)
+}
+
+async function addDrawing(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  try {
+    const board = readIbom(await file.text())
+    const needed = new Set(run.value?.steps.flatMap((item) => listReferences(item.references)))
+    if (!board.drawing || !board.footprints.some(({ reference }) => needed.has(reference))) {
+      errors.value = [`${file.name} doesn't have a picture of this board.`]
+      return
+    }
+    await saveDrawing(props.id, board.drawing)
+    drawing.value = board.drawing
+    errors.value = []
+  } catch (error) {
+    errors.value =
+      error instanceof NotAnIbom
+        ? [`${file.name} isn't an iBOM file. Choose the HTML file that InteractiveHtmlBom made.`]
+        : messagesOf(error)
+  }
+}
+
 function selectBoard(number: number) {
   board.value = number
   if (step.value && isDone(step.value)) stepId.value = openSteps(number)[0]?.id ?? stepId.value
@@ -266,6 +304,7 @@ const load = () =>
     // Goes on where the user stopped.
     if (finished.value && run.value.boards.some((b) => b.status !== 'Untested')) stage.value = 'Bottom'
     selectOpen()
+    drawing.value = await getDrawing(props.id)
   })
 
 onMounted(() => {
@@ -352,26 +391,40 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
       <p v-if="!steps.length" class="empty">This session has no steps.</p>
       <div v-else class="run">
-        <section v-if="step" class="current" aria-live="polite">
-          <p class="muted">Board {{ board }}</p>
-          <h2>{{ step.quantity }} × {{ step.name }}</h2>
-          <p v-if="step.references" class="references">{{ step.references }}</p>
-          <p v-if="details" class="muted">{{ details }}</p>
-          <p>{{ step.part ? `${step.part.quantityInStock.toLocaleString()} in stock` : 'Not in your inventory' }}</p>
-          <p v-if="finished">
-            <strong>{{ stage === 'Top' ? 'The top side is done on every board.' : 'The bottom side is done on every board.' }}</strong>
-          </p>
-          <div class="buttons">
-            <button v-if="isDone(step)" type="button" @click="unplace">Not placed</button>
-            <template v-else>
-              <button ref="placeButton" type="button" class="primary" :disabled="!active.length" @click="place">
-                Placed (Space)
-              </button>
-              <button type="button" @click="skip">Skip</button>
-            </template>
-            <button v-if="step.part" type="button" :disabled="!step.part.quantityInStock" @click="lose">Lost one</button>
+        <div class="bench">
+          <BoardView
+            v-if="drawing"
+            :drawing="drawing"
+            :selected="selectedReferences"
+            :placed="placedReferences"
+            :fallback="session"
+            @select="selectReference"
+          />
+          <div v-else-if="drawing === null" class="notice">
+            <label for="ibom">Choose the iBOM file to see the board here</label>
+            <input id="ibom" type="file" accept=".html,.htm" @change="addDrawing" />
           </div>
-        </section>
+          <section v-if="step" class="current" aria-live="polite">
+            <p class="muted">Board {{ board }}</p>
+            <h2>{{ step.quantity }} × {{ step.name }}</h2>
+            <p v-if="step.references" class="references">{{ step.references }}</p>
+            <p v-if="details" class="muted">{{ details }}</p>
+            <p>{{ step.part ? `${step.part.quantityInStock.toLocaleString()} in stock` : 'Not in your inventory' }}</p>
+            <p v-if="finished">
+              <strong>{{ stage === 'Top' ? 'The top side is done on every board.' : 'The bottom side is done on every board.' }}</strong>
+            </p>
+            <div class="buttons">
+              <button v-if="isDone(step)" type="button" @click="unplace">Not placed</button>
+              <template v-else>
+                <button ref="placeButton" type="button" class="primary" :disabled="!active.length" @click="place">
+                  Placed (Space)
+                </button>
+                <button type="button" @click="skip">Skip</button>
+              </template>
+              <button v-if="step.part" type="button" :disabled="!step.part.quantityInStock" @click="lose">Lost one</button>
+            </div>
+          </section>
+        </div>
 
         <section>
           <div class="choices" role="group" aria-label="Way to work">

@@ -2,18 +2,20 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  getDrawing,
   getProject,
   getRun,
   listProjects,
   listRuns,
   messagesOf,
+  saveDrawing,
   startRun,
   type AssemblyRun,
   type AssemblyRunSummary,
   type Project,
   type ProjectSummary,
 } from '../api'
-import { NotAnIbom, readIbom, type Footprint } from './ibom'
+import { NotAnIbom, readIbom, type Board } from './ibom'
 import { planSteps } from './steps'
 
 const router = useRouter()
@@ -26,18 +28,18 @@ const previous = ref<AssemblyRun | null>(null)
 const boards = ref<number | ''>(1)
 /** The user's own number stays when the project's plan arrives or another project is chosen. */
 const boardsTyped = ref(false)
-const board = ref<Footprint[] | null>(null)
+const board = ref<Board | null>(null)
 const errors = ref<string[]>([])
 const busy = ref(false)
 
 const plan = computed(() =>
   project.value && (board.value || previous.value)
-    ? planSteps(project.value, board.value, previous.value?.steps)
+    ? planSteps(project.value, board.value?.footprints ?? null, previous.value?.steps)
     : null,
 )
 /** Without this, the file of another board would make a run in which nothing has a place. */
 const wrongFile = computed(
-  () => !!board.value && !!plan.value && plan.value.notInProject.length === board.value.length,
+  () => !!board.value && !!plan.value && plan.value.notInProject.length === board.value.footprints.length,
 )
 const stepsIn = (session: 'Top' | 'Bottom') => plan.value?.steps.filter((step) => step.session === session).length ?? 0
 const linesWithoutPart = computed(() => project.value?.lines.filter((line) => !line.part).length ?? 0)
@@ -79,11 +81,22 @@ async function readFile(event: Event) {
   }
 }
 
+/** Gives the run its picture of the board. Without it the run still works, and its page asks for the file. */
+async function copyDrawing(runId: string) {
+  try {
+    const drawing = board.value ? board.value.drawing : previous.value && (await getDrawing(previous.value.id))
+    if (drawing) await saveDrawing(runId, drawing)
+  } catch (error) {
+    console.error(error)
+  }
+}
+
 async function start() {
   if (!plan.value || boards.value === '') return
   busy.value = true
   try {
     const run = await startRun(projectId.value, boards.value, plan.value.steps)
+    await copyDrawing(run.id)
     await router.push(`/assembly/${run.id}`)
   } catch (error) {
     errors.value = messagesOf(error)
@@ -137,7 +150,7 @@ onMounted(load)
             Not needed if the board is the same as in your last run. Its sessions and mount order are used again.
           </template>
           <template v-else>
-            The HTML file from KiCad's InteractiveHtmlBom plugin. It says which side each part is on.
+            The HTML file from KiCad's InteractiveHtmlBom plugin. It says where each part is.
           </template>
         </p>
       </div>

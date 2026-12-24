@@ -19,6 +19,12 @@ public static class AssemblyErrors
             $"A run needs between 1 and {AssemblyLimits.Steps} steps."
         );
 
+    public static Error DrawingLength { get; } =
+        Error.Validation(
+            "AssemblyRun.DrawingLength",
+            "The picture of the board is empty or too large to save."
+        );
+
     public static Error StepNotFound { get; } =
         Error.NotFound("AssemblyRun.StepNotFound", "This step is not part of the run.");
 

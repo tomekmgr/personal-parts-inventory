@@ -8,4 +8,8 @@ public interface IAssemblyRunRepository
     void Add(AssemblyRun run);
 
     void Remove(AssemblyRun run);
+
+    Task<AssemblyDrawing?> FindDrawingAsync(Guid runId, CancellationToken ct);
+
+    void AddDrawing(AssemblyDrawing drawing);
 }
