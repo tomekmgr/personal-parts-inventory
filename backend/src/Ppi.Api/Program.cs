@@ -1,4 +1,3 @@
-using Ppi.Api;
 using Ppi.Application;
 using Ppi.Infrastructure;
 
@@ -6,12 +5,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure();
-builder.Services.AddControllers(options =>
-    // PartInputValidator checks the input, with messages written for the user.
-    options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true);
+builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<ApplicationExceptionHandler>();
-builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 

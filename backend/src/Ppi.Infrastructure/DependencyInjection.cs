@@ -1,8 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Ppi.Application.Abstractions;
-using Ppi.Infrastructure.Repositories;
 
 namespace Ppi.Infrastructure;
 
@@ -13,9 +11,7 @@ public static class DependencyInjection
         services.AddDbContext<PpiDbContext>((provider, options) =>
             options.UseNpgsql(provider.GetRequiredService<IConfiguration>().GetConnectionString("Ppi")
                 ?? throw new InvalidOperationException("Set the ConnectionStrings:Ppi setting to a Postgres connection string.")));
-        services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<PpiDbContext>());
-        services.AddScoped<IPartRepository, PartRepository>();
-        services.AddScoped<IVendorRepository, VendorRepository>();
+        services.AddHealthChecks().AddDbContextCheck<PpiDbContext>("database");
         return services;
     }
 

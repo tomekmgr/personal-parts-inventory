@@ -1,6 +1,6 @@
 namespace Ppi.Domain;
 
-/// <summary>Text lengths used by both the validation and the database columns.</summary>
+/// <summary>Text lengths shared by the database columns and, later, the validation.</summary>
 public static class PartLimits
 {
     public const int Name = 200;

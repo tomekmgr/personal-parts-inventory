@@ -1,12 +1,12 @@
 # Personal Parts Inventory
 
-Keep track of your electronic components: what you have, how many, where they are, and which vendors sell them.
+An app to keep track of your electronic components: what you have, how many, where they are, and which vendors sell them.
 
 You run it on your own computer with Docker. Your data stays in a Postgres database next to the app.
 
-**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price).
+**Status:** this is the framework only. The app starts, creates its database tables and shows whether it is connected. You can't manage parts yet.
 
-**Planned:** projects that use your parts, a dashboard that shows how many of each project you can build and what is missing, and stock updates from vendor invoices.
+**Planned:** a parts inventory with several vendors per part, projects that use your parts, a dashboard that shows how many of each project you can build and what is missing, and stock updates from vendor invoices.
 
 ## Run it
 
@@ -52,7 +52,7 @@ PPI_DB_PORT=5434
 
 ## Develop
 
-You also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Node.js 24](https://nodejs.org/).
+You also need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Node.js 26](https://nodejs.org/).
 
 Start the database, the backend and the frontend, each in its own terminal from the repository root:
 
@@ -81,27 +81,30 @@ Open <http://localhost:5173>. The frontend reloads as you edit and passes `/api`
 | Screens, with a fake API | `frontend` | `npm test` |
 | Whole app in a browser, against the running Docker app | `frontend` | `npx playwright install chromium` once, then `npm run test:e2e` |
 
-The browser test adds one part and removes it again. The vendors it uses, Mouser and TME, stay in the suggestions list.
-
 ### Change the database
 
-Edit the classes in `backend/src/Ppi.Api/Data`, then create a migration. The app applies it the next time it starts.
+Edit the entities in `Ppi.Domain` and their table setup in `Ppi.Infrastructure/Configurations`, then create a migration. The app applies it the next time it starts.
 
 ```sh
 cd backend
 dotnet tool restore
-dotnet ef migrations add DescribeYourChange --project src/Ppi.Api --output-dir Data/Migrations
+dotnet ef migrations add DescribeYourChange --project src/Ppi.Infrastructure --startup-project src/Ppi.Api
 ```
 
 ### Layout
 
 ```
-backend/src/Ppi.Api          ASP.NET Core API (Data: tables, Parts: endpoints)
-backend/tests/Ppi.Api.Tests  API tests
-frontend/src                 Vue 3 + TypeScript app
-frontend/e2e                 Browser test
-compose.yaml, Dockerfile     How the app is packaged and run
+backend/src/Ppi.Domain          Entities, with no dependencies
+backend/src/Ppi.Application     Use cases: commands, queries and their handlers
+backend/src/Ppi.Infrastructure  Database: EF Core context, table setup, migrations
+backend/src/Ppi.Api             Controllers and startup
+backend/tests/Ppi.Api.Tests     API and database tests
+frontend/src                    Vue 3 + TypeScript app
+frontend/e2e                    Browser test
+compose.yaml, Dockerfile        How the app is packaged and run
 ```
+
+Api uses Application and Infrastructure, Infrastructure uses Application, and Application uses Domain.
 
 ## License
 
