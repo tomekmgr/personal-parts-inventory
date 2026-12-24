@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { deletePart, listParts, messagesOf, type Part } from './api'
+import { deletePart, listParts, messagesOf, type Part } from '../api'
 
 const parts = ref<Part[] | null>(null)
 const search = ref('')
@@ -70,7 +70,10 @@ onBeforeUnmount(() => {
 <template>
   <div class="page-head">
     <h1>Parts</h1>
-    <RouterLink to="/parts/new" class="button primary">Add part</RouterLink>
+    <div class="buttons">
+      <RouterLink to="/parts/import" class="button">Import from TME</RouterLink>
+      <RouterLink to="/parts/new" class="button primary">Add part</RouterLink>
+    </div>
   </div>
 
   <div v-if="errors.length" class="errors" role="alert">
@@ -129,7 +132,7 @@ onBeforeUnmount(() => {
     </table>
     <p v-else-if="shownSearch" class="empty">No parts match “{{ shownSearch }}”.</p>
     <div v-else class="empty">
-      <p>No parts yet. Add the first one to start tracking your stock.</p>
+      <p>No parts yet. Add the first one, or import a list of part numbers.</p>
     </div>
   </template>
   <p v-else-if="!errors.length" class="muted">Loading parts…</p>

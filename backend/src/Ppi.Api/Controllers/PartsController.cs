@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Ppi.Application.Dispatcher;
+using Ppi.Application.Import;
 using Ppi.Application.Parts;
 
 namespace Ppi.Api.Controllers;
@@ -43,6 +44,33 @@ public sealed class PartsController(IDispatcher dispatcher) : ControllerBase
         );
         return result.Match<ActionResult<PartDto>>(
             part => CreatedAtAction(nameof(Get), new { id = part.Id }, part),
+            errors => errors.ToProblem()
+        );
+    }
+
+    /// <summary>Fetches parts from a vendor's catalog, without saving them.</summary>
+    [HttpPost("lookup")]
+    public async Task<ActionResult<List<PartLookupDto>>> LookUp(
+        LookUpPartsQuery query,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchQueryAsync(query, cancellationToken);
+        return result.Match<ActionResult<List<PartLookupDto>>>(
+            found => found,
+            errors => errors.ToProblem()
+        );
+    }
+
+    [HttpPost("import")]
+    public async Task<ActionResult<List<PartDto>>> Import(
+        ImportPartsCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(command, cancellationToken);
+        return result.Match<ActionResult<List<PartDto>>>(
+            parts => parts,
             errors => errors.ToProblem()
         );
     }

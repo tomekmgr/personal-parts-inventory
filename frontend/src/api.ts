@@ -26,6 +26,19 @@ export type PartInput = Omit<Part, 'id' | 'createdAt' | 'updatedAt' | 'vendors'>
   vendors: Omit<PartVendor, 'vendorId'>[]
 }
 
+/** What TME has for one requested number. No matches means that TME doesn't know it. */
+export interface PartLookup {
+  number: string
+  matches: { part: PartInput; existingPartId: string | null }[]
+}
+
+/** Says whether a TME key is saved. The server never sends the key itself. */
+export interface TmeKey {
+  isSet: boolean
+  tokenEnd: string | null
+  updatedAt: string | null
+}
+
 export interface Vendor {
   id: string
   name: string
@@ -62,8 +75,8 @@ async function readMessages(response: Response): Promise<string[]> {
   return [`Something went wrong on the server (error ${response.status}). Try again.`]
 }
 
-function send(method: 'POST' | 'PUT', part: PartInput): RequestInit {
-  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(part) }
+function send(method: 'POST' | 'PUT', body: unknown): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
 }
 
 export const listParts = (search: string, signal?: AbortSignal) =>
@@ -74,7 +87,15 @@ export const updatePart = (id: string, part: PartInput) =>
   request<Part>(`/api/parts/${encodeURIComponent(id)}`, send('PUT', part))
 export const deletePart = (id: string) =>
   request<void>(`/api/parts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const lookUpParts = (numbers: string[]) =>
+  request<PartLookup[]>('/api/parts/lookup', send('POST', { numbers }))
+export const importParts = (parts: PartInput[]) =>
+  request<Part[]>('/api/parts/import', send('POST', { parts }))
 export const listVendors = () => request<Vendor[]>('/api/vendors')
+export const getTmeKey = () => request<TmeKey>('/api/settings/tme-key')
+export const saveTmeKey = (token: string, secret: string) =>
+  request<TmeKey>('/api/settings/tme-key', send('PUT', { token, secret }))
+export const deleteTmeKey = () => request<void>('/api/settings/tme-key', { method: 'DELETE' })
 
 export const messagesOf = (error: unknown) =>
   error instanceof ApiError ? error.messages : ['Something went wrong. Try again.']
