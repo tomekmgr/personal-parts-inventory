@@ -8,7 +8,9 @@ internal sealed class PartConfiguration : IEntityTypeConfiguration<Part>
 {
     public void Configure(EntityTypeBuilder<Part> builder)
     {
-        builder.ToTable(t => t.HasCheckConstraint("CK_Parts_QuantityInStock", "\"QuantityInStock\" >= 0"));
+        builder.ToTable(t =>
+            t.HasCheckConstraint("CK_Parts_QuantityInStock", "\"QuantityInStock\" >= 0")
+        );
 
         builder.Property(p => p.Id).ValueGeneratedNever();
         builder.Property(p => p.Name).HasMaxLength(PartLimits.Name);

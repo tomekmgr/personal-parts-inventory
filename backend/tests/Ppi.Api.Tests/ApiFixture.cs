@@ -9,7 +9,9 @@ namespace Ppi.Api.Tests;
 /// <summary>Runs the real API against a throwaway Postgres container.</summary>
 public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder(
+        "postgres:18-alpine"
+    ).Build();
 
     public async ValueTask InitializeAsync() => await _postgres.StartAsync();
 

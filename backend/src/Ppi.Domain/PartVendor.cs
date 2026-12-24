@@ -9,9 +9,7 @@ namespace Ppi.Domain;
 public sealed class PartVendor
 {
     // For EF Core.
-    private PartVendor()
-    {
-    }
+    private PartVendor() { }
 
     public Guid Id { get; private set; }
     public Guid PartId { get; private set; }
@@ -26,7 +24,14 @@ public sealed class PartVendor
     public int Position { get; private set; }
 
     internal static ErrorOr<PartVendor> Create(
-        Guid partId, Vendor vendor, string? sku, string? url, decimal? unitPrice, string? currency, int position)
+        Guid partId,
+        Vendor vendor,
+        string? sku,
+        string? url,
+        decimal? unitPrice,
+        string? currency,
+        int position
+    )
     {
         var partVendor = new PartVendor
         {
@@ -46,9 +51,13 @@ public sealed class PartVendor
         Text.CheckLength(errors, partVendor.Url, PartLimits.Url, "PartVendor.Url", "link");
 
         // The link is shown as a clickable address, so only web addresses are safe to store.
-        if (partVendor.Url is { } link
-            && !(Uri.TryCreate(link, UriKind.Absolute, out var uri)
-                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)))
+        if (
+            partVendor.Url is { } link
+            && !(
+                Uri.TryCreate(link, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            )
+        )
         {
             errors.Add(PartVendorErrors.UrlNotWeb);
         }
@@ -65,7 +74,10 @@ public sealed class PartVendor
                 errors.Add(PartVendorErrors.CurrencyRequired);
             }
         }
-        else if (partVendor.Currency.Length != 3 || !partVendor.Currency.All(char.IsAsciiLetterUpper))
+        else if (
+            partVendor.Currency.Length != 3
+            || !partVendor.Currency.All(char.IsAsciiLetterUpper)
+        )
         {
             errors.Add(PartVendorErrors.CurrencyInvalid);
         }

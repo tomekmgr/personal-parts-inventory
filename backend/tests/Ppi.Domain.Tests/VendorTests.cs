@@ -15,6 +15,9 @@ public sealed class VendorTests
     public void Create_refuses_a_missing_or_too_long_name()
     {
         Assert.Equal("Vendor.NameRequired", Vendor.Create(" ").FirstError.Code);
-        Assert.Equal("Vendor.NameTooLong", Vendor.Create(new string('x', PartLimits.ShortText + 1)).FirstError.Code);
+        Assert.Equal(
+            "Vendor.NameTooLong",
+            Vendor.Create(new string('x', PartLimits.ShortText + 1)).FirstError.Code
+        );
     }
 }

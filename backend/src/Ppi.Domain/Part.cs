@@ -8,9 +8,7 @@ public sealed class Part
     private readonly List<PartVendor> _vendors = [];
 
     // For EF Core.
-    private Part()
-    {
-    }
+    private Part() { }
 
     public Guid Id { get; private set; }
     public string Name { get; private set; } = null!;
@@ -35,7 +33,8 @@ public sealed class Part
         string? category = null,
         string? package = null,
         string? location = null,
-        string? notes = null)
+        string? notes = null
+    )
     {
         var part = new Part
         {
@@ -64,8 +63,20 @@ public sealed class Part
         }
 
         Text.CheckLength(errors, part.Name, PartLimits.Name, "Part.Name", "name");
-        Text.CheckLength(errors, part.ManufacturerPartNumber, PartLimits.ShortText, "Part.ManufacturerPartNumber", "manufacturer part number");
-        Text.CheckLength(errors, part.Manufacturer, PartLimits.ShortText, "Part.Manufacturer", "manufacturer");
+        Text.CheckLength(
+            errors,
+            part.ManufacturerPartNumber,
+            PartLimits.ShortText,
+            "Part.ManufacturerPartNumber",
+            "manufacturer part number"
+        );
+        Text.CheckLength(
+            errors,
+            part.Manufacturer,
+            PartLimits.ShortText,
+            "Part.Manufacturer",
+            "manufacturer"
+        );
         Text.CheckLength(errors, part.Category, PartLimits.ShortText, "Part.Category", "category");
         Text.CheckLength(errors, part.Package, PartLimits.ShortText, "Part.Package", "package");
         Text.CheckLength(errors, part.Location, PartLimits.ShortText, "Part.Location", "location");
@@ -79,7 +90,12 @@ public sealed class Part
     /// such as cut tape and full reel.
     /// </summary>
     public ErrorOr<PartVendor> AddVendor(
-        Vendor vendor, string? sku = null, string? url = null, decimal? unitPrice = null, string? currency = null)
+        Vendor vendor,
+        string? sku = null,
+        string? url = null,
+        decimal? unitPrice = null,
+        string? currency = null
+    )
     {
         var position = _vendors.Count == 0 ? 0 : _vendors.Max(v => v.Position) + 1;
         var created = PartVendor.Create(Id, vendor, sku, url, unitPrice, currency, position);

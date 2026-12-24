@@ -1,5 +1,5 @@
-using Ppi.Application.Abstractions;
 using ErrorOr;
+using Ppi.Application.Abstractions;
 
 namespace Ppi.Application.Dispatcher;
 

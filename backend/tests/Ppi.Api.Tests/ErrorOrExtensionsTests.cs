@@ -26,7 +26,8 @@ public sealed class ErrorOrExtensionsTests
     {
         var (statusCode, problem) = Convert(
             Error.Validation("Part.NameRequired", "Enter a name."),
-            Error.Validation("Part.QuantityNegative", "Too low."));
+            Error.Validation("Part.QuantityNegative", "Too low.")
+        );
 
         Assert.Equal(400, statusCode);
         Assert.Equal("One or more errors occurred.", problem.Title);
@@ -34,7 +35,9 @@ public sealed class ErrorOrExtensionsTests
         Assert.Equal(["Too low."], problem.Errors["Part.QuantityNegative"]);
     }
 
-    private static (int? StatusCode, ValidationProblemDetails Problem) Convert(params List<Error> errors)
+    private static (int? StatusCode, ValidationProblemDetails Problem) Convert(
+        params List<Error> errors
+    )
     {
         var result = Assert.IsType<ObjectResult>(errors.ToProblem());
         return (result.StatusCode, Assert.IsType<ValidationProblemDetails>(result.Value));

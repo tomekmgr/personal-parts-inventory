@@ -47,11 +47,16 @@ public sealed class FrameworkTests(ApiFixture api)
         await using (var scope = api.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<PpiDbContext>();
-            var stored = await db.Parts.Include(p => p.Vendors).ThenInclude(v => v.Vendor)
+            var stored = await db
+                .Parts.Include(p => p.Vendors)
+                    .ThenInclude(v => v.Vendor)
                 .SingleAsync(p => p.Id == part.Id, Cancel);
 
             Assert.Equal(12, stored.QuantityInStock);
-            Assert.Equal(["Mouser", "TME"], stored.Vendors.OrderBy(v => v.Position).Select(v => v.Vendor.Name));
+            Assert.Equal(
+                ["Mouser", "TME"],
+                stored.Vendors.OrderBy(v => v.Position).Select(v => v.Vendor.Name)
+            );
             Assert.All(stored.Vendors, v => Assert.Equal(0.4321m, v.UnitPrice));
         }
     }

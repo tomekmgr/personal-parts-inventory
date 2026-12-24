@@ -13,6 +13,9 @@ public sealed class StatusController(IDispatcher dispatcher) : ControllerBase
     public async Task<ActionResult<StatusDto>> Get(CancellationToken cancellationToken)
     {
         var result = await dispatcher.DispatchQueryAsync(new GetStatusQuery(), cancellationToken);
-        return result.Match<ActionResult<StatusDto>>(status => status, errors => errors.ToProblem());
+        return result.Match<ActionResult<StatusDto>>(
+            status => status,
+            errors => errors.ToProblem()
+        );
     }
 }

@@ -113,8 +113,11 @@ Api uses Application and Infrastructure, Infrastructure uses Application, and Ap
 - Every class is `sealed`. A test checks this. It leaves out migrations, because `dotnet ef` generates them.
 - Entities check their own rules. Create them with their `Create` method, which returns `ErrorOr<T>`, and change them only through their methods.
 - Expected failures, such as invalid input, are returned as `ErrorOr` errors, not thrown as exceptions.
-- Each use case is a command (`ICommand<TResult>`) or a query (`IQuery<TResult>`) in `Ppi.Application`, with one handler that returns `ErrorOr<TResult>`. Handlers are registered automatically.
+- Each use case is a command (`ICommand<TResult>`) or a query (`IQuery<TResult>`) in `Ppi.Application`, with one handler that returns `ErrorOr<TResult>`. Command handlers go in `Ppi.Application`. Query handlers can also go in `Ppi.Infrastructure`, where they can use the database directly.
+- Scrutor registers the handlers. They must be `public`, or it skips them. A test checks this.
 - Controllers send commands and queries through `IDispatcher`, and turn errors into responses with `ToProblem()`. See `StatusController` for an example.
+- CSharpier formats the code when you build. On GitHub, the build fails if code isn't formatted.
+- Package versions are in `Directory.Packages.props`. Project files name packages without a version.
 - Map entities to tables with `IEntityTypeConfiguration` classes, not annotations.
 
 ## License

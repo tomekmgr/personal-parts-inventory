@@ -28,7 +28,8 @@ public sealed class PartTests
         Assert.True(result.IsError);
         Assert.Equal(
             ["Part.NameRequired", "Part.QuantityNegative", "Part.CategoryTooLong"],
-            result.Errors.Select(e => e.Code));
+            result.Errors.Select(e => e.Code)
+        );
     }
 
     [Fact]
@@ -49,7 +50,10 @@ public sealed class PartTests
         part.AddVendor(tme, sku: "NE555P-REEL");
 
         Assert.Equal("EUR", first.Value.Currency);
-        Assert.Equal(["TME", "Mouser", "TME"], part.Vendors.OrderBy(v => v.Position).Select(v => v.Vendor.Name));
+        Assert.Equal(
+            ["TME", "Mouser", "TME"],
+            part.Vendors.OrderBy(v => v.Position).Select(v => v.Vendor.Name)
+        );
         Assert.All(part.Vendors, v => Assert.Equal(part.Id, v.PartId));
     }
 
@@ -73,11 +77,21 @@ public sealed class PartTests
     [InlineData(null, 1, "EURO", "PartVendor.CurrencyInvalid")]
     [InlineData(null, 1, "E1R", "PartVendor.CurrencyInvalid")]
     [InlineData(null, -1, "EUR", "PartVendor.UnitPriceOutOfRange")]
-    public void AddVendor_refuses_invalid_details(string? url, int? unitPrice, string? currency, string expectedCode)
+    public void AddVendor_refuses_invalid_details(
+        string? url,
+        int? unitPrice,
+        string? currency,
+        string expectedCode
+    )
     {
         var part = CreatePart();
 
-        var result = part.AddVendor(Vendor.Create("TME").Value, url: url, unitPrice: unitPrice, currency: currency);
+        var result = part.AddVendor(
+            Vendor.Create("TME").Value,
+            url: url,
+            unitPrice: unitPrice,
+            currency: currency
+        );
 
         Assert.Equal(expectedCode, Assert.Single(result.Errors).Code);
         Assert.Empty(part.Vendors);

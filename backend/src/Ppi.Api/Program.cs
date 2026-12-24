@@ -1,5 +1,5 @@
-using Ppi.Application;
-using Ppi.Infrastructure;
+using Ppi.Application.Extensions;
+using Ppi.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 

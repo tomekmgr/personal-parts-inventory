@@ -14,11 +14,13 @@ internal sealed class PartVendorConfiguration : IEntityTypeConfiguration<PartVen
         builder.Property(v => v.UnitPrice).HasPrecision(18, 6);
         builder.Property(v => v.Currency).HasMaxLength(3);
 
-        builder.HasOne<Part>()
+        builder
+            .HasOne<Part>()
             .WithMany(p => p.Vendors)
             .HasForeignKey(v => v.PartId)
             .OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne(v => v.Vendor)
+        builder
+            .HasOne(v => v.Vendor)
             .WithMany()
             .HasForeignKey(v => v.VendorId)
             .OnDelete(DeleteBehavior.Restrict);

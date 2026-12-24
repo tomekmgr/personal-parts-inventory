@@ -9,7 +9,12 @@ public sealed class DispatcherTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private readonly Dispatcher.Dispatcher _dispatcher = new(
-        new ServiceCollection().AddHandlersFrom(typeof(DispatcherTests).Assembly).BuildServiceProvider());
+        new ServiceCollection()
+            .AddScoped<IQueryHandler<Double, int>, DoubleHandler>()
+            .AddScoped<ICommandHandler<Open, string>, DoorHandler>()
+            .AddScoped<ICommandHandler<Close, string>, DoorHandler>()
+            .BuildServiceProvider()
+    );
 
     [Fact]
     public async Task Sends_a_query_to_its_handler()
@@ -40,8 +45,14 @@ public sealed class DispatcherTests
         var query = await _dispatcher.DispatchQueryAsync(new UnhandledQuery(), Cancel);
         var command = await _dispatcher.DispatchCommandAsync(new UnhandledCommand(), Cancel);
 
-        Assert.Equal("No handler registered for query: UnhandledQuery", query.FirstError.Description);
-        Assert.Equal("No handler registered for command: UnhandledCommand", command.FirstError.Description);
+        Assert.Equal(
+            "No handler registered for query: UnhandledQuery",
+            query.FirstError.Description
+        );
+        Assert.Equal(
+            "No handler registered for command: UnhandledCommand",
+            command.FirstError.Description
+        );
     }
 
     private sealed record Double(int Value) : IQuery<int>;

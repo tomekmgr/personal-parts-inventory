@@ -6,9 +6,7 @@ namespace Ppi.Domain;
 public sealed class Vendor
 {
     // For EF Core.
-    private Vendor()
-    {
-    }
+    private Vendor() { }
 
     public Guid Id { get; private set; }
     public string Name { get; private set; } = null!;
@@ -28,7 +26,12 @@ public sealed class Vendor
         Text.CheckLength(errors, cleanName, PartLimits.ShortText, "Vendor.Name", "vendor's name");
         return errors.Count > 0
             ? errors
-            : new Vendor { Id = Guid.CreateVersion7(), Name = cleanName, NormalizedName = Normalize(cleanName) };
+            : new Vendor
+            {
+                Id = Guid.CreateVersion7(),
+                Name = cleanName,
+                NormalizedName = Normalize(cleanName),
+            };
     }
 
     public static string Normalize(string name) => name.Trim().ToUpperInvariant();
