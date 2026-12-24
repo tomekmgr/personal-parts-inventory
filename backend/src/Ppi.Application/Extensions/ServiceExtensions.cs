@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ppi.Application.Abstractions;
 using Ppi.Application.Dispatcher;
+using Ppi.Application.Projects;
 
 namespace Ppi.Application.Extensions;
 
@@ -11,6 +12,7 @@ public static class ServiceExtensions
         services.AddScoped<IDispatcher, Dispatcher.Dispatcher>();
 
         services.AddSingleton(TimeProvider.System);
+        services.AddScoped<ProjectLineWriter>();
 
         var assembly = typeof(ICommandHandler<,>).Assembly;
 

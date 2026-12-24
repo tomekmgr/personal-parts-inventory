@@ -14,6 +14,18 @@ public interface IPartRepository
         CancellationToken ct
     );
 
+    /// <summary>Finds parts by their ids. Ids that don't exist are left out.</summary>
+    Task<List<Part>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
+
+    /// <summary>
+    /// Finds parts by manufacturer part number, oldest first.
+    /// Get the numbers from <see cref="Part.NormalizeNumber"/>.
+    /// </summary>
+    Task<List<Part>> FindByManufacturerPartNumbersAsync(
+        IReadOnlyCollection<string> numbers,
+        CancellationToken ct
+    );
+
     /// <summary>Adds a part, along with any of its vendors that are new.</summary>
     void Add(Part part);
 

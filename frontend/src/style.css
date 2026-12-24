@@ -80,6 +80,19 @@ a {
 .top a:not(.brand):hover {
   text-decoration: underline;
 }
+.top nav {
+  display: flex;
+}
+.top nav a {
+  padding-inline: 0.75rem;
+}
+.top nav a:last-child {
+  padding-right: 1.25rem;
+}
+.top nav .router-link-active {
+  text-decoration: underline;
+  text-underline-offset: 0.35em;
+}
 .top a:focus-visible {
   outline-color: #fff;
   outline-offset: -4px;
@@ -283,6 +296,45 @@ textarea {
   margin: 0;
 }
 
+.lines td > :is(input, select) {
+  margin: 0;
+}
+.lines td:first-child {
+  width: 15%;
+}
+.lines [data-label='Value'] {
+  width: 23%;
+}
+.lines .choice {
+  width: 38%;
+}
+.lines .choice p {
+  margin: 0.35rem 0 0;
+  font-size: 0.9rem;
+}
+.lines .choice button {
+  margin-left: -0.9rem;
+  padding-block: 0.25rem;
+}
+.lines input[type='number'] {
+  min-width: 5.5rem;
+}
+.lines .footprint {
+  display: block;
+  font-size: 0.85rem;
+}
+.add {
+  margin-top: 1rem;
+}
+h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+input[type='file'] {
+  height: auto;
+  max-width: 26rem;
+}
+
 .fields {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -319,6 +371,26 @@ dialog {
 }
 dialog h2 {
   margin-top: 0;
+  overflow-wrap: anywhere;
+}
+.picker {
+  width: 40rem;
+  max-width: calc(100vw - 2rem);
+}
+.picker .buttons {
+  margin: 0.75rem 0;
+}
+.picker ul {
+  max-height: 45vh;
+  margin: 0 0 1rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.picker li button {
+  width: 100%;
+  margin-bottom: 0.35rem;
+  text-align: left;
   overflow-wrap: anywhere;
 }
 dialog::backdrop {
@@ -373,6 +445,12 @@ dialog::backdrop {
     content: attr(data-label) ': ';
     color: var(--muted);
     font-weight: 400;
+  }
+  .lines td:nth-child(n) {
+    width: auto;
+  }
+  .lines td[data-label='Per board']::before {
+    display: block;
   }
   .parts .actions button {
     margin-left: -0.9rem;

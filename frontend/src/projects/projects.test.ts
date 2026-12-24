@@ -1,0 +1,235 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { createMemoryHistory } from 'vue-router'
+import App from '../App.vue'
+import type { BomMatches, NewPart, Project, ProjectPart } from '../api'
+import { createAppRouter } from '../router'
+import { guessColumns, readBom, readLines } from './bom'
+
+const linkTo = (symbol: string) => `https://www.tme.eu/pl/details/${symbol}/x/y/`
+const kicadFile = `"Reference","Value","Datasheet","Footprint","Qty","DNP","Item","Suplier"
+"C1,C2","10uF","${linkTo('t491')}","C_0603","2","","",""
+"C5","2,2uF","~","C_0603","1","","CL10A105","${linkTo('cl10a105')}"
+"U1","STM32C071","","QFN","1","","STM32C071K6U6","${linkTo('stm32c031c6u6')}"
+"J1","Conn ""x6""","~","Socket","1","","",""
+"R9","390k","~","R_0603","1","DNP","WF06P",""
+`
+
+const stocked: ProjectPart = {
+  id: 'cap', name: 'Capacitor', manufacturerPartNumber: 'T491', manufacturer: 'KEMET', package: null, quantityInStock: 40,
+}
+const fromTme = (number: string): NewPart => ({
+  name: `Part ${number}`,
+  manufacturerPartNumber: number,
+  manufacturer: null,
+  category: null,
+  package: null,
+  location: null,
+  notes: null,
+  quantityInStock: null,
+  vendors: [{ vendorName: 'TME', sku: number, url: null, unitPrice: null, currency: null }],
+})
+const matches: BomMatches = {
+  problems: [],
+  lines: [
+    { partNumber: 'T491', linkNumber: 'T491', conflict: false, candidates: [{ existing: stocked, newPart: null }] },
+    { partNumber: 'CL10A105', linkNumber: 'CL10A105', conflict: false, candidates: [{ existing: null, newPart: fromTme('CL10A105') }] },
+    { partNumber: 'STM32C071K6U6', linkNumber: 'STM32C031C6U6', conflict: true, candidates: [{ existing: null, newPart: fromTme('STM32C031C6U6') }] },
+    { partNumber: null, linkNumber: null, conflict: false, candidates: [] },
+  ],
+}
+
+const fetchMock = vi.fn<typeof fetch>()
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+
+/** Answers requests by "METHOD /path", ignoring the query. */
+function serve(answers: Record<string, () => Response>) {
+  fetchMock.mockImplementation(async (url, init) => {
+    const key = `${init?.method ?? 'GET'} ${String(url).split('?')[0]}`
+    const answer = answers[key] ?? { 'GET /api/projects': () => json([]) }[key]
+    if (!answer) throw new Error(`Unexpected request: ${key}`)
+    return answer()
+  })
+}
+
+const sent = (method: string, path: string) =>
+  JSON.parse(
+    fetchMock.mock.calls.find(([url, init]) => url === path && init?.method === method)![1]!.body as string,
+  )
+
+async function open(path: string) {
+  const router = createAppRouter(createMemoryHistory())
+  await router.push(path)
+  const page = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  const button = (name: string) => page.findAll('button').find((b) => b.text() === name)!
+  const labelled = (label: string) => page.find(`[aria-label="${label}"]`)
+  const save = async () => {
+    await page.find('form').trigger('submit')
+    await flushPromises()
+  }
+  return { page, router, button, labelled, save }
+}
+
+async function openWithFile() {
+  const opened = await open('/projects/new')
+  const input = opened.page.find('input[type=file]')
+  Object.defineProperty(input.element, 'files', { value: [new File([kicadFile], 'Station v5.csv')] })
+  await input.trigger('change')
+  await vi.waitFor(() => expect(opened.page.text()).toContain('Which column holds what?'))
+  return opened
+}
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', fetchMock)
+  // jsdom has no modal dialogs.
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false }
+})
+afterEach(() => {
+  fetchMock.mockReset()
+  vi.unstubAllGlobals()
+  document.body.innerHTML = ''
+})
+
+test('reads a KiCad file, its links, and the lines to leave out', () => {
+  const bom = readBom(kicadFile)
+  const columns = guessColumns(bom.header)
+  const { lines, leftOut } = readLines(bom, columns)
+
+  expect(columns).toEqual({ references: 0, quantity: 4, value: 1, footprint: 3, partNumber: 6, dnp: 5 })
+  expect(lines.map((l) => [l.references, l.value, l.partNumber, l.quantity, l.links])).toEqual([
+    ['C1,C2', '10uF', '', 2, [linkTo('t491')]],
+    ['C5', '2,2uF', 'CL10A105', 1, [linkTo('cl10a105')]],
+    ['U1', 'STM32C071', 'STM32C071K6U6', 1, [linkTo('stm32c031c6u6')]],
+    ['J1', 'Conn "x6"', '', 1, []],
+  ])
+  expect(leftOut).toEqual(['R9'])
+})
+
+test('reads other separators, a title above the header, and one row per component', () => {
+  const bom = readBom('\uFEFFSource: board.kicad_sch\r\n\r\nRef;Value;MPN\r\nR1;2,2k;A\r\nR2;2,2k;A\r\nC1 C2 C3;1u;B\r\n')
+  const { lines } = readLines(bom, guessColumns(bom.header))
+
+  expect(bom.header).toEqual(['Ref', 'Value', 'MPN'])
+  expect(lines.map((l) => [l.references, l.value, l.quantity])).toEqual([
+    ['R1,R2', '2,2k', 2],
+    ['C1 C2 C3', '1u', 3],
+  ])
+})
+
+test('reads links from the column where a part number is expected', () => {
+  const [blue, red] = [linkTo('blue-5%25'), linkTo('red')]
+  const bom = readBom(
+    `"Reference","Value","Qty","TME"\n"D1,D2","LED","2","${blue},${red}"\n"D3,D4,D5","LED","3","${blue}, ${red}"\n"J3","SWD","1",""\n`,
+  )
+  const columns = guessColumns(bom.header, bom.rows)
+  expect(columns.partNumber).toBeNull()
+
+  // The same lines, even if the user says that the column holds part numbers.
+  for (const partNumber of [null, 3]) {
+    const { lines, split } = readLines(bom, { ...columns, partNumber })
+    expect(lines.map((l) => [l.references, l.quantity, l.partNumber, l.links])).toEqual([
+      ['D1', 1, '', [blue]],
+      ['D2', 1, '', [red]],
+      ['D3,D4,D5', 3, '', [blue, red]],
+      ['J3', 1, '', []],
+    ])
+    expect(split).toEqual(['D1,D2'])
+  }
+})
+
+test('warns when lines with different values share a part', async () => {
+  const same = matches.lines[0]!
+  serve({
+    'POST /api/projects/match': () => json({ problems: [], lines: [same, same, matches.lines[3], matches.lines[3]] }),
+  })
+  const { page, button, labelled } = await openWithFile()
+  await button('Find parts').trigger('click')
+  await flushPromises()
+
+  expect(page.text()).toContain('Same part as C5 (2,2uF), but this line is 10uF.')
+  expect(page.text()).toContain('Same part as C1,C2 (10uF), but this line is 2,2uF.')
+
+  await labelled('Part for C5').setValue(-1)
+  expect(page.text()).not.toContain('Same part as')
+})
+
+test('creates a project from a KiCad file', async () => {
+  serve({
+    'POST /api/projects/match': () => json(matches),
+    'POST /api/projects': () => json({}, 201),
+  })
+  const { page, router, button, labelled, save } = await openWithFile()
+  expect(page.text()).toContain('R9')
+  expect(button('Save project').attributes('disabled')).toBeDefined()
+
+  await button('Find parts').trigger('click')
+  await flushPromises()
+
+  expect(sent('POST', '/api/projects/match').lines[2]).toEqual({
+    partNumber: 'STM32C071K6U6',
+    links: [linkTo('stm32c031c6u6')],
+  })
+  expect(page.text()).toContain('The part number is STM32C071K6U6, but the link is for STM32C031C6U6.')
+  expect(page.text()).toContain('2 lines have no part yet')
+  expect(page.text()).toContain('Saving adds 1 new part to your inventory')
+
+  await labelled('Part for U1').setValue(0)
+  await labelled('Quantity per board of C5').setValue(4)
+  await save()
+
+  const project = sent('POST', '/api/projects')
+  expect(project.name).toBe('Station v5')
+  expect(project.lines).toEqual([
+    { references: 'C1,C2', value: '10uF', footprint: 'C_0603', partNumber: 'T491', quantity: 2, partId: 'cap', newPart: null },
+    { references: 'C5', value: '2,2uF', footprint: 'C_0603', partNumber: 'CL10A105', quantity: 4, partId: null, newPart: fromTme('CL10A105') },
+    { references: 'U1', value: 'STM32C071', footprint: 'QFN', partNumber: 'STM32C071K6U6', quantity: 1, partId: null, newPart: fromTme('STM32C031C6U6') },
+    { references: 'J1', value: 'Conn "x6"', footprint: 'Socket', partNumber: null, quantity: 1, partId: null, newPart: null },
+  ])
+  expect(router.currentRoute.value.path).toBe('/projects')
+})
+
+test('uses the column that the user corrects', async () => {
+  serve({ 'POST /api/projects/match': () => json({ ...matches, problems: ['The app has no TME key yet.'] }) })
+  const { page, button } = await openWithFile()
+
+  const select = page.findAll('label').find((l) => l.text().startsWith('Part number'))!.find('select')
+  await select.setValue(1)
+  await button('Find parts').trigger('click')
+  await flushPromises()
+
+  expect(sent('POST', '/api/projects/match').lines[0].partNumber).toBe('10uF')
+  expect(page.find('.notice').text()).toContain('The app has no TME key yet.')
+})
+
+test('edits a project and chooses a part for a line that had none', async () => {
+  const project: Project = {
+    id: '1',
+    name: 'Station',
+    notes: null,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    lines: [
+      { id: 'a', references: 'C1', value: null, footprint: null, partNumber: null, quantity: 1, part: stocked },
+      { id: 'b', references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, part: null },
+    ],
+  }
+  serve({
+    'GET /api/projects/1': () => json(project),
+    'PUT /api/projects/1': () => json(project),
+    'GET /api/parts': () => json([{ ...stocked, id: 'conn', name: 'Connector', manufacturerPartNumber: null }]),
+  })
+  const { page, button, labelled, save } = await open('/projects/1')
+
+  await labelled('Find a part for J1').trigger('click')
+  await flushPromises()
+  expect(page.find('dialog.picker').text()).toContain('Choose a part for J1')
+  await button('Connector').trigger('click')
+  await labelled('Remove C1').trigger('click')
+  await save()
+
+  expect(sent('PUT', '/api/projects/1').lines).toEqual([
+    { references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, partId: 'conn', newPart: null },
+  ])
+})

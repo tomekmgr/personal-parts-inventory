@@ -1,0 +1,25 @@
+using Microsoft.EntityFrameworkCore;
+using Ppi.Domain;
+using Ppi.Domain.Repositories;
+
+namespace Ppi.Infrastructure.Repositories;
+
+internal sealed class ProjectRepository(PpiDbContext db) : IProjectRepository
+{
+    public Task<Project?> FindAsync(Guid id, CancellationToken ct) =>
+        db
+            .Projects.Include(p => p.Lines)
+                .ThenInclude(l => l.Part)
+            .FirstOrDefaultAsync(p => p.Id == id, ct);
+
+    public Task<List<string>> FindNamesUsingPartAsync(Guid partId, CancellationToken ct) =>
+        db
+            .Projects.Where(p => p.Lines.Any(l => l.PartId == partId))
+            .OrderBy(p => p.Name)
+            .Select(p => p.Name)
+            .ToListAsync(ct);
+
+    public void Add(Project project) => db.Projects.Add(project);
+
+    public void Remove(Project project) => db.Projects.Remove(project);
+}

@@ -1,7 +1,11 @@
 <template>
   <header class="top">
     <RouterLink to="/parts" class="brand">Personal Parts Inventory</RouterLink>
-    <RouterLink to="/settings">Settings</RouterLink>
+    <nav>
+      <RouterLink to="/parts">Parts</RouterLink>
+      <RouterLink to="/projects">Projects</RouterLink>
+      <RouterLink to="/settings">Settings</RouterLink>
+    </nav>
   </header>
   <main>
     <RouterView />

@@ -16,6 +16,12 @@ public static class PartErrors
     public static Error QuantityNegative { get; } =
         Error.Validation("Part.QuantityNegative", "The quantity in stock can't be negative.");
 
+    public static Error UsedInProjects(IEnumerable<string> projectNames) =>
+        Error.Conflict(
+            "Part.UsedInProjects",
+            $"This part is used in {string.Join(", ", projectNames)}. Choose another part there first."
+        );
+
     public static Error VendorRepeated(string vendorName) =>
         Error.Validation(
             "Part.VendorRepeated",

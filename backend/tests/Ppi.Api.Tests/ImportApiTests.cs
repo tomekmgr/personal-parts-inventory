@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Ppi.Application.Import;
 using Ppi.Application.Parts;
+using Ppi.Application.Projects;
 using Ppi.Application.Settings;
 
 namespace Ppi.Api.Tests;
@@ -245,6 +246,109 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
 
         Assert.Equal(["Enter at least one part number."], await MessagesAsync(empty));
         Assert.Equal(["Import at most 100 parts at a time."], await MessagesAsync(tooLong));
+    }
+
+    [Fact]
+    public async Task Matches_bill_of_materials_lines_by_link_and_by_number()
+    {
+        var number = UniqueNumber();
+
+        var matches = await MatchAsync(
+            // TME writes a slash as "_" in links, and "%" is escaped.
+            new(
+                null,
+                ["~", $"https://www.tme.eu/pl/details/{number}_ot-5%25-tme/rezystory/walsin/"]
+            ),
+            // The start of the number that the link is for.
+            new(number[..12].ToLowerInvariant(), [LinkTo(number)]),
+            new(number, []),
+            new("~", ["https://www.st.com/resource/en/datasheet/lps22df.pdf"])
+        );
+
+        Assert.Empty(matches.Problems);
+        Assert.DoesNotContain(matches.Lines, l => l.Conflict);
+        Assert.Equal(
+            $"{number}/OT-5%-TME".ToUpperInvariant(),
+            Assert.Single(matches.Lines[0].Candidates).NewPart!.Vendors![0]!.Sku
+        );
+        Assert.Equal(number[..12].ToLowerInvariant(), matches.Lines[1].PartNumber);
+        Assert.Single(matches.Lines[1].Candidates);
+        Assert.Equal(
+            number,
+            Assert.Single(matches.Lines[2].Candidates).NewPart!.ManufacturerPartNumber
+        );
+        Assert.Empty(matches.Lines[3].Candidates);
+        Assert.Null(matches.Lines[3].PartNumber);
+    }
+
+    [Fact]
+    public async Task Reports_a_line_whose_number_and_link_are_for_different_parts()
+    {
+        var (number, other) = (UniqueNumber(), UniqueNumber());
+
+        var matches = await MatchAsync(
+            new(number, [LinkTo(other)]),
+            new("STM32C071K6U6", [LinkTo(other)]),
+            new(null, [LinkTo(number), LinkTo(other)])
+        );
+
+        Assert.All(matches.Lines, l => Assert.True(l.Conflict));
+        Assert.Equal([2, 1, 2], matches.Lines.Select(l => l.Candidates.Count));
+        Assert.Equal($"{other}-TME".ToUpperInvariant(), matches.Lines[0].LinkNumber);
+    }
+
+    [Fact]
+    public async Task Matches_the_inventory_even_without_a_key()
+    {
+        var number = UniqueNumber();
+        var part = (await LookUpAsync(number))[0].Matches[0].Part with { QuantityInStock = 7 };
+        await _client.PostAsJsonAsync("/api/parts/import", new { parts = new[] { part } }, Cancel);
+        await _client.DeleteAsync("/api/settings/tme-key", Cancel);
+
+        var matches = await MatchAsync(
+            new(null, [LinkTo(number)]),
+            new(number.ToLowerInvariant(), []),
+            new("UNKNOWN-1", [])
+        );
+
+        Assert.Equal(["The app has no TME key yet. Add yours in Settings."], matches.Problems);
+        Assert.Equal(7, Assert.Single(matches.Lines[0].Candidates).Existing!.QuantityInStock);
+        Assert.Equal(number, matches.Lines[1].Candidates[0].Existing!.ManufacturerPartNumber);
+        Assert.Empty(matches.Lines[2].Candidates);
+    }
+
+    [Fact]
+    public async Task Keeps_numbers_apart_that_differ_in_the_decimal_point()
+    {
+        var number = UniqueNumber();
+
+        var found = await LookUpAsync($"{number}-4.7", $"{number}-47");
+
+        Assert.All(found, f => Assert.Single(f.Matches));
+    }
+
+    [Fact]
+    public async Task Treats_a_comma_in_a_number_like_the_point_that_TME_writes()
+    {
+        var number = UniqueNumber();
+
+        var matches = await MatchAsync(
+            new BomLineInput($"{number},115", [LinkTo($"{number}.115")])
+        );
+
+        var line = Assert.Single(matches.Lines);
+        Assert.False(line.Conflict);
+        Assert.NotEmpty(line.Candidates);
+    }
+
+    private static string LinkTo(string number) =>
+        $"https://www.tme.eu/pl/details/{number.ToLowerInvariant()}-tme/kondensatory/samsung/";
+
+    private async Task<BomMatchesDto> MatchAsync(params BomLineInput[] lines)
+    {
+        var response = await _client.PostAsJsonAsync("/api/projects/match", new { lines }, Cancel);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<BomMatchesDto>(Cancel))!;
     }
 
     private async Task<HttpResponseMessage> SaveKeyAsync(string token, string secret)
