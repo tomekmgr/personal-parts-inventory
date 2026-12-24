@@ -16,7 +16,7 @@ public sealed class GetAssemblyRunQueryHandler(PpiDbContext db)
     )
     {
         var run = await db
-            .AssemblyRuns.AsNoTracking()
+            .AssemblyRuns.AsNoTrackingWithIdentityResolution()
             .IncludeAll()
             .FirstOrDefaultAsync(r => r.Id == query.Id, ct);
         return run is null ? AssemblyErrors.RunNotFound : AssemblyRunDto.From(run);

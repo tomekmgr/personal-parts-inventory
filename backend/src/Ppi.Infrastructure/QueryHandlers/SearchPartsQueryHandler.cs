@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Ppi.Application.Abstractions;
 using Ppi.Application.Parts;
 using Ppi.Domain;
+using Ppi.Infrastructure.Repositories;
 
 namespace Ppi.Infrastructure.QueryHandlers;
 
@@ -15,7 +16,8 @@ public sealed class SearchPartsQueryHandler(PpiDbContext db)
     )
     {
         IQueryable<Part> parts = db
-            .Parts.AsNoTracking()
+            .Parts.AsNoTrackingWithIdentityResolution()
+            .IncludeSubstitutes()
             .Include(p => p.Vendors)
                 .ThenInclude(v => v.Vendor);
 

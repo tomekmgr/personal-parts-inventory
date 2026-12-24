@@ -20,7 +20,7 @@ public sealed class AssemblyStep
     /// <summary>The place in the mount order.</summary>
     public int Position { get; private set; }
 
-    /// <summary>The part to take from the inventory. Null if the project had none, or it was deleted.</summary>
+    /// <summary>The part to take from the inventory next. Null if the project had none, or it was deleted.</summary>
     public Guid? PartId { get; private set; }
     public Part? Part { get; private set; }
 
@@ -97,7 +97,7 @@ public sealed class AssemblyStep
         if (!IsPlacedOn(board))
         {
             var taken = Part?.Take(Quantity, now) ?? 0;
-            _placements.Add(AssemblyPlacement.Create(Id, board, taken));
+            _placements.Add(AssemblyPlacement.Create(Id, board, Part, taken));
         }
     }
 
@@ -105,9 +105,22 @@ public sealed class AssemblyStep
     {
         if (_placements.Find(p => p.Board == board) is { } placement)
         {
-            Part?.PutBack(placement.Taken, now);
+            placement.Part?.PutBack(placement.Taken, now);
             _placements.Remove(placement);
         }
+    }
+
+    /// <summary>Uses a substitute from now on. Boards that are done keep the part that they got.</summary>
+    internal ErrorOr<Updated> UsePart(Part part)
+    {
+        if (Part is null || Part.PoolId != part.PoolId)
+        {
+            return AssemblyErrors.NotASubstitute;
+        }
+
+        Part = part;
+        PartId = part.Id;
+        return Result.Updated;
     }
 
     internal void Move(AssemblySession session, int position)

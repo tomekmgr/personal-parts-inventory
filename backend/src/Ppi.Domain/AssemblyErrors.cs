@@ -28,6 +28,12 @@ public static class AssemblyErrors
     public static Error StepNotFound { get; } =
         Error.NotFound("AssemblyRun.StepNotFound", "This step is not part of the run.");
 
+    public static Error NotASubstitute { get; } =
+        Error.Conflict(
+            "AssemblyRun.NotASubstitute",
+            "These parts can't replace each other. Mark them as substitutes first."
+        );
+
     public static Error BoardNotFound { get; } =
         Error.NotFound("AssemblyRun.BoardNotFound", "This board is not part of the run.");
 

@@ -5,6 +5,7 @@ using Ppi.Application.Import;
 using Ppi.Application.Parts;
 using Ppi.Application.Scan;
 using Ppi.Domain;
+using Ppi.Infrastructure.Repositories;
 
 namespace Ppi.Infrastructure.QueryHandlers;
 
@@ -51,7 +52,8 @@ public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
         var symbol = sku.ToUpperInvariant();
         var normalized = Part.NormalizeNumber(number);
         var found = await db
-            .Parts.AsNoTracking()
+            .Parts.AsNoTrackingWithIdentityResolution()
+            .IncludeSubstitutes()
             .Include(p => p.Vendors)
                 .ThenInclude(v => v.Vendor)
             .Where(p =>

@@ -11,7 +11,8 @@
     </nav>
   </header>
   <main>
-    <RouterView />
+    <!-- The key makes a new page for another part, even though it is the same kind of page. -->
+    <RouterView :key="$route.path" />
   </main>
   <!-- TME's API terms ask for the first sentence word for word, and for a note on who owns the content. -->
   <footer class="muted">

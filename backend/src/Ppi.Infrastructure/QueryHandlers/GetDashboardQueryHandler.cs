@@ -2,6 +2,7 @@ using ErrorOr;
 using Microsoft.EntityFrameworkCore;
 using Ppi.Application.Abstractions;
 using Ppi.Application.Dashboard;
+using Ppi.Infrastructure.Repositories;
 
 namespace Ppi.Infrastructure.QueryHandlers;
 
@@ -13,7 +14,7 @@ public sealed class GetDashboardQueryHandler(PpiDbContext db)
         CancellationToken ct
     )
     {
-        // One snapshot for both reads, so a part can't be missing because a project changed in between.
+        // One snapshot for all reads, so a part can't be missing because a project changed in between.
         await using var transaction = await db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.RepeatableRead,
             ct
@@ -24,14 +25,12 @@ public sealed class GetDashboardQueryHandler(PpiDbContext db)
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
             .ToListAsync(ct);
+        // All of them, because any part can turn out to be similar to a missing one.
         var parts = await db
-            .Parts.AsNoTracking()
+            .Parts.AsNoTrackingWithIdentityResolution()
+            .IncludeSubstitutes()
             .Include(p => p.Vendors)
                 .ThenInclude(v => v.Vendor)
-            .Where(p =>
-                db.ProjectLines.Any(l => l.PartId == p.Id)
-                || db.AssemblySteps.Any(s => s.PartId == p.Id)
-            )
             .ToListAsync(ct);
         var runs = await db
             .AssemblyRuns.AsNoTracking()

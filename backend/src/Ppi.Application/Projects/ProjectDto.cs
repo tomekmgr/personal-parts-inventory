@@ -1,3 +1,4 @@
+using Ppi.Application.Parts;
 using Ppi.Domain;
 
 namespace Ppi.Application.Projects;
@@ -55,7 +56,8 @@ public sealed record ProjectPartDto(
     string? ManufacturerPartNumber,
     string? Manufacturer,
     string? Package,
-    int QuantityInStock
+    int QuantityInStock,
+    IReadOnlyList<SubstituteDto> Substitutes
 )
 {
     public static ProjectPartDto From(Part part) =>
@@ -65,7 +67,8 @@ public sealed record ProjectPartDto(
             part.ManufacturerPartNumber,
             part.Manufacturer,
             part.Package,
-            part.QuantityInStock
+            part.QuantityInStock,
+            SubstituteDto.ListFor(part)
         );
 }
 

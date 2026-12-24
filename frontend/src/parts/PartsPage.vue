@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { deletePart, listParts, messagesOf, type Part } from '../api'
+import StockCount from './StockCount.vue'
 import VendorLinks from './VendorLinks.vue'
 
 const parts = ref<Part[] | null>(null)
@@ -109,7 +110,7 @@ onBeforeUnmount(() => {
           <td data-label="Location">{{ part.location }}</td>
           <td data-label="Vendors"><VendorLinks :part="part" /></td>
           <td data-label="In stock" class="number" :class="{ out: part.quantityInStock === 0 }">
-            {{ part.quantityInStock.toLocaleString() }}
+            <StockCount :part="part" />
             <span v-if="part.needsCount" class="recount">Count again</span>
           </td>
           <td class="actions">

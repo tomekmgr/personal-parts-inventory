@@ -10,12 +10,15 @@ import {
   placeParts,
   saveDrawing,
   unplaceParts,
+  usePart,
   type AssemblyRun,
   type AssemblyStep,
   type BoardStatus,
   type Placement,
   type Session,
+  type Substitute,
 } from '../api'
+import { numberOf } from '../parts/partLabel'
 import BoardView from './BoardView.vue'
 import type { Drawing } from './drawing'
 import { NotAnIbom, readIbom } from './ibom'
@@ -42,7 +45,7 @@ const stepsIn = (which: Session) => run.value?.steps.filter((step) => step.sessi
 const steps = computed(() => stepsIn(session.value))
 const step = computed(() => steps.value.find((item) => item.id === stepId.value) ?? steps.value[0])
 const details = computed(() =>
-  [step.value?.value, step.value?.part?.package, step.value?.part?.location].filter(Boolean).join(', '),
+  [step.value?.part?.manufacturerPartNumber, step.value?.value, step.value?.part?.package, step.value?.part?.location].filter(Boolean).join(', '),
 )
 const selectedReferences = computed(() => listReferences(step.value?.references ?? null))
 const placedReferences = computed(
@@ -55,16 +58,21 @@ const openSteps = (number: number, which = session.value) => stepsIn(which).filt
 const boardsDone = (which: Session) => active.value.filter((number) => !openSteps(number, which).length).length
 const finished = computed(() => boardsDone(session.value) === active.value.length)
 
+/** What the user can take for the current step instead. */
+const substitutes = computed(() =>
+  step.value && !isDone(step.value) ? (step.value.part?.substitutes.filter((part) => part.quantityInStock > 0) ?? []) : [],
+)
+
 /** Parts that this session needs more of than there are. */
 const shortages = computed(() => {
-  const needs = new Map<string, { name: string; needed: number; inStock: number }>()
+  const needs = new Map<string, { name: string; needed: number; inStock: number; substitutes: Substitute[] }>()
   for (const { part, name, quantity, placedOn } of steps.value) {
     if (!part) continue
-    const need = needs.get(part.id) ?? { name, needed: 0, inStock: part.quantityInStock }
+    const need = needs.get(part.id) ?? { name, needed: 0, inStock: part.quantityInStock, substitutes: part.substitutes.filter((s) => s.quantityInStock > 0) }
     need.needed += quantity * active.value.filter((number) => !placedOn.includes(number)).length
     needs.set(part.id, need)
   }
-  return [...needs.values()].filter((need) => need.needed > need.inStock)
+  return [...needs].filter(([, need]) => need.needed > need.inStock)
 })
 const toCount = computed(() => {
   const parts = run.value?.steps.filter((item) => item.part?.needsCount).map((item) => [item.part!.id, item.name] as const)
@@ -188,6 +196,15 @@ const lose = () =>
   enqueue(async () => {
     const part = step.value?.part
     if (part) await change(() => adjust(part.id, -1), () => adjust(part.id, 1))
+  })
+
+const swapPart = (partId: string) =>
+  enqueue(async () => {
+    const { id, part } = step.value!
+    await change(
+      () => usePart(props.id, id, partId),
+      () => usePart(props.id, id, part!.id),
+    )
   })
 
 const mark = (number: number, status: BoardStatus) =>
@@ -384,8 +401,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </div>
 
       <div v-if="shortages.length" class="errors">
-        <p v-for="{ name, needed, inStock } in shortages" :key="name">
+        <p v-for="[partId, { name, needed, inStock, substitutes: others }] in shortages" :key="partId">
           Not enough {{ name }} for this session: {{ needed }} needed, {{ inStock }} in stock.
+          <template v-if="others.length">
+            You can choose a substitute in its step: {{ others.map((s) => `${numberOf(s)}, ${s.quantityInStock} in stock`).join('; ') }}.
+          </template>
         </p>
       </div>
       <p v-if="toCount.length" class="notice">
@@ -416,6 +436,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <p v-if="step.references" class="references">{{ step.references }}</p>
             <p v-if="details" class="muted">{{ details }}</p>
             <p>{{ step.part ? `${step.part.quantityInStock.toLocaleString()} in stock` : 'Not in your inventory' }}</p>
+            <ul v-if="substitutes.length" class="substitutes">
+              <li v-for="part in substitutes" :key="part.id">
+                <span>
+                  Or {{ numberOf(part) }}
+                  <span class="muted">{{
+                    [`${part.quantityInStock.toLocaleString()} in stock`, part.location].filter(Boolean).join(', ')
+                  }}</span>
+                </span>
+                <button type="button" :aria-label="`Use ${numberOf(part)} instead`" @click="swapPart(part.id)">Use this</button>
+              </li>
+            </ul>
             <p v-if="finished">
               <strong>{{ stage === 'Top' ? 'The top side is done on every board.' : 'The bottom side is done on every board.' }}</strong>
             </p>

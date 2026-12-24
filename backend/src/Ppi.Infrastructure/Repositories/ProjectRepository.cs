@@ -8,8 +8,11 @@ internal sealed class ProjectRepository(PpiDbContext db) : IProjectRepository
 {
     public Task<Project?> FindAsync(Guid id, CancellationToken ct) =>
         db
-            .Projects.Include(p => p.Lines)
-                .ThenInclude(l => l.Part)
+            .Projects.AsSplitQuery()
+            .Include(p => p.Lines)
+                .ThenInclude(l => l.Part!)
+                    .ThenInclude(p => p.SubstituteGroup!)
+                        .ThenInclude(g => g.Parts)
             .FirstOrDefaultAsync(p => p.Id == id, ct);
 
     public Task<List<string>> FindNamesUsingPartAsync(Guid partId, CancellationToken ct) =>

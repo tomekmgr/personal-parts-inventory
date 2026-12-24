@@ -4,7 +4,7 @@ An app to keep track of your electronic components: what you have, how many, whe
 
 You run it on your own computer or home server with Docker. Your data stays in a Postgres database next to the app.
 
-**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number, or scan the QR codes on TME bags with your phone. Create projects from a KiCad bill of materials. See how many of each project you can build, and what to order for the number you plan. Build the boards step by step while the stock goes down.
+**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number, or scan the QR codes on TME bags with your phone. Create projects from a KiCad bill of materials. See how many of each project you can build, and what to order for the number you plan. Count similar parts as substitutes, such as the same capacitor from another maker. Build the boards step by step while the stock goes down.
 
 **Planned:** stock updates from vendor invoices.
 
@@ -160,6 +160,14 @@ The key is stored unencrypted in the app's database, so your backups contain it 
 
 > [!WARNING]
 > The app has no sign-in. With `compose.yaml`, Docker publishes it only to your own computer (`127.0.0.1`). Whoever can reach the app can change your data, so never expose it to the internet.
+
+### Use substitutes
+
+When a part is missing, the dashboard lists parts in stock whose name has the same parameters. Choose **Use as substitute**, and from then on the two count as one: every project uses the stock of both. You can also add and remove substitutes on the page of a part.
+
+Substitutes work both ways. If a part can only replace another in one direction, such as a 25 V capacitor for a 16 V one, choose it in the project instead.
+
+During an assembly run, a step offers the substitutes that are in stock. Choose the one you use, so that the right stock goes down.
 
 ## Develop
 

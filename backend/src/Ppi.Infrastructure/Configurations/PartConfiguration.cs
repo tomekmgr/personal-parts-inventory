@@ -21,6 +21,8 @@ internal sealed class PartConfiguration : IEntityTypeConfiguration<Part>
         builder.Property(p => p.Location).HasMaxLength(PartLimits.ShortText);
         builder.Property(p => p.Notes).HasMaxLength(PartLimits.Notes);
 
+        builder.Ignore(p => p.Substitutes);
+
         builder.HasIndex(p => p.Name);
     }
 }

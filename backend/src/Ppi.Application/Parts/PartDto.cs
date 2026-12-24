@@ -15,7 +15,8 @@ public sealed record PartDto(
     bool NeedsCount,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<PartVendorDto> Vendors
+    IReadOnlyList<PartVendorDto> Vendors,
+    IReadOnlyList<SubstituteDto> Substitutes
 )
 {
     public static PartDto From(Part part) =>
@@ -43,7 +44,8 @@ public sealed record PartDto(
                         v.UnitPrice,
                         v.Currency
                     )),
-            ]
+            ],
+            SubstituteDto.ListFor(part)
         );
 }
 

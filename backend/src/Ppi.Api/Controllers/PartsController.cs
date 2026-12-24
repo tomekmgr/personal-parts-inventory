@@ -32,6 +32,50 @@ public sealed class PartsController(IDispatcher dispatcher) : ControllerBase
         return result.Match<ActionResult<PartDto>>(part => part, errors => errors.ToProblem());
     }
 
+    /// <summary>Finds parts whose description lists the same parameters.</summary>
+    [HttpGet("similar")]
+    public async Task<ActionResult<List<PartDto>>> FindSimilar(
+        string? name,
+        string? package,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchQueryAsync(
+            new FindSimilarPartsQuery(name, package),
+            cancellationToken
+        );
+        return result.Match<ActionResult<List<PartDto>>>(
+            parts => parts,
+            errors => errors.ToProblem()
+        );
+    }
+
+    /// <summary>Records that two parts can replace each other.</summary>
+    [HttpPut("{id:guid}/substitutes/{substituteId:guid}")]
+    public async Task<IActionResult> AddSubstitute(
+        Guid id,
+        Guid substituteId,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new AddSubstituteCommand(id, substituteId),
+            cancellationToken
+        );
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
+
+    /// <summary>Records that a part can't replace any other part.</summary>
+    [HttpDelete("{id:guid}/substitutes")]
+    public async Task<IActionResult> RemoveSubstitute(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new RemoveSubstituteCommand(id),
+            cancellationToken
+        );
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
+
     [HttpPost]
     public async Task<ActionResult<PartDto>> Create(
         PartInput input,

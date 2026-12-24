@@ -26,6 +26,11 @@ public sealed class DeletePartCommandHandler(
             return PartErrors.UsedInProjects(usedIn);
         }
 
+        if (part.RemoveFromSubstitutes() is { } emptied)
+        {
+            parts.Remove(emptied);
+        }
+
         parts.Remove(part);
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Deleted;

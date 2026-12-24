@@ -2,7 +2,7 @@ namespace Ppi.Domain.Repositories;
 
 public interface IPartRepository
 {
-    /// <summary>Finds a part with its vendors, ready to be changed.</summary>
+    /// <summary>Finds a part with its vendors and substitutes, ready to be changed.</summary>
     Task<Part?> FindAsync(Guid id, CancellationToken ct);
 
     /// <summary>
@@ -14,7 +14,7 @@ public interface IPartRepository
         CancellationToken ct
     );
 
-    /// <summary>Finds parts by their ids. Ids that don't exist are left out.</summary>
+    /// <summary>Finds parts with their substitutes by id. Ids that don't exist are left out.</summary>
     Task<List<Part>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
 
     /// <summary>
@@ -30,4 +30,6 @@ public interface IPartRepository
     void Add(Part part);
 
     void Remove(Part part);
+
+    void Remove(SubstituteGroup group);
 }

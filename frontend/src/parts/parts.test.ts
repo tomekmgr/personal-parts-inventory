@@ -22,6 +22,7 @@ const timer: Part = {
     { vendorId: 'a', vendorName: 'Mouser', sku: '595-NE555P', url: 'https://example.com/ne555p', unitPrice: 0.43, currency: 'EUR' },
     { vendorId: 'b', vendorName: 'TME', sku: null, url: null, unitPrice: null, currency: null },
   ],
+  substitutes: [],
 }
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -31,7 +32,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 function serve(answers: Record<string, () => Response>) {
   fetchMock.mockImplementation(async (url, init) => {
     const key = `${init?.method ?? 'GET'} ${String(url).split('?')[0]}`
-    const answer = answers[key] ?? { 'GET /api/vendors': () => json([]) }[key]
+    const answer = answers[key] ?? { 'GET /api/vendors': () => json([]), 'GET /api/parts/similar': () => json([]) }[key]
     if (!answer) throw new Error(`Unexpected request: ${key}`)
     return answer()
   })
@@ -129,7 +130,7 @@ test('edits a part, keeping what was not changed', async () => {
   await page.find('form').trigger('submit')
   await flushPromises()
 
-  const { id, needsCount, createdAt, updatedAt, vendors, ...unchanged } = timer
+  const { id, needsCount, createdAt, updatedAt, substitutes, vendors, ...unchanged } = timer
   const { vendorId, ...mouser } = vendors[0]!
   expect(sentBody('PUT')).toEqual({ ...unchanged, quantityInStock: 7, vendors: [mouser] })
 })
@@ -165,4 +166,30 @@ test('removes a part only after confirming', async () => {
   await button('Remove part').trigger('click')
   await flushPromises()
   expect(page.text()).toContain('No parts yet')
+})
+
+test('shows substitutes, suggests similar parts, and saves changes right away', async () => {
+  const substitute = { id: '2', name: 'NE555 timer', manufacturerPartNumber: 'LM555', location: null, quantityInStock: 5 }
+  let substitutes: Part['substitutes'] = []
+  const done = (next: Part['substitutes']) => () => {
+    substitutes = next
+    return new Response(null, { status: 204 })
+  }
+  serve({
+    'GET /api/parts/1': () => json({ ...timer, substitutes }),
+    'GET /api/parts/similar': () => json([timer, { ...timer, ...substitute }]),
+    'PUT /api/parts/1/substitutes/2': done([substitute]),
+    'DELETE /api/parts/2/substitutes': done([]),
+  })
+  const { page } = await open('/parts/1')
+  const rows = () => page.findAll('.substitutes li').map((row) => row.find('button').text())
+  expect(rows()).toEqual(['Use as substitute'])
+
+  await page.find('[aria-label="Use LM555 as a substitute"]').trigger('click')
+  await flushPromises()
+  expect(rows()).toEqual(['Remove'])
+
+  await page.find('[aria-label="LM555 is not a substitute"]').trigger('click')
+  await flushPromises()
+  expect(rows()).toEqual(['Use as substitute'])
 })
