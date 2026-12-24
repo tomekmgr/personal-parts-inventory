@@ -57,6 +57,19 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Links_to_the_vendors_page_even_when_the_symbol_has_special_characters()
+    {
+        var number = UniqueNumber();
+
+        var found = Assert.Single(await LookUpAsync($"{number}/OT-5%"));
+
+        Assert.Equal(
+            $"https://www.tme.eu/en/details/{number.ToLowerInvariant()}_ot-5%25-tme/",
+            Assert.Single(found.Matches).Part.Vendors![0]!.Url
+        );
+    }
+
+    [Fact]
     public async Task Looks_up_more_numbers_than_fit_in_one_request()
     {
         var numbers = Enumerable.Range(0, 60).Select(_ => UniqueNumber()).ToArray();

@@ -246,14 +246,17 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
                 {
                     VendorName = "TME",
                     Sku = product.Symbol,
-                    Url =
-                        $"https://www.tme.eu/en/details/{Uri.EscapeDataString(product.Symbol.ToLowerInvariant())}/",
+                    Url = PageOf(product.Symbol),
                     UnitPrice = price,
                     Currency = price is null ? null : prices!.Currency,
                 },
             ],
         };
     }
+
+    /// <summary>The product's page. TME writes "24AA02E48T-I/OT" as "24aa02e48t-i_ot" there.</summary>
+    private static string PageOf(string symbol) =>
+        $"https://www.tme.eu/en/details/{Uri.EscapeDataString(symbol.ToLowerInvariant().Replace('/', '_'))}/";
 
     /// <summary>Letters and digits only, because vendors write "LM358D/NOPB" in different ways.</summary>
     private static string Simplify(string number) =>
