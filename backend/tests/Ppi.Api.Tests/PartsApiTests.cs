@@ -1,7 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Ppi.Api.Parts;
+using Ppi.Application.Parts;
+using Ppi.Application.Vendors;
 
 namespace Ppi.Api.Tests;
 
@@ -34,7 +35,7 @@ public class PartsApiTests(ApiFixture api)
             },
         });
 
-        var part = await _client.GetFromJsonAsync<PartResponse>($"/api/parts/{created.Id}", Cancel);
+        var part = await _client.GetFromJsonAsync<PartDto>($"/api/parts/{created.Id}", Cancel);
 
         Assert.NotNull(part);
         Assert.Equal(name, part.Name);
@@ -66,7 +67,7 @@ public class PartsApiTests(ApiFixture api)
         }, Cancel);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var part = await _client.GetFromJsonAsync<PartResponse>($"/api/parts/{created.Id}", Cancel);
+        var part = await _client.GetFromJsonAsync<PartDto>($"/api/parts/{created.Id}", Cancel);
         Assert.Equal(newName, part!.Name);
         Assert.Equal(75, part.QuantityInStock);
         Assert.Equal(created.CreatedAt, part.CreatedAt, TimeSpan.FromMilliseconds(1));
@@ -87,7 +88,7 @@ public class PartsApiTests(ApiFixture api)
 
         var deleted = await _client.DeleteAsync($"/api/parts/{created.Id}", Cancel);
         var read = await _client.GetAsync($"/api/parts/{created.Id}", Cancel);
-        var vendors = await _client.GetFromJsonAsync<List<VendorResponse>>("/api/vendors", Cancel);
+        var vendors = await _client.GetFromJsonAsync<List<VendorDto>>("/api/vendors", Cancel);
 
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
@@ -151,13 +152,13 @@ public class PartsApiTests(ApiFixture api)
             (await _client.PutAsJsonAsync(url, new { name = "X", quantityInStock = 1 }, Cancel)).StatusCode);
     }
 
-    private async Task<PartResponse> CreateAsync(object body)
+    private async Task<PartDto> CreateAsync(object body)
     {
         var response = await _client.PostAsJsonAsync("/api/parts", body, Cancel);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        return (await response.Content.ReadFromJsonAsync<PartResponse>(Cancel))!;
+        return (await response.Content.ReadFromJsonAsync<PartDto>(Cancel))!;
     }
 
-    private async Task<List<PartResponse>> SearchAsync(string search) =>
-        (await _client.GetFromJsonAsync<List<PartResponse>>($"/api/parts?search={Uri.EscapeDataString(search)}", Cancel))!;
+    private async Task<List<PartDto>> SearchAsync(string search) =>
+        (await _client.GetFromJsonAsync<List<PartDto>>($"/api/parts?search={Uri.EscapeDataString(search)}", Cancel))!;
 }

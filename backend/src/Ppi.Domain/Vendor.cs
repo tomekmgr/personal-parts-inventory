@@ -1,4 +1,4 @@
-namespace Ppi.Api.Data;
+namespace Ppi.Domain;
 
 /// <summary>A shop or distributor. Shared by every part that it sells.</summary>
 public class Vendor

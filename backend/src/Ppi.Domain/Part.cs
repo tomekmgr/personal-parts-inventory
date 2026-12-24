@@ -1,4 +1,4 @@
-namespace Ppi.Api.Data;
+namespace Ppi.Domain;
 
 /// <summary>An electronic component kept in the inventory.</summary>
 public class Part

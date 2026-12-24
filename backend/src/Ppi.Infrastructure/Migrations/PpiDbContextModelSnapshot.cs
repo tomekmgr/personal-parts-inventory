@@ -4,11 +4,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
-using Ppi.Api.Data;
+using Ppi.Infrastructure;
 
 #nullable disable
 
-namespace Ppi.Api.Data.Migrations
+namespace Ppi.Infrastructure.Migrations
 {
     [DbContext(typeof(PpiDbContext))]
     partial class PpiDbContextModelSnapshot : ModelSnapshot
@@ -22,7 +22,7 @@ namespace Ppi.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("Ppi.Api.Data.Part", b =>
+            modelBuilder.Entity("Ppi.Domain.Part", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
@@ -75,7 +75,7 @@ namespace Ppi.Api.Data.Migrations
                         });
                 });
 
-            modelBuilder.Entity("Ppi.Api.Data.PartVendor", b =>
+            modelBuilder.Entity("Ppi.Domain.PartVendor", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
@@ -114,7 +114,7 @@ namespace Ppi.Api.Data.Migrations
                     b.ToTable("PartVendors");
                 });
 
-            modelBuilder.Entity("Ppi.Api.Data.Vendor", b =>
+            modelBuilder.Entity("Ppi.Domain.Vendor", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
@@ -137,15 +137,15 @@ namespace Ppi.Api.Data.Migrations
                     b.ToTable("Vendors");
                 });
 
-            modelBuilder.Entity("Ppi.Api.Data.PartVendor", b =>
+            modelBuilder.Entity("Ppi.Domain.PartVendor", b =>
                 {
-                    b.HasOne("Ppi.Api.Data.Part", null)
+                    b.HasOne("Ppi.Domain.Part", null)
                         .WithMany("Vendors")
                         .HasForeignKey("PartId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Ppi.Api.Data.Vendor", "Vendor")
+                    b.HasOne("Ppi.Domain.Vendor", "Vendor")
                         .WithMany()
                         .HasForeignKey("VendorId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -154,7 +154,7 @@ namespace Ppi.Api.Data.Migrations
                     b.Navigation("Vendor");
                 });
 
-            modelBuilder.Entity("Ppi.Api.Data.Part", b =>
+            modelBuilder.Entity("Ppi.Domain.Part", b =>
                 {
                     b.Navigation("Vendors");
                 });

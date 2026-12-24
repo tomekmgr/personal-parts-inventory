@@ -1,4 +1,4 @@
-namespace Ppi.Api.Data;
+namespace Ppi.Domain;
 
 /// <summary>
 /// One way to buy a part: a vendor plus that vendor's own order code and price.

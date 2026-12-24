@@ -9,6 +9,9 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
 WORKDIR /src
 COPY backend/global.json backend/Directory.Build.props ./
 COPY backend/src/Ppi.Api/Ppi.Api.csproj src/Ppi.Api/
+COPY backend/src/Ppi.Application/Ppi.Application.csproj src/Ppi.Application/
+COPY backend/src/Ppi.Domain/Ppi.Domain.csproj src/Ppi.Domain/
+COPY backend/src/Ppi.Infrastructure/Ppi.Infrastructure.csproj src/Ppi.Infrastructure/
 RUN dotnet restore src/Ppi.Api
 COPY backend/src/ src/
 RUN dotnet publish src/Ppi.Api --no-restore -c Release -o /app
