@@ -1,0 +1,73 @@
+using Microsoft.AspNetCore.Mvc;
+using Ppi.Application.Dispatcher;
+using Ppi.Application.Parts;
+
+namespace Ppi.Api.Controllers;
+
+[ApiController]
+[Route("api/parts")]
+public sealed class PartsController(IDispatcher dispatcher) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<List<PartDto>>> Search(
+        string? search,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchQueryAsync(
+            new SearchPartsQuery(search),
+            cancellationToken
+        );
+        return result.Match<ActionResult<List<PartDto>>>(
+            parts => parts,
+            errors => errors.ToProblem()
+        );
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<PartDto>> Get(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.DispatchQueryAsync(new GetPartQuery(id), cancellationToken);
+        return result.Match<ActionResult<PartDto>>(part => part, errors => errors.ToProblem());
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<PartDto>> Create(
+        PartInput input,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new CreatePartCommand(input),
+            cancellationToken
+        );
+        return result.Match<ActionResult<PartDto>>(
+            part => CreatedAtAction(nameof(Get), new { id = part.Id }, part),
+            errors => errors.ToProblem()
+        );
+    }
+
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<PartDto>> Update(
+        Guid id,
+        PartInput input,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new UpdatePartCommand(id, input),
+            cancellationToken
+        );
+        return result.Match<ActionResult<PartDto>>(part => part, errors => errors.ToProblem());
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new DeletePartCommand(id),
+            cancellationToken
+        );
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
+}

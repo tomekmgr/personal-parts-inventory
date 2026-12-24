@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ppi.Application.Abstractions;
+using Ppi.Domain.Repositories;
+using Ppi.Infrastructure.Repositories;
 
 namespace Ppi.Infrastructure.Extensions;
 
@@ -11,6 +13,7 @@ public static class ServiceExtensions
     {
         services.AddCqrsHandlers();
         services.AddDatabase();
+        services.AddRepositories();
 
         return services;
     }
@@ -47,6 +50,15 @@ public static class ServiceExtensions
                 )
         );
         services.AddHealthChecks().AddDbContextCheck<PpiDbContext>("database");
+
+        return services;
+    }
+
+    private static IServiceCollection AddRepositories(this IServiceCollection services)
+    {
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IPartRepository, PartRepository>();
+        services.AddScoped<IVendorRepository, VendorRepository>();
 
         return services;
     }

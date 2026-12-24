@@ -10,6 +10,8 @@ public static class ServiceExtensions
     {
         services.AddScoped<IDispatcher, Dispatcher.Dispatcher>();
 
+        services.AddSingleton(TimeProvider.System);
+
         var assembly = typeof(ICommandHandler<,>).Assembly;
 
         services.Scan(scan =>
