@@ -36,6 +36,37 @@ export interface PartLookup {
   matches: { part: PartInput; existingPartId: string | null }[]
 }
 
+/** What the QR code on a bag says, and the part it belongs to. */
+export interface ScannedBag {
+  label: {
+    sku: string
+    manufacturerPartNumber: string
+    manufacturer: string | null
+    orderNumber: string | null
+    quantity: number | null
+    url: string | null
+  }
+  existing: Part | null
+  /** What to add to the inventory if there is no such part. Otherwise null. */
+  newPart: NewPart | null
+  /** Bags of the same order line that are already in stock, newest first. */
+  receivedBefore: { quantity: number; receivedAt: string }[]
+  /** Why TME couldn't be asked about a new part. */
+  problem: string | null
+}
+
+export interface BagToReceive {
+  /** The text of the QR code. */
+  text: string
+  /** Null to add the new part. */
+  partId: string | null
+  newPart: NewPart | null
+  quantity: number
+  location: string | null
+  /** Add it even if a bag of the same order line is already in stock. */
+  again: boolean
+}
+
 /** Says whether a TME key is saved. The server never sends the key itself. */
 export interface TmeKey {
   isSet: boolean
@@ -253,6 +284,8 @@ export const lookUpParts = (numbers: string[]) =>
   request<PartLookup[]>('/api/parts/lookup', send('POST', { numbers }))
 export const importParts = (parts: PartInput[]) =>
   request<Part[]>('/api/parts/import', send('POST', { parts }))
+export const readBag = (text: string) => request<ScannedBag>('/api/bags/read', send('POST', { text }))
+export const receiveBag = (bag: BagToReceive) => request<Part>('/api/bags', send('POST', bag))
 export const listProjects = () => request<ProjectSummary[]>('/api/projects')
 export const getProject = (id: string) => request<Project>(`/api/projects/${encodeURIComponent(id)}`)
 export const createProject = (project: ProjectInput) =>

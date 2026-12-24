@@ -65,6 +65,7 @@ onBeforeUnmount(() => {
   <div class="page-head">
     <h1>Parts</h1>
     <div class="buttons">
+      <RouterLink to="/scan" class="button">Scan bags</RouterLink>
       <RouterLink to="/parts/import" class="button">Import from TME</RouterLink>
       <RouterLink to="/parts/new" class="button primary">Add part</RouterLink>
     </div>

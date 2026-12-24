@@ -2,9 +2,9 @@
 
 An app to keep track of your electronic components: what you have, how many, where they are, and which vendors sell them.
 
-You run it on your own computer with Docker. Your data stays in a Postgres database next to the app.
+You run it on your own computer or home server with Docker. Your data stays in a Postgres database next to the app.
 
-**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number. Create projects from a KiCad bill of materials. See how many of each project you can build, and what to order for the number you plan. Build the boards step by step while the stock goes down.
+**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number, or scan the QR codes on TME bags with your phone. Create projects from a KiCad bill of materials. See how many of each project you can build, and what to order for the number you plan. Build the boards step by step while the stock goes down.
 
 **Planned:** stock updates from vendor invoices.
 
@@ -37,7 +37,11 @@ To restore it, replacing what the app holds now:
 
 ```sh
 docker compose cp ppi.dump db:/tmp/ppi.dump
-docker compose exec db pg_restore -U ppi -d ppi --clean --if-exists /tmp/ppi.dump
+docker compose stop app
+docker compose exec db dropdb -U ppi --force ppi
+docker compose exec db createdb -U ppi ppi
+docker compose exec db pg_restore -U ppi -d ppi /tmp/ppi.dump
+docker compose start app
 ```
 
 If port 8080 or 5433 is taken, create a file named `.env` next to `compose.yaml` and choose others:
@@ -46,6 +50,48 @@ If port 8080 or 5433 is taken, create a file named `.env` next to `compose.yaml`
 PPI_PORT=8090
 PPI_DB_PORT=5434
 ```
+
+### Run it on a home server
+
+This is for a server that runs [Dokploy](https://dokploy.com), with a domain that only works in your home network. The app has no sign-in, so anyone who can open that domain can change your data. Don't make it public, for example through a tunnel.
+
+1. In Dokploy, create a **Compose** service from this repository, and set the compose path to `./compose.dokploy.yaml`.
+2. Under **Environment**, set a password for the database. Use only letters and digits:
+
+   ```sh
+   PPI_DB_PASSWORD=aLongRandomPassword123
+   ```
+
+   Postgres keeps the password from the first start, so changing it here later locks the app out.
+3. Under **Domains**, add your domain, such as `ppi.example.com`, for the service `ppi-app` and container port `8080`. Turn on HTTPS, because phones only let the app use the camera over HTTPS.
+4. Deploy. The first time takes a few minutes, because the server builds the app. After you change the domain, deploy again.
+
+To move your data from your computer, back it up there as described above, and copy `ppi.dump` to the server. This replaces what the app on the server holds. On the server, find the names of the two containers with `docker ps --filter name=ppi-`, and use them here:
+
+```sh
+APP=name-of-the-ppi-app-container
+DB=name-of-the-ppi-db-container
+docker cp ppi.dump $DB:/tmp/ppi.dump
+docker stop $APP
+docker exec $DB dropdb -U ppi --force ppi
+docker exec $DB createdb -U ppi ppi
+docker exec $DB pg_restore -U ppi -d ppi /tmp/ppi.dump
+docker start $APP
+```
+
+The backup includes your TME key.
+
+### Scan bags with your phone
+
+TME prints a big QR code on each bag, with the part number and the quantity.
+
+1. Open the app on your phone and choose **Scan**. Allow the camera, and point it at the code.
+2. Check the number of pieces, and enter where you keep the part. If the bag isn't full anymore, enter how many are **already used**, and the app does the math.
+3. Add it to the stock. The camera goes on with the next bag.
+
+A part that you don't have yet is added with its details from TME, if you saved a TME key in **Settings**. Without a key, it only gets what the label says. If you scan a bag that you already added, the app warns you first.
+
+The live camera needs HTTPS. Without it, take a photo of the label instead.
 
 ### Import parts from TME
 
@@ -113,7 +159,7 @@ The key is stored unencrypted in the app's database, so your backups contain it 
 [TME's terms](https://developers.tme.eu/en/terms) apply to the data you import.
 
 > [!WARNING]
-> The app has no sign-in. Docker publishes it only to your own computer (`127.0.0.1`). Don't expose it to a network or the internet.
+> The app has no sign-in. With `compose.yaml`, Docker publishes it only to your own computer (`127.0.0.1`). Whoever can reach the app can change your data, so never expose it to the internet.
 
 ## Develop
 
@@ -171,6 +217,7 @@ backend/tests/Ppi.Domain.Tests       Tests of the domain rules
 frontend/src                         Vue 3 + TypeScript app
 frontend/e2e                         Browser test
 compose.yaml, Dockerfile             How the app is packaged and run
+compose.dokploy.yaml                 The same for a home server with Dokploy
 ```
 
 Api uses Application and Infrastructure, Infrastructure uses Application, and Application uses Domain.

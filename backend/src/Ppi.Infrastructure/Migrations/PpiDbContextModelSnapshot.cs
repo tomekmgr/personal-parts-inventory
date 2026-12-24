@@ -332,6 +332,38 @@ namespace Ppi.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ppi.Domain.ReceivedBag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OrderNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("PartId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PartId");
+
+                    b.HasIndex("OrderNumber", "Sku");
+
+                    b.ToTable("ReceivedBags");
+                });
+
             modelBuilder.Entity("Ppi.Domain.Vendor", b =>
                 {
                     b.Property<Guid>("Id")
@@ -440,6 +472,15 @@ namespace Ppi.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Part");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.ReceivedBag", b =>
+                {
+                    b.HasOne("Ppi.Domain.Part", null)
+                        .WithMany()
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Ppi.Domain.AssemblyRun", b =>

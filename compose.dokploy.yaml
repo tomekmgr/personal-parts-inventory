@@ -1,0 +1,34 @@
+# For a home server that runs Dokploy (https://dokploy.com). See "Run it on a home server" in README.md.
+# Publishes no ports. Dokploy's own proxy serves the app under the domain that you set up there.
+# The app has no sign-in, so that domain must only work in your home network.
+services:
+  # Dokploy puts this service on a network that all its apps share, so the name should be unique there.
+  ppi-app:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      ConnectionStrings__Ppi: Host=ppi-db;Database=ppi;Username=ppi;Password=${PPI_DB_PASSWORD:?Set PPI_DB_PASSWORD}
+    depends_on:
+      ppi-db:
+        condition: service_healthy
+
+  ppi-db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ppi
+      POSTGRES_USER: ppi
+      POSTGRES_PASSWORD: ${PPI_DB_PASSWORD:?Set PPI_DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the image's first-time setup answers on the local socket before it is ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ppi -d ppi"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:

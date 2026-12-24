@@ -15,7 +15,8 @@
   "dependencies": {
     "lz-string": "1.5.0",
     "vue": "3.5.48",
-    "vue-router": "5.7.6"
+    "vue-router": "5.7.6",
+    "zxing-wasm": "3.1.9"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
