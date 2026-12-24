@@ -33,6 +33,32 @@ public sealed class ProjectTests
     }
 
     [Fact]
+    public void Plan_sets_how_many_to_build_and_survives_an_update()
+    {
+        var project = CreateProject();
+
+        Assert.False(project.Plan(5, Now.AddDays(1)).IsError);
+        project.Update("Renamed", null, Now.AddDays(2));
+
+        Assert.Equal(5, project.PlannedQuantity);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(-1)]
+    [InlineData(ProjectLimits.PlannedQuantity + 1)]
+    public void Plan_rejects_a_quantity_out_of_range(int? quantity)
+    {
+        var project = CreateProject();
+        project.Plan(5, Now);
+
+        var result = project.Plan(quantity, Now);
+
+        Assert.Equal(ProjectErrors.PlannedQuantityOutOfRange, result.FirstError);
+        Assert.Equal(5, project.PlannedQuantity);
+    }
+
+    [Fact]
     public void AddLine_keeps_the_order_and_allows_the_same_part_twice()
     {
         var project = CreateProject();

@@ -16,6 +16,12 @@ public static class ProjectErrors
             $"A project can have at most {ProjectLimits.Lines} lines."
         );
 
+    public static Error PlannedQuantityOutOfRange { get; } =
+        Error.Validation(
+            "Project.PlannedQuantityOutOfRange",
+            $"The number to build must be between 0 and {ProjectLimits.PlannedQuantity:N0}."
+        );
+
     public static Error LineEmpty { get; } =
         Error.Validation(
             "ProjectLine.Empty",

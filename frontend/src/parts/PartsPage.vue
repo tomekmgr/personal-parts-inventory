@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { deletePart, listParts, messagesOf, type Part } from '../api'
+import VendorLinks from './VendorLinks.vue'
 
 const parts = ref<Part[] | null>(null)
 const search = ref('')
@@ -47,13 +48,6 @@ async function remove() {
     busy.value = false
     dialog.value?.close()
   }
-}
-
-/** One entry per vendor, with its first link, even when the part has several SKUs from it. */
-function vendorsOf(part: Part) {
-  const links = new Map<string, string | null>()
-  for (const v of part.vendors) links.set(v.vendorName, links.get(v.vendorName) ?? v.url)
-  return [...links].map(([name, url]) => ({ name, url }))
 }
 
 watch(search, () => {
@@ -112,13 +106,7 @@ onBeforeUnmount(() => {
           <td data-label="Category">{{ part.category }}</td>
           <td data-label="Package">{{ part.package }}</td>
           <td data-label="Location">{{ part.location }}</td>
-          <td data-label="Vendors">
-            <template v-for="(vendor, index) in vendorsOf(part)" :key="vendor.name">
-              <template v-if="index">, </template>
-              <a v-if="vendor.url" :href="vendor.url" target="_blank" rel="noopener noreferrer">{{ vendor.name }}</a>
-              <template v-else>{{ vendor.name }}</template>
-            </template>
-          </td>
+          <td data-label="Vendors"><VendorLinks :part="part" /></td>
           <td data-label="In stock" class="number" :class="{ out: part.quantityInStock === 0 }">
             {{ part.quantityInStock.toLocaleString() }}
           </td>

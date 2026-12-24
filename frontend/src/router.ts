@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
+import DashboardPage from './dashboard/DashboardPage.vue'
 import ImportPage from './parts/ImportPage.vue'
 import PartFormPage from './parts/PartFormPage.vue'
 import PartsPage from './parts/PartsPage.vue'
@@ -10,7 +11,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
   return createRouter({
     history,
     routes: [
-      { path: '/', redirect: '/parts' },
+      { path: '/', component: DashboardPage },
       { path: '/parts', component: PartsPage },
       { path: '/parts/new', component: PartFormPage },
       { path: '/parts/import', component: ImportPage },
@@ -19,7 +20,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/projects/new', component: ProjectFormPage },
       { path: '/projects/:id', component: ProjectFormPage, props: true },
       { path: '/settings', component: SettingsPage },
-      { path: '/:path(.*)*', redirect: '/parts' },
+      { path: '/:path(.*)*', redirect: '/' },
     ],
   })
 }

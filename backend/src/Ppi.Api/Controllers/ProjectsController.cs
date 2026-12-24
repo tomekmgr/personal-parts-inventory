@@ -83,6 +83,21 @@ public sealed class ProjectsController(IDispatcher dispatcher) : ControllerBase
         );
     }
 
+    /// <summary>Sets how many boards of a project the user wants to build.</summary>
+    [HttpPut("{id:guid}/plan")]
+    public async Task<IActionResult> Plan(
+        Guid id,
+        ProjectPlanInput input,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new PlanProjectCommand(id, input.Quantity),
+            cancellationToken
+        );
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {

@@ -83,6 +83,39 @@ export interface ProjectSummary {
   updatedAt: string
 }
 
+/** How far the stock goes for one project, as if no other project used it. */
+export interface DashboardProject {
+  id: string
+  name: string
+  /** How many boards the user wants to build. 0 means no plan. */
+  plannedQuantity: number
+  lines: number
+  /** Lines without a part aren't counted in the numbers below. */
+  linesWithoutPart: number
+  /** How many boards the stock is enough for. Null if no line has a part. */
+  buildable: number | null
+  /** Names of the parts that run out first. */
+  limitedBy: string[]
+  /** What the plan still needs. Without a plan, what one board still needs. */
+  missing: { partId: string; name: string; needed: number; inStock: number; missing: number }[]
+  /** Names of parts that are enough for this plan, but not for all plans together. */
+  sharedShortage: string[]
+}
+
+export interface PartToOrder {
+  part: Part
+  needed: number
+  missing: number
+  /** Names of the planned projects that need the part. */
+  projects: string[]
+}
+
+export interface Dashboard {
+  projects: DashboardProject[]
+  /** What is missing to build all plans, which share the stock. */
+  toOrder: PartToOrder[]
+}
+
 export type NewPart = Omit<PartInput, 'quantityInStock'> & { quantityInStock: number | null }
 
 export interface ProjectInput {
@@ -169,6 +202,9 @@ export const updateProject = (id: string, project: ProjectInput) =>
   request<Project>(`/api/projects/${encodeURIComponent(id)}`, send('PUT', project))
 export const deleteProject = (id: string) =>
   request<void>(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const planProject = (id: string, quantity: number) =>
+  request<void>(`/api/projects/${encodeURIComponent(id)}/plan`, send('PUT', { quantity }))
+export const getDashboard = () => request<Dashboard>('/api/dashboard')
 export const matchBom = (lines: { partNumber: string | null; links: string[] }[]) =>
   request<BomMatches>('/api/projects/match', send('POST', { lines }))
 export const listVendors = () => request<Vendor[]>('/api/vendors')

@@ -13,6 +13,9 @@ public sealed class Project
     public Guid Id { get; private set; }
     public string Name { get; private set; } = null!;
     public string? Notes { get; private set; }
+
+    /// <summary>How many boards the user wants to build from now on. 0 while there is no plan.</summary>
+    public int PlannedQuantity { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public IReadOnlyCollection<ProjectLine> Lines => _lines.AsReadOnly();
@@ -46,6 +49,19 @@ public sealed class Project
 
         Name = cleanName!;
         Notes = cleanNotes;
+        UpdatedAt = now;
+        return Result.Updated;
+    }
+
+    /// <summary>Sets how many boards the user wants to build. 0 removes the plan.</summary>
+    public ErrorOr<Updated> Plan(int? quantity, DateTimeOffset now)
+    {
+        if (quantity is null or < 0 or > ProjectLimits.PlannedQuantity)
+        {
+            return ProjectErrors.PlannedQuantityOutOfRange;
+        }
+
+        PlannedQuantity = quantity.Value;
         UpdatedAt = now;
         return Result.Updated;
     }

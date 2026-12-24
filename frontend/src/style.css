@@ -287,6 +287,30 @@ textarea {
   white-space: nowrap;
 }
 
+.dashboard .number strong {
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+.dashboard .plan {
+  width: 8.5rem;
+}
+.dashboard .plan input {
+  margin: 0;
+}
+.dashboard .status {
+  width: 42%;
+}
+.dashboard .status p {
+  margin: 0;
+}
+.dashboard summary {
+  cursor: pointer;
+}
+.dashboard ul {
+  margin: 0.35rem 0;
+  padding-left: 1.2rem;
+}
+
 .import .part strong,
 .import .part > .muted {
   display: block;
@@ -411,6 +435,15 @@ dialog::backdrop {
 
 /* On a phone, each part becomes a block with labelled values. */
 @media (max-width: 44rem) {
+  .top {
+    flex-direction: column;
+  }
+  .top .brand {
+    padding-bottom: 0;
+  }
+  .top nav {
+    padding-left: 0.5rem;
+  }
   .fields {
     grid-template-columns: 1fr;
   }
@@ -446,6 +479,13 @@ dialog::backdrop {
     color: var(--muted);
     font-weight: 400;
   }
+  .dashboard .status {
+    width: auto;
+  }
+  .dashboard .plan input {
+    max-width: 8rem;
+  }
+  .dashboard .plan,
   .lines td:nth-child(n) {
     width: auto;
   }
