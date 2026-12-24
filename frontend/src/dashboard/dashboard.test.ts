@@ -47,7 +47,7 @@ test('shows how many can be built and what is not counted', async () => {
 
   const [station, lamp] = page.findAll('tbody tr')
   expect(station!.find('strong').text()).toBe('3')
-  expect(station!.text()).toContain("2 lines have no part yet and aren't counted")
+  expect(station!.text()).toContain('2 parts not chosen yet, so not counted')
   expect(station!.text()).toContain('Runs out first: Capacitor.')
   expect(lamp!.text()).toContain('Unknown')
   expect(page.text()).toContain('No plans yet')

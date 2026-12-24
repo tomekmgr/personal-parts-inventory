@@ -69,7 +69,8 @@ public sealed class ProjectsApiTests(ApiFixture api)
 
         var all = await _client.GetFromJsonAsync<List<ProjectSummaryDto>>("/api/projects", Cancel);
         var summary = all!.Single(p => p.Id == project.Id);
-        Assert.Equal((4, 1), (summary.Lines, summary.LinesWithoutPart));
+        // R1 and R2 are the same part.
+        Assert.Equal((3, 1, 7), (summary.Parts, summary.LinesWithoutPart, summary.PiecesPerBoard));
     }
 
     [Fact]

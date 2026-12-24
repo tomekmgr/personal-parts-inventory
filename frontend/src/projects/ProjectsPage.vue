@@ -56,8 +56,8 @@ onMounted(load)
     <thead>
       <tr>
         <th scope="col">Project</th>
-        <th scope="col">Parts to choose</th>
-        <th scope="col" class="number">Lines</th>
+        <th scope="col" class="number">Different parts</th>
+        <th scope="col" class="number">Pieces per board</th>
         <th scope="col"><span class="visually-hidden">Actions</span></th>
       </tr>
     </thead>
@@ -66,9 +66,12 @@ onMounted(load)
         <td class="part">
           <RouterLink :to="`/projects/${project.id}`">{{ project.name }}</RouterLink>
           <span v-if="project.notes" class="muted">{{ project.notes }}</span>
+          <span v-if="project.linesWithoutPart" class="todo">
+            {{ project.linesWithoutPart }} {{ project.linesWithoutPart === 1 ? 'part' : 'parts' }} not chosen yet
+          </span>
         </td>
-        <td data-label="Parts to choose">{{ project.linesWithoutPart || 'None' }}</td>
-        <td data-label="Lines" class="number">{{ project.lines }}</td>
+        <td data-label="Different parts" class="number">{{ project.parts }}</td>
+        <td data-label="Pieces per board" class="number">{{ project.piecesPerBoard }}</td>
         <td class="actions">
           <button type="button" class="quiet" :aria-label="`Remove ${project.name}`" @click="askToRemove(project)">
             Remove

@@ -120,8 +120,11 @@ export interface ProjectSummary {
   id: string
   name: string
   notes: string | null
-  lines: number
+  /** How many different parts one board has. Each line without a part counts as one. */
+  parts: number
   linesWithoutPart: number
+  /** How many pieces go on one board, of all parts together. */
+  piecesPerBoard: number
   updatedAt: string
 }
 

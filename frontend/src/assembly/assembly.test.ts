@@ -500,7 +500,7 @@ test('starts a run from an iBOM file', async () => {
   await vi.waitFor(() => expect(wrapper.find('.notice').exists()).toBe(true))
   expect(wrapper.find('.notice').text()).toContain('4 steps for the top side, 2 for the bottom.')
   expect(wrapper.find('.notice').text()).toContain('left out: R9.')
-  expect(wrapper.find('.notice').text()).toContain('1 line has no part')
+  expect(wrapper.find('.notice').text()).toContain('1 part not chosen')
 
   await wrapper.find('form').trigger('submit')
   await flushPromises()

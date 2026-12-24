@@ -72,12 +72,15 @@ public sealed record ProjectPartDto(
         );
 }
 
+/// <param name="Parts">How many different parts one board has. Each line without a part counts as one.</param>
 /// <param name="LinesWithoutPart">How many lines still need a part.</param>
+/// <param name="PiecesPerBoard">How many pieces go on one board, of all parts together.</param>
 public sealed record ProjectSummaryDto(
     Guid Id,
     string Name,
     string? Notes,
-    int Lines,
+    int Parts,
     int LinesWithoutPart,
+    int PiecesPerBoard,
     DateTimeOffset UpdatedAt
 );

@@ -92,8 +92,7 @@ onMounted(load)
           <td class="part">
             <RouterLink :to="`/projects/${project.id}`">{{ project.name }}</RouterLink>
             <span v-if="project.linesWithoutPart" class="muted">
-              {{ count(project.linesWithoutPart, 'line has', 'lines have') }} no part yet and
-              {{ project.linesWithoutPart === 1 ? "isn't" : "aren't" }} counted
+              {{ count(project.linesWithoutPart, 'part') }} not chosen yet, so not counted
             </span>
           </td>
           <td data-label="Can build" class="number">

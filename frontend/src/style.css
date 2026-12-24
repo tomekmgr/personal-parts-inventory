@@ -273,8 +273,13 @@ textarea {
   display: block;
   font-weight: 600;
 }
-.part .muted {
+.part .muted,
+.part .todo {
   font-size: 0.9rem;
+}
+.part .todo {
+  display: block;
+  color: var(--danger);
 }
 .parts .number {
   text-align: right;

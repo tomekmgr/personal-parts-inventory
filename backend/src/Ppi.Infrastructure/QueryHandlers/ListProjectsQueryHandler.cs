@@ -19,8 +19,10 @@ public sealed class ListProjectsQueryHandler(PpiDbContext db)
                 p.Id,
                 p.Name,
                 p.Notes,
-                p.Lines.Count,
+                p.Lines.Where(l => l.PartId != null).Select(l => l.PartId).Distinct().Count()
+                    + p.Lines.Count(l => l.PartId == null),
                 p.Lines.Count(l => l.PartId == null),
+                p.Lines.Sum(l => l.Quantity),
                 p.UpdatedAt
             ))
             .ToListAsync(ct);
