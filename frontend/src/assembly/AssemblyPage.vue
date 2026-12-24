@@ -1,0 +1,107 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { deleteRun, listRuns, messagesOf, type AssemblyRunSummary } from '../api'
+
+const runs = ref<AssemblyRunSummary[] | null>(null)
+const errors = ref<string[]>([])
+const removing = ref<AssemblyRunSummary | null>(null)
+const busy = ref(false)
+const dialog = ref<HTMLDialogElement>()
+
+async function load() {
+  try {
+    runs.value = await listRuns()
+    errors.value = []
+  } catch (error) {
+    errors.value = messagesOf(error)
+  }
+}
+
+function askToRemove(run: AssemblyRunSummary) {
+  removing.value = run
+  dialog.value?.showModal()
+}
+
+async function remove() {
+  if (!removing.value) return
+  busy.value = true
+  try {
+    await deleteRun(removing.value.id)
+    await load()
+  } catch (error) {
+    const messages = messagesOf(error)
+    await load()
+    errors.value = messages
+  } finally {
+    busy.value = false
+    dialog.value?.close()
+  }
+}
+
+function progress({ boards, finished, setAside }: AssemblyRunSummary) {
+  const done = `${finished} of ${boards} finished`
+  return setAside ? `${done}, ${setAside} set aside` : done
+}
+
+const dateOf = (run: AssemblyRunSummary) => new Date(run.createdAt).toLocaleDateString()
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="page-head">
+    <h1>Assembly</h1>
+    <RouterLink to="/assembly/new" class="button primary">New run</RouterLink>
+  </div>
+
+  <div v-if="errors.length" class="errors" role="alert">
+    <p v-for="message in errors" :key="message">{{ message }}</p>
+    <button v-if="!runs" type="button" @click="load">Try again</button>
+  </div>
+
+  <table v-if="runs?.length" class="parts">
+    <thead>
+      <tr>
+        <th scope="col">Project</th>
+        <th scope="col">Boards</th>
+        <th scope="col">Started</th>
+        <th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr v-for="run in runs" :key="run.id">
+        <td class="part">
+          <RouterLink :to="`/assembly/${run.id}`">{{ run.projectName }}</RouterLink>
+        </td>
+        <td data-label="Boards">{{ progress(run) }}</td>
+        <td data-label="Started">{{ dateOf(run) }}</td>
+        <td class="actions">
+          <button
+            type="button"
+            class="quiet"
+            :aria-label="`Remove the run of ${run.projectName} from ${dateOf(run)}`"
+            @click="askToRemove(run)"
+          >
+            Remove
+          </button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  <div v-else-if="runs" class="empty">
+    <p>No runs yet. Start one to build boards step by step, and to take the parts out of stock as you place them.</p>
+  </div>
+  <p v-else-if="!errors.length" class="muted">Loading runs…</p>
+
+  <dialog ref="dialog" aria-labelledby="remove-title" @close="removing = null">
+    <h2 id="remove-title">Remove this run of {{ removing?.projectName }}?</h2>
+    <p>
+      Parts that you placed stay out of stock. Parts that you didn't place are no longer kept for it. You can't undo
+      this.
+    </p>
+    <div class="buttons">
+      <button type="button" class="danger" :disabled="busy" @click="remove">Remove run</button>
+      <button type="button" autofocus @click="dialog?.close()">Cancel</button>
+    </div>
+  </dialog>
+</template>

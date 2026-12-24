@@ -89,6 +89,21 @@ public sealed class PartsController(IDispatcher dispatcher) : ControllerBase
         return result.Match<ActionResult<PartDto>>(part => part, errors => errors.ToProblem());
     }
 
+    /// <summary>Adds pieces to the stock or removes them, without touching the other details.</summary>
+    [HttpPost("{id:guid}/stock")]
+    public async Task<IActionResult> AdjustStock(
+        Guid id,
+        StockChangeInput input,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new AdjustStockCommand(id, input.Change),
+            cancellationToken
+        );
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {

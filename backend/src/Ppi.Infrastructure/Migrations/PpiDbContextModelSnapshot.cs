@@ -46,6 +46,105 @@ namespace Ppi.Infrastructure.Migrations
                     b.ToTable("ApiKeys");
                 });
 
+            modelBuilder.Entity("Ppi.Domain.AssemblyBoard", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("RunId", "Number");
+
+                    b.ToTable("AssemblyBoards", (string)null);
+                });
+
+            modelBuilder.Entity("Ppi.Domain.AssemblyPlacement", b =>
+                {
+                    b.Property<Guid>("StepId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Board")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Taken")
+                        .HasColumnType("integer");
+
+                    b.HasKey("StepId", "Board");
+
+                    b.ToTable("AssemblyPlacements", (string)null);
+                });
+
+            modelBuilder.Entity("Ppi.Domain.AssemblyRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("AssemblyRuns");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.AssemblyStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid?>("PartId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("References")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Session")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Value")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PartId");
+
+                    b.HasIndex("RunId");
+
+                    b.ToTable("AssemblySteps", t =>
+                        {
+                            t.HasCheckConstraint("CK_AssemblySteps_Quantity", "\"Quantity\" >= 1");
+                        });
+                });
+
             modelBuilder.Entity("Ppi.Domain.Part", b =>
                 {
                     b.Property<Guid>("Id")
@@ -74,6 +173,9 @@ namespace Ppi.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("NeedsCount")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(4000)
@@ -239,6 +341,51 @@ namespace Ppi.Infrastructure.Migrations
                     b.ToTable("Vendors");
                 });
 
+            modelBuilder.Entity("Ppi.Domain.AssemblyBoard", b =>
+                {
+                    b.HasOne("Ppi.Domain.AssemblyRun", null)
+                        .WithMany("Boards")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ppi.Domain.AssemblyPlacement", b =>
+                {
+                    b.HasOne("Ppi.Domain.AssemblyStep", null)
+                        .WithMany("Placements")
+                        .HasForeignKey("StepId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ppi.Domain.AssemblyRun", b =>
+                {
+                    b.HasOne("Ppi.Domain.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.AssemblyStep", b =>
+                {
+                    b.HasOne("Ppi.Domain.Part", "Part")
+                        .WithMany()
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Ppi.Domain.AssemblyRun", null)
+                        .WithMany("Steps")
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Part");
+                });
+
             modelBuilder.Entity("Ppi.Domain.PartVendor", b =>
                 {
                     b.HasOne("Ppi.Domain.Part", null)
@@ -270,6 +417,18 @@ namespace Ppi.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Part");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.AssemblyRun", b =>
+                {
+                    b.Navigation("Boards");
+
+                    b.Navigation("Steps");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.AssemblyStep", b =>
+                {
+                    b.Navigation("Placements");
                 });
 
             modelBuilder.Entity("Ppi.Domain.Part", b =>

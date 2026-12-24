@@ -28,8 +28,18 @@ public sealed class GetDashboardQueryHandler(PpiDbContext db)
             .Parts.AsNoTracking()
             .Include(p => p.Vendors)
                 .ThenInclude(v => v.Vendor)
-            .Where(p => db.ProjectLines.Any(l => l.PartId == p.Id))
+            .Where(p =>
+                db.ProjectLines.Any(l => l.PartId == p.Id)
+                || db.AssemblySteps.Any(s => s.PartId == p.Id)
+            )
             .ToListAsync(ct);
-        return DashboardDto.From(projects, parts);
+        var runs = await db
+            .AssemblyRuns.AsNoTracking()
+            .AsSplitQuery()
+            .Include(r => r.Boards)
+            .Include(r => r.Steps)
+                .ThenInclude(s => s.Placements)
+            .ToListAsync(ct);
+        return DashboardDto.From(projects, parts, runs);
     }
 }

@@ -59,8 +59,8 @@ onMounted(load)
   <template v-if="dashboard?.projects.length">
     <h2>What you can build</h2>
     <p class="muted">
-      Each project is counted as if it had all your stock to itself. Enter how many you want to build to see what you
-      need to order.
+      Each project is counted as if it had your stock to itself, without the parts that open assembly runs still need.
+      Enter how many you want to build to see what you need to order.
     </p>
     <table class="parts dashboard">
       <thead>
@@ -109,8 +109,8 @@ onMounted(load)
               <ul>
                 <li v-for="part in project.missing" :key="part.partId">
                   <RouterLink :to="`/parts/${part.partId}`">{{ part.name }}</RouterLink
-                  >: {{ format(part.missing) }} missing, {{ format(part.inStock) }} of {{ format(part.needed) }} in
-                  stock
+                  >: {{ format(part.missing) }} missing, {{ format(part.available) }} of {{ format(part.needed) }}
+                  available
                 </li>
               </ul>
             </details>
@@ -128,7 +128,7 @@ onMounted(load)
 
     <h2>Parts to order</h2>
     <template v-if="dashboard.toOrder.length">
-      <p class="muted">What all your plans need together, minus what you have in stock.</p>
+      <p class="muted">What your open assembly runs and all your plans need together, minus what you have in stock.</p>
       <table class="parts">
         <thead>
           <tr>

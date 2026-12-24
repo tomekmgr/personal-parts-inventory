@@ -1,4 +1,7 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
+import AssemblyPage from './assembly/AssemblyPage.vue'
+import NewRunPage from './assembly/NewRunPage.vue'
+import RunPage from './assembly/RunPage.vue'
 import DashboardPage from './dashboard/DashboardPage.vue'
 import ImportPage from './parts/ImportPage.vue'
 import PartFormPage from './parts/PartFormPage.vue'
@@ -19,6 +22,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/projects', component: ProjectsPage },
       { path: '/projects/new', component: ProjectFormPage },
       { path: '/projects/:id', component: ProjectFormPage, props: true },
+      { path: '/assembly', component: AssemblyPage },
+      { path: '/assembly/new', component: NewRunPage },
+      { path: '/assembly/:id', component: RunPage, props: true },
       { path: '/settings', component: SettingsPage },
       { path: '/:path(.*)*', redirect: '/' },
     ],

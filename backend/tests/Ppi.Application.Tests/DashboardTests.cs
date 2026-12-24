@@ -82,8 +82,33 @@ public sealed class DashboardTests
         Assert.Equal(1_000_000_000_000 - 10, Show(project).ToOrder.Single().Missing);
     }
 
+    [Fact]
+    public void Open_runs_come_before_plans()
+    {
+        var project = CreateProject(planned: 5, (_capacitor, 2));
+        var run = AssemblyRun
+            .Start(project, 3, [new(AssemblySession.Top, 2, _capacitor)], Now)
+            .Value;
+        run.Place(run.Steps.Single().Id, 1, Now);
+
+        var dashboard = DashboardDto.From([project], [_capacitor], [run]);
+
+        // 8 of 10 are left. The run still needs 4, so 4 are there for the 2 boards that stay planned.
+        var result = dashboard.Projects.Single();
+        Assert.Equal((2, 2L), (result.PlannedQuantity, result.Buildable));
+        Assert.Empty(result.Missing);
+        Assert.Empty(dashboard.ToOrder);
+
+        project.Plan(4, Now);
+        dashboard = DashboardDto.From([project], [_capacitor], [run]);
+        Assert.Equal(new(_capacitor.Id, "Capacitor", 8, 4, 4), dashboard.Projects[0].Missing[0]);
+        var order = dashboard.ToOrder.Single();
+        Assert.Equal((12L, 4L), (order.Needed, order.Missing));
+        Assert.Equal([project.Name], order.Projects);
+    }
+
     private DashboardDto Show(params Project[] projects) =>
-        DashboardDto.From(projects, [_capacitor, _resistor]);
+        DashboardDto.From(projects, [_capacitor, _resistor], []);
 
     private static Part CreatePart(string name, int stock) =>
         Part.Create(new(name, stock), Now).Value;

@@ -1,0 +1,22 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Ppi.Domain;
+
+namespace Ppi.Infrastructure.Configurations;
+
+internal sealed class AssemblyPlacementConfiguration : IEntityTypeConfiguration<AssemblyPlacement>
+{
+    public void Configure(EntityTypeBuilder<AssemblyPlacement> builder)
+    {
+        // The key also makes sure that a step can't take its parts twice for the same board.
+        builder.ToTable("AssemblyPlacements");
+        builder.HasKey(p => new { p.StepId, p.Board });
+        builder.Property(p => p.Board).ValueGeneratedNever();
+
+        builder
+            .HasOne<AssemblyStep>()
+            .WithMany(s => s.Placements)
+            .HasForeignKey(p => p.StepId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}

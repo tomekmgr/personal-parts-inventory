@@ -7,7 +7,7 @@ import { createAppRouter } from '../router'
 
 const capacitor: Part = {
   id: 'cap', name: 'Capacitor', manufacturerPartNumber: 'T491', manufacturer: 'KEMET', category: null, package: null,
-  location: null, notes: null, quantityInStock: 10, createdAt: '', updatedAt: '',
+  location: null, notes: null, quantityInStock: 10, needsCount: false, createdAt: '', updatedAt: '',
   vendors: [{ vendorId: 'v', vendorName: 'TME', sku: 'T491', url: 'https://example.com/t491', unitPrice: null, currency: null }],
 }
 const project = (changes: Partial<DashboardProject>): DashboardProject => ({
@@ -58,7 +58,7 @@ test('saves a plan and shows what to order for it', async () => {
       projects: [
         project({
           plannedQuantity: planned,
-          missing: planned ? [{ partId: 'cap', name: 'Capacitor', needed: 15, inStock: 10, missing: 5 }] : [],
+          missing: planned ? [{ partId: 'cap', name: 'Capacitor', needed: 15, available: 10, missing: 5 }] : [],
         }),
       ],
       toOrder: planned ? [{ part: capacitor, needed: 15, missing: 5, projects: ['Weather station'] }] : [],

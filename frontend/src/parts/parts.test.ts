@@ -15,6 +15,7 @@ const timer: Part = {
   location: null,
   notes: null,
   quantityInStock: 12,
+  needsCount: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
   vendors: [
@@ -128,7 +129,7 @@ test('edits a part, keeping what was not changed', async () => {
   await page.find('form').trigger('submit')
   await flushPromises()
 
-  const { id, createdAt, updatedAt, vendors, ...unchanged } = timer
+  const { id, needsCount, createdAt, updatedAt, vendors, ...unchanged } = timer
   const { vendorId, ...mouser } = vendors[0]!
   expect(sentBody('PUT')).toEqual({ ...unchanged, quantityInStock: 7, vendors: [mouser] })
 })
