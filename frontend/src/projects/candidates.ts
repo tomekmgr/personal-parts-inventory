@@ -1,6 +1,6 @@
 import type { Candidate } from '../api'
 
-const partOf = ({ existing, newPart }: Candidate) => (existing ?? newPart)!
+export const partOf = ({ existing, newPart }: Candidate) => (existing ?? newPart)!
 
 /** The same for two candidates that are the same part. */
 export const keyOf = ({ existing, newPart }: Candidate) =>

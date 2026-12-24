@@ -156,4 +156,33 @@ public sealed class AssemblyRunTests
         Assert.Equal(PartErrors.QuantityNegative, _capacitor.AdjustStock(-1, Now).FirstError);
         Assert.Equal(0, _capacitor.QuantityInStock);
     }
+
+    [Fact]
+    public void A_substitute_is_used_for_the_boards_that_are_still_open()
+    {
+        var substitute = Part.Create(new("Other capacitor", 10), Now).Value;
+        var run = Start();
+        var step = StepOf(run, "C1, C2");
+        Assert.Equal(AssemblyErrors.NotASubstitute, run.UsePart(step, substitute).FirstError);
+        _capacitor.AddSubstitute(substitute);
+        run.Place(step, 1, Now);
+
+        Assert.False(run.UsePart(step, substitute).IsError);
+        run.Place(step, 2, Now);
+        Assert.Equal((3, 8), (_capacitor.QuantityInStock, substitute.QuantityInStock));
+
+        // Each board gives back what it got.
+        run.Unplace(step, 1, Now);
+        run.Unplace(step, 2, Now);
+        Assert.Equal((5, 10), (_capacitor.QuantityInStock, substitute.QuantityInStock));
+
+        Assert.Equal(
+            AssemblyErrors.NotASubstitute,
+            run.UsePart(StepOf(run, "J1"), substitute).FirstError
+        );
+        Assert.Equal(
+            AssemblyErrors.StepNotFound,
+            run.UsePart(Guid.NewGuid(), substitute).FirstError
+        );
+    }
 }

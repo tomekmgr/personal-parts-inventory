@@ -9,10 +9,11 @@ const capacitor: Part = {
   id: 'cap', name: 'Capacitor', manufacturerPartNumber: 'T491', manufacturer: 'KEMET', category: null, package: null,
   location: null, notes: null, quantityInStock: 10, needsCount: false, createdAt: '', updatedAt: '',
   vendors: [{ vendorId: 'v', vendorName: 'TME', sku: 'T491', url: 'https://example.com/t491', unitPrice: null, currency: null }],
+  substitutes: [],
 }
 const project = (changes: Partial<DashboardProject>): DashboardProject => ({
   id: 'a', name: 'Weather station', plannedQuantity: 0, lines: 2, linesWithoutPart: 0, buildable: 3,
-  limitedBy: ['Capacitor'], missing: [], sharedShortage: [], ...changes,
+  limitedBy: ['Capacitor'], missing: [], sharedShortage: [], substituted: [], ...changes,
 })
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -41,6 +42,7 @@ test('shows how many can be built and what is not counted', async () => {
       project({ id: 'b', name: 'Lamp', buildable: null, linesWithoutPart: 1, limitedBy: [] }),
     ],
     toOrder: [],
+    similar: [],
   }))
 
   const [station, lamp] = page.findAll('tbody tr')
@@ -62,6 +64,7 @@ test('saves a plan and shows what to order for it', async () => {
         }),
       ],
       toOrder: planned ? [{ part: capacitor, needed: 15, missing: 5, projects: ['Weather station'] }] : [],
+      similar: [],
     }),
     () => {
       planned = 5
@@ -84,7 +87,7 @@ test('saves a plan and shows what to order for it', async () => {
 
 test('keeps the number that could not be saved', async () => {
   const page = await open(
-    () => ({ projects: [project({})], toOrder: [] }),
+    () => ({ projects: [project({})], toOrder: [], similar: [] }),
     () => json({ errors: { Id: ['This project no longer exists.'] } }, 404),
   )
 
@@ -97,7 +100,7 @@ test('keeps the number that could not be saved', async () => {
 })
 
 test('does not send a number that is not valid', async () => {
-  const page = await open(() => ({ projects: [project({})], toOrder: [] }))
+  const page = await open(() => ({ projects: [project({})], toOrder: [], similar: [] }))
 
   await page.find('input').setValue('-1')
   await page.find('input').trigger('change')
@@ -107,8 +110,39 @@ test('does not send a number that is not valid', async () => {
 })
 
 test('invites the user to create a project when there are none', async () => {
-  const page = await open(() => ({ projects: [], toOrder: [] }))
+  const page = await open(() => ({ projects: [], toOrder: [], similar: [] }))
 
   expect(page.text()).toContain('No projects yet')
   expect(page.find('main a').attributes('href')).toBe('/projects/new')
+})
+
+test('offers similar parts for what is missing, and counts them after a click', async () => {
+  const needed = { id: 'cap', name: '10uF; 16V; X5R', manufacturerPartNumber: 'CL10A', location: null, quantityInStock: 0 }
+  const similar = { ...needed, id: 'other', manufacturerPartNumber: '0603X', quantityInStock: 41 }
+  let linked = false
+  const page = await open(
+    () => ({
+      projects: [
+        project(
+          linked
+            ? { buildable: 13, substituted: [{ part: needed, substitutes: [similar] }] }
+            : { buildable: 0, missing: [{ partId: 'cap', name: needed.name, needed: 3, available: 0, missing: 3 }] },
+        ),
+      ],
+      toOrder: [],
+      similar: linked ? [] : [{ missing: needed, similar }],
+    }),
+    () => {
+      linked = true
+      return new Response(null, { status: 204 })
+    },
+  )
+  expect(page.text()).toContain('You may already have these')
+
+  await page.find('[aria-label="Use 0603X as a substitute for CL10A"]').trigger('click')
+  await flushPromises()
+
+  expect(fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')![0]).toBe('/api/parts/cap/substitutes/other')
+  expect(page.text()).not.toContain('You may already have these')
+  expect(page.text()).toContain('Counts substitutes for CL10A: 0603X (41 in stock).')
 })

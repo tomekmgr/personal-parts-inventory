@@ -9,6 +9,9 @@ export interface PartVendor {
   currency: string | null
 }
 
+/** A part that can be used instead of another one. */
+export type Substitute = Pick<Part, 'id' | 'name' | 'manufacturerPartNumber' | 'location' | 'quantityInStock'>
+
 export interface Part {
   id: string
   name: string
@@ -24,9 +27,11 @@ export interface Part {
   createdAt: string
   updatedAt: string
   vendors: PartVendor[]
+  /** What the user says can replace this part, with the largest stock first. */
+  substitutes: Substitute[]
 }
 
-export type PartInput = Omit<Part, 'id' | 'needsCount' | 'createdAt' | 'updatedAt' | 'vendors'> & {
+export type PartInput = Omit<Part, 'id' | 'needsCount' | 'createdAt' | 'updatedAt' | 'vendors' | 'substitutes'> & {
   vendors: Omit<PartVendor, 'vendorId'>[]
 }
 
@@ -82,7 +87,7 @@ export interface Vendor {
 /** What a project shows of a part in the inventory. */
 export type ProjectPart = Pick<
   Part,
-  'id' | 'name' | 'manufacturerPartNumber' | 'manufacturer' | 'package' | 'quantityInStock'
+  'id' | 'name' | 'manufacturerPartNumber' | 'manufacturer' | 'package' | 'quantityInStock' | 'substitutes'
 >
 
 /** One line of a project's bill of materials. */
@@ -140,6 +145,8 @@ export interface DashboardProject {
   missing: { partId: string; name: string; needed: number; available: number; missing: number }[]
   /** Names of parts that are enough for this plan, but not for all plans together. */
   sharedShortage: string[]
+  /** Parts that have too few pieces themselves, and the substitutes that the numbers above count too. */
+  substituted: { part: Substitute; substitutes: Substitute[] }[]
 }
 
 export interface PartToOrder {
@@ -154,6 +161,8 @@ export interface Dashboard {
   projects: DashboardProject[]
   /** What is missing to finish all runs and build all plans, which share the stock. */
   toOrder: PartToOrder[]
+  /** Parts in stock that could replace a missing one, if the user agrees. */
+  similar: { missing: Substitute; similar: Substitute }[]
 }
 
 /** The bottom session comes after testing. It can hold parts that go in from the top but are soldered last. */
@@ -171,7 +180,7 @@ export interface AssemblyStep {
   quantity: number
   /** Null if there is no part in the inventory to count. */
   part:
-    | Pick<Part, 'id' | 'manufacturerPartNumber' | 'package' | 'location' | 'quantityInStock' | 'needsCount'>
+    | Pick<Part, 'id' | 'manufacturerPartNumber' | 'package' | 'location' | 'quantityInStock' | 'needsCount' | 'substitutes'>
     | null
   /** The numbers of the boards on which the step is done. */
   placedOn: number[]
@@ -273,6 +282,15 @@ function send(method: 'POST' | 'PUT', body: unknown): RequestInit {
 export const listParts = (search: string, signal?: AbortSignal) =>
   request<Part[]>(`/api/parts?${new URLSearchParams({ search })}`, { signal })
 export const getPart = (id: string) => request<Part>(`/api/parts/${encodeURIComponent(id)}`)
+/** Finds parts whose name lists the same parameters. The part itself is one of them, if it is in the inventory. */
+export const findSimilar = (part: { name: string; package: string | null }) =>
+  request<Part[]>(`/api/parts/similar?${new URLSearchParams({ name: part.name, package: part.package ?? '' })}`)
+export const addSubstitute = (id: string, substituteId: string) =>
+  request<void>(`/api/parts/${encodeURIComponent(id)}/substitutes/${encodeURIComponent(substituteId)}`, {
+    method: 'PUT',
+  })
+export const removeSubstitute = (id: string) =>
+  request<void>(`/api/parts/${encodeURIComponent(id)}/substitutes`, { method: 'DELETE' })
 export const createPart = (part: PartInput) => request<Part>('/api/parts', send('POST', part))
 export const updatePart = (id: string, part: PartInput) =>
   request<Part>(`/api/parts/${encodeURIComponent(id)}`, send('PUT', part))
@@ -308,6 +326,9 @@ export const unplaceParts = (id: string, placements: Placement[]) =>
   request<AssemblyRun>(`${runPath(id)}/unplace`, send('POST', { placements }))
 export const arrangeSteps = (id: string, steps: Pick<AssemblyStep, 'id' | 'session'>[]) =>
   request<AssemblyRun>(`${runPath(id)}/order`, send('PUT', { steps }))
+/** Uses a substitute for the boards on which the step is still open. */
+export const usePart = (id: string, stepId: string, partId: string) =>
+  request<AssemblyRun>(`${runPath(id)}/steps/${encodeURIComponent(stepId)}/part`, send('PUT', { partId }))
 export const markBoard = (id: string, board: number, status: BoardStatus) =>
   request<AssemblyRun>(`${runPath(id)}/boards/${board}`, send('PUT', { status }))
 /** Null if the run has no picture of its board. The format is up to the app, so the server doesn't check it. */

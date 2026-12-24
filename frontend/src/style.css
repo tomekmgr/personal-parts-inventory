@@ -317,6 +317,38 @@ textarea {
   padding-left: 1.2rem;
 }
 
+.more {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+.substitutes {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  list-style: none;
+}
+.substitutes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  padding: 0.65rem 0.8rem;
+}
+.substitutes li + li {
+  border-top: 1px solid var(--line);
+}
+.substitutes li > :first-child {
+  flex: 1 1 16rem;
+  overflow-wrap: anywhere;
+}
+.substitutes .muted {
+  display: block;
+  font-size: 0.9rem;
+}
 .recount {
   display: block;
   color: var(--danger);
@@ -615,14 +647,27 @@ dialog h2 {
 .picker .buttons {
   margin: 0.75rem 0;
 }
-.picker ul {
+.picker .results {
   max-height: 45vh;
-  margin: 0 0 1rem;
-  padding: 0;
+  margin-bottom: 1rem;
   overflow-y: auto;
+}
+.picker ul {
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
+.picker .stock {
+  flex: none;
+  font-weight: 650;
+}
+.picker .stock.out {
+  color: var(--danger);
+}
 .picker li button {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
   width: 100%;
   margin-bottom: 0.35rem;
   text-align: left;

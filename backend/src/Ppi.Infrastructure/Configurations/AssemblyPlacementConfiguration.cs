@@ -18,5 +18,12 @@ internal sealed class AssemblyPlacementConfiguration : IEntityTypeConfiguration<
             .WithMany(s => s.Placements)
             .HasForeignKey(p => p.StepId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // An old run doesn't stop the user from deleting a part.
+        builder
+            .HasOne(p => p.Part)
+            .WithMany()
+            .HasForeignKey(p => p.PartId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

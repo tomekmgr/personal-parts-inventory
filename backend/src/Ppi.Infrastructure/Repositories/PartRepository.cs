@@ -10,6 +10,7 @@ internal sealed class PartRepository(PpiDbContext db) : IPartRepository
         db
             .Parts.Include(p => p.Vendors)
                 .ThenInclude(v => v.Vendor)
+            .IncludeSubstitutes()
             .FirstOrDefaultAsync(p => p.Id == id, ct);
 
     public Task<List<string>> FindManufacturerPartNumbersAsync(
@@ -23,7 +24,7 @@ internal sealed class PartRepository(PpiDbContext db) : IPartRepository
             .ToListAsync(ct);
 
     public Task<List<Part>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
-        db.Parts.Where(p => ids.Contains(p.Id)).ToListAsync(ct);
+        db.Parts.IncludeSubstitutes().Where(p => ids.Contains(p.Id)).ToListAsync(ct);
 
     public Task<List<Part>> FindByManufacturerPartNumbersAsync(
         IReadOnlyCollection<string> numbers,
@@ -38,4 +39,6 @@ internal sealed class PartRepository(PpiDbContext db) : IPartRepository
     public void Add(Part part) => db.Parts.Add(part);
 
     public void Remove(Part part) => db.Parts.Remove(part);
+
+    public void Remove(SubstituteGroup group) => db.Remove(group);
 }

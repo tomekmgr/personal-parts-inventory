@@ -107,6 +107,57 @@ public sealed class DashboardTests
         Assert.Equal([project.Name], order.Projects);
     }
 
+    [Fact]
+    public void Substitutes_count_as_the_same_part()
+    {
+        var substitute = CreatePart("Other capacitor", 41);
+        _capacitor.AddSubstitute(substitute);
+        var first = CreateProject(planned: 10, (_capacitor, 2));
+        var second = CreateProject(planned: 10, (_capacitor, 1), (substitute, 2));
+        var run = AssemblyRun.Start(first, 1, [new(AssemblySession.Top, 1, substitute)], Now).Value;
+
+        var dashboard = DashboardDto.From([first, second], [_capacitor, substitute], [run]);
+
+        // 51 in stock, and the run needs 1 of them.
+        Assert.Equal([25L, 16L], dashboard.Projects.Select(p => p.Buildable));
+        Assert.All(dashboard.Projects, p => Assert.Empty(p.Missing));
+        var substituted = Assert.Single(dashboard.Projects[0].Substituted);
+        Assert.Equal(_capacitor.Id, substituted.Part.Id);
+        Assert.Equal((substitute.Id, 41), Pick(Assert.Single(substituted.Substitutes)));
+        Assert.Empty(dashboard.Projects[1].Substituted);
+        Assert.Empty(dashboard.ToOrder);
+
+        second.Plan(12, Now);
+        dashboard = DashboardDto.From([first, second], [_capacitor, substitute], [run]);
+        // 1 for the run, 9 x 2 and 12 x 3.
+        var order = Assert.Single(dashboard.ToOrder);
+        Assert.Equal((55L, 4L), (order.Needed, order.Missing));
+        Assert.Equal(_capacitor.Id, order.Part.Id);
+        // Named after the part that this project needs the most.
+        Assert.Equal(["Other capacitor"], dashboard.Projects[1].SharedShortage);
+
+        static (Guid, int) Pick(Parts.SubstituteDto part) => (part.Id, part.QuantityInStock);
+    }
+
+    [Fact]
+    public void Suggests_similar_parts_in_stock_for_what_is_missing()
+    {
+        const string Name = "Capacitor: ceramic; 10uF; 16V; 0603";
+        var needed = CreatePart(Name, 0);
+        var similar = CreatePart(Name, 41);
+        Part[] parts = [needed, similar, CreatePart(Name, 0), _capacitor];
+        var project = CreateProject(planned: 0, (needed, 3));
+
+        var suggestion = Assert.Single(DashboardDto.From([project], parts, []).Similar);
+        Assert.Equal((needed.Id, similar.Id), (suggestion.Missing.Id, suggestion.Similar.Id));
+
+        // Once the user agrees, nothing is missing.
+        needed.AddSubstitute(similar);
+        var dashboard = DashboardDto.From([project], parts, []);
+        Assert.Empty(dashboard.Similar);
+        Assert.Empty(dashboard.Projects.Single().Missing);
+    }
+
     private DashboardDto Show(params Project[] projects) =>
         DashboardDto.From(projects, [_capacitor, _resistor], []);
 

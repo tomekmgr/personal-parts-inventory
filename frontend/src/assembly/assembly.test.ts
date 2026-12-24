@@ -67,7 +67,7 @@ const line = (references: string | null, part: string | null, quantity = listRef
   partNumber: null,
   quantity,
   part: part
-    ? { id: part, name: part, manufacturerPartNumber: null, manufacturer: null, package: null, quantityInStock: 5 }
+    ? { id: part, name: part, manufacturerPartNumber: null, manufacturer: null, package: null, quantityInStock: 5, substitutes: [] }
     : null,
 })
 const project = (...lines: ProjectLine[]): Project => ({
@@ -85,7 +85,7 @@ const summary = (steps: { session: string; references: string | null; quantity: 
 
 const step = (id: string, session: 'Top' | 'Bottom', changes: Partial<AssemblyStep> = {}): AssemblyStep => ({
   id, session, name: `Part ${id}`, references: id, value: null, quantity: 1, placedOn: [],
-  part: { id: `part ${id}`, manufacturerPartNumber: null, package: '0603', location: 'Drawer 1', quantityInStock: 10, needsCount: false },
+  part: { id: `part ${id}`, manufacturerPartNumber: null, package: '0603', location: 'Drawer 1', quantityInStock: 10, needsCount: false, substitutes: [] },
   ...changes,
 })
 
@@ -202,6 +202,12 @@ function serve(run: AssemblyRun, drawing: Drawing | null = null) {
       target.placedOn = target.placedOn.filter((number) => number !== board)
       if (action === 'place') target.placedOn.push(board)
       target.part!.quantityInStock += action === 'place' ? -target.quantity : target.quantity
+    }
+    if (body?.partId) {
+      const target = run.steps.find((item) => String(url).includes(`/steps/${item.id}/`))!
+      const { substitutes, ...part } = target.part!
+      const next = substitutes.find((item) => item.id === body.partId)!
+      target.part = { ...part, ...next, substitutes: [{ ...part, name: target.name }] }
     }
     if (body?.change) {
       run.steps.find((item) => String(url).includes(encodeURIComponent(item.part!.id)))!.part!.quantityInStock += body.change
@@ -501,5 +507,31 @@ test('starts a run from an iBOM file', async () => {
   expect(started).toMatchObject({ projectId: 'p', boards: 3, steps: { length: 6 } })
   expect(drawing).toEqual(['/api/assembly-runs/r/drawing', JSON.parse(JSON.stringify(readIbom(ibomFile).drawing))])
   expect(router.currentRoute.value.path).toBe('/assembly/r')
+  wrapper.unmount()
+})
+
+test('takes a substitute for a step, and undoes that', async () => {
+  const run = newRun()
+  Object.assign(run.steps[0]!.part!, {
+    manufacturerPartNumber: 'CL10A',
+    quantityInStock: 0,
+    substitutes: [
+      { id: 'other', name: 'Part U1', manufacturerPartNumber: '0603X', location: 'Drawer 7', quantityInStock: 41 },
+      { id: 'empty', name: 'Part U1', manufacturerPartNumber: 'GRM', location: null, quantityInStock: 0 },
+    ],
+  })
+  const sent = serve(run)
+  const { wrapper, click } = await open('/assembly/r')
+  expect(wrapper.find('.errors').text()).toContain('You can choose a substitute in its step: 0603X, 41 in stock.')
+  expect(wrapper.findAll('.current li')).toHaveLength(1)
+
+  await click('Use 0603X instead')
+  expect(sent).toEqual(['r/steps/U1/part {"partId":"other"}'])
+  expect(wrapper.find('.current').text()).toContain('0603X, 0603, Drawer 7')
+  expect(wrapper.find('.current').text()).toContain('41 in stock')
+  expect(wrapper.find('.errors').exists()).toBe(false)
+
+  await click('Undo')
+  expect(sent[1]).toBe('r/steps/U1/part {"partId":"part U1"}')
   wrapper.unmount()
 })

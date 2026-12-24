@@ -130,4 +130,79 @@ public sealed class PartTests
         Assert.Equal(expectedCode, Assert.Single(result.Errors).Code);
         Assert.Empty(part.Vendors);
     }
+
+    [Fact]
+    public void Substitutes_work_both_ways_and_share_their_stock()
+    {
+        var (first, second, third) = (CreatePart(), CreatePart(), CreatePart());
+
+        Assert.False(first.AddSubstitute(second).IsError);
+        Assert.False(second.AddSubstitute(third).IsError);
+        // Again, which changes nothing.
+        Assert.Null(third.AddSubstitute(first).Value);
+
+        Assert.Equal([second, third], first.Substitutes);
+        Assert.Equal([first, second], third.Substitutes);
+        Assert.Equal(36, second.PooledStock);
+        Assert.Equal(first.PoolId, third.PoolId);
+    }
+
+    [Fact]
+    public void Two_groups_of_substitutes_become_one()
+    {
+        var parts = Enumerable.Range(0, 4).Select(_ => CreatePart()).ToList();
+        parts[0].AddSubstitute(parts[1]);
+        parts[2].AddSubstitute(parts[3]);
+        var other = parts[2].SubstituteGroup;
+
+        var emptied = parts[0].AddSubstitute(parts[2]).Value;
+
+        Assert.Same(other, emptied);
+        Assert.Empty(emptied!.Parts);
+        Assert.Equal(3, parts[3].Substitutes.Count());
+    }
+
+    [Fact]
+    public void A_removed_substitute_leaves_the_others_together()
+    {
+        var (first, second, third) = (CreatePart(), CreatePart(), CreatePart());
+        first.AddSubstitute(second);
+        first.AddSubstitute(third);
+
+        Assert.Null(second.RemoveFromSubstitutes());
+        Assert.Empty(second.Substitutes);
+        Assert.Equal([third], first.Substitutes);
+
+        Assert.NotNull(first.RemoveFromSubstitutes());
+        Assert.Null(third.SubstituteGroupId);
+        Assert.Null(third.RemoveFromSubstitutes());
+    }
+
+    [Fact]
+    public void A_part_is_no_substitute_for_itself()
+    {
+        var part = CreatePart();
+
+        Assert.Equal(PartErrors.SubstituteForItself, part.AddSubstitute(part).FirstError);
+    }
+
+    [Theory]
+    [InlineData("Capacitor: ceramic; MLCC; 10uF; 16V; X5R; ±20%; SMD; 0603", "0603", true)]
+    [InlineData("capacitor: ceramic; mlcc; 10uF; 16V", null, true)]
+    [InlineData(
+        "Capacitor: ceramic; MLCC; 10uF; 16V; X5R; ±20%; SMD; 0603; -55÷85°C",
+        "0603",
+        true
+    )]
+    [InlineData("Capacitor: ceramic; MLCC; 10uF; 25V; X5R; ±20%; SMD; 0603", "0603", false)]
+    [InlineData("Capacitor: ceramic; MLCC; 10uF; 16V; X5R; ±20%; SMD; 0603", "0805", false)]
+    [InlineData("Capacitor: tantalum; 10uF; 16VDC; SMD; A; 1206; ±20%; T491", "1206", false)]
+    [InlineData("Capacitor: ceramic; SMD", "0603", false)]
+    public void Similar_parts_list_the_same_parameters(string name, string? package, bool alike)
+    {
+        const string Needed = "Capacitor: ceramic; MLCC; 10uF; 16V; X5R; ±20%; SMD; 0603";
+
+        Assert.Equal(alike, PartSimilarity.AreAlike(Needed, "0603", name, package));
+        Assert.Equal(alike, PartSimilarity.AreAlike(name, package, Needed, "0603"));
+    }
 }

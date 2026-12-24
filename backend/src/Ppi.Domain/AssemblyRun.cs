@@ -111,6 +111,12 @@ public sealed class AssemblyRun
         return Result.Updated;
     }
 
+    /// <summary>Takes a substitute out of stock for the boards on which a step is still open.</summary>
+    public ErrorOr<Updated> UsePart(Guid stepId, Part part) =>
+        _steps.Find(s => s.Id == stepId) is { } step
+            ? step.UsePart(part)
+            : AssemblyErrors.StepNotFound;
+
     public ErrorOr<Updated> MarkBoard(int board, BoardStatus? status)
     {
         if (status is not { } known || !Enum.IsDefined(known))

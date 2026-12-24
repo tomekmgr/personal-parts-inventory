@@ -16,6 +16,9 @@ public static class PartErrors
     public static Error QuantityNegative { get; } =
         Error.Validation("Part.QuantityNegative", "The quantity in stock can't be negative.");
 
+    public static Error SubstituteForItself { get; } =
+        Error.Validation("Part.SubstituteForItself", "Choose another part than this one.");
+
     public static Error UsedInProjects(IEnumerable<string> projectNames) =>
         Error.Conflict(
             "Part.UsedInProjects",

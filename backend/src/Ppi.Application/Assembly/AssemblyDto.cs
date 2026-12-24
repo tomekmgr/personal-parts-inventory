@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Ppi.Application.Parts;
 using Ppi.Domain;
 
 namespace Ppi.Application.Assembly;
@@ -67,7 +68,8 @@ public sealed record AssemblyPartDto(
     string? Package,
     string? Location,
     int QuantityInStock,
-    bool NeedsCount
+    bool NeedsCount,
+    IReadOnlyList<SubstituteDto> Substitutes
 )
 {
     public static AssemblyPartDto From(Part part) =>
@@ -77,7 +79,8 @@ public sealed record AssemblyPartDto(
             part.Package,
             part.Location,
             part.QuantityInStock,
-            part.NeedsCount
+            part.NeedsCount,
+            SubstituteDto.ListFor(part)
         );
 }
 

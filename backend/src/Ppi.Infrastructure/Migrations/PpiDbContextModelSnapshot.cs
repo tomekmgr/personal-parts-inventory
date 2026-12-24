@@ -86,10 +86,15 @@ namespace Ppi.Infrastructure.Migrations
                     b.Property<int>("Board")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("PartId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Taken")
                         .HasColumnType("integer");
 
                     b.HasKey("StepId", "Board");
+
+                    b.HasIndex("PartId");
 
                     b.ToTable("AssemblyPlacements", (string)null);
                 });
@@ -202,12 +207,17 @@ namespace Ppi.Infrastructure.Migrations
                     b.Property<int>("QuantityInStock")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("SubstituteGroupId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
                     b.HasIndex("Name");
+
+                    b.HasIndex("SubstituteGroupId");
 
                     b.ToTable("Parts", t =>
                         {
@@ -364,6 +374,16 @@ namespace Ppi.Infrastructure.Migrations
                     b.ToTable("ReceivedBags");
                 });
 
+            modelBuilder.Entity("Ppi.Domain.SubstituteGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SubstituteGroups", (string)null);
+                });
+
             modelBuilder.Entity("Ppi.Domain.Vendor", b =>
                 {
                     b.Property<Guid>("Id")
@@ -407,11 +427,18 @@ namespace Ppi.Infrastructure.Migrations
 
             modelBuilder.Entity("Ppi.Domain.AssemblyPlacement", b =>
                 {
+                    b.HasOne("Ppi.Domain.Part", "Part")
+                        .WithMany()
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Ppi.Domain.AssemblyStep", null)
                         .WithMany("Placements")
                         .HasForeignKey("StepId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Part");
                 });
 
             modelBuilder.Entity("Ppi.Domain.AssemblyRun", b =>
@@ -439,6 +466,16 @@ namespace Ppi.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Part");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.Part", b =>
+                {
+                    b.HasOne("Ppi.Domain.SubstituteGroup", "SubstituteGroup")
+                        .WithMany("Parts")
+                        .HasForeignKey("SubstituteGroupId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("SubstituteGroup");
                 });
 
             modelBuilder.Entity("Ppi.Domain.PartVendor", b =>
@@ -503,6 +540,11 @@ namespace Ppi.Infrastructure.Migrations
             modelBuilder.Entity("Ppi.Domain.Project", b =>
                 {
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.SubstituteGroup", b =>
+                {
+                    b.Navigation("Parts");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { getDashboard, messagesOf, planProject, type Dashboard, type DashboardProject } from '../api'
+import { addSubstitute, getDashboard, messagesOf, planProject, type Dashboard, type DashboardProject, type Substitute } from '../api'
+import { numberOf } from '../parts/partLabel'
+import StockCount from '../parts/StockCount.vue'
 import VendorLinks from '../parts/VendorLinks.vue'
 
 const dashboard = ref<Dashboard | null>(null)
@@ -33,6 +35,20 @@ function save(project: DashboardProject, field: HTMLInputElement) {
       errors.value = messagesOf(error)
     }
   })
+}
+
+const linking = ref(false)
+
+async function useInstead(missing: Substitute, similar: Substitute) {
+  linking.value = true
+  try {
+    await addSubstitute(missing.id, similar.id)
+    await load()
+  } catch (error) {
+    errors.value = messagesOf(error)
+  } finally {
+    linking.value = false
+  }
 }
 
 const format = (amount: number) => amount.toLocaleString()
@@ -121,14 +137,45 @@ onMounted(load)
             <p v-if="project.sharedShortage.length">
               You don't have enough {{ firstOf(project.sharedShortage) }} for all your plans together.
             </p>
+            <p v-for="{ part, substitutes } in project.substituted" :key="part.id" class="muted">
+              Counts substitutes for {{ numberOf(part) }}:
+              {{ substitutes.map((s) => `${numberOf(s)} (${format(s.quantityInStock)} in stock)`).join(', ') }}.
+            </p>
           </td>
         </tr>
       </tbody>
     </table>
 
+    <template v-if="dashboard.similar.length">
+      <h2>You may already have these</h2>
+      <p class="muted">
+        Parts in stock that list the same parameters as a missing one. If you use one as a substitute, the stock of both
+        counts in every project. You can change that on the page of the part.
+      </p>
+      <ul class="substitutes">
+        <li v-for="{ missing, similar } in dashboard.similar" :key="`${missing.id} ${similar.id}`">
+          <span>
+            <RouterLink :to="`/parts/${similar.id}`">{{ numberOf(similar) }}</RouterLink> for
+            <RouterLink :to="`/parts/${missing.id}`">{{ numberOf(missing) }}</RouterLink>
+            <span class="muted">{{ similar.name }}</span>
+            <span v-if="missing.name !== similar.name" class="muted">Missing: {{ missing.name }}</span>
+          </span>
+          <span>{{ format(similar.quantityInStock) }} in stock</span>
+          <button
+            type="button"
+            :disabled="linking"
+            :aria-label="`Use ${numberOf(similar)} as a substitute for ${numberOf(missing)}`"
+            @click="useInstead(missing, similar)"
+          >
+            Use as substitute
+          </button>
+        </li>
+      </ul>
+    </template>
+
     <h2>Parts to order</h2>
     <template v-if="dashboard.toOrder.length">
-      <p class="muted">What your open assembly runs and all your plans need together, minus what you have in stock.</p>
+      <p class="muted">What your open assembly runs and all your plans need together, minus what you have in stock, with substitutes.</p>
       <table class="parts">
         <thead>
           <tr>
@@ -152,7 +199,7 @@ onMounted(load)
             <td data-label="For">{{ projects.join(', ') }}</td>
             <td data-label="Vendors"><VendorLinks :part="part" /></td>
             <td data-label="Needed" class="number">{{ format(needed) }}</td>
-            <td data-label="In stock" class="number">{{ format(part.quantityInStock) }}</td>
+            <td data-label="In stock" class="number"><StockCount :part="part" /></td>
             <td data-label="To order" class="number out">{{ format(missing) }}</td>
           </tr>
         </tbody>

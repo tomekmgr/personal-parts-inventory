@@ -11,6 +11,7 @@ import {
   type Candidate,
   type ProjectInput,
 } from '../api'
+import StockCount from '../parts/StockCount.vue'
 import { guessColumns, readBom, readLines, type Bom, type Columns, type Field } from './bom'
 import { keyOf, labelOf } from './candidates'
 import PartPicker from './PartPicker.vue'
@@ -151,7 +152,11 @@ let picking: Row | null = null
 
 function pick(row: Row | null) {
   picking = row
-  picker.value?.open(row ? describe(row) : 'a new line', row ? row.partNumber || row.value : '')
+  picker.value?.open(
+    `Choose a part for ${row ? describe(row) : 'a new line'}`,
+    row ? row.partNumber || row.value : '',
+    row ? (chosenOf(row) ?? row.candidates[0]) : undefined,
+  )
 }
 
 function choose(candidate: Candidate) {
@@ -345,7 +350,7 @@ onMounted(async () => {
           </td>
           <td data-label="In stock" class="number">
             <template v-if="chosenOf(row)?.existing">
-              {{ chosenOf(row)!.existing!.quantityInStock.toLocaleString() }}
+              <StockCount :part="chosenOf(row)!.existing!" />
             </template>
             <template v-else-if="chosenOf(row)">New</template>
           </td>

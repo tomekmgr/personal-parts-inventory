@@ -4,6 +4,7 @@ using Ppi.Application.Abstractions;
 using Ppi.Application.Import;
 using Ppi.Application.Projects;
 using Ppi.Domain;
+using Ppi.Infrastructure.Repositories;
 
 namespace Ppi.Infrastructure.QueryHandlers;
 
@@ -71,7 +72,8 @@ public sealed class MatchBomQueryHandler(PpiDbContext db, IPartSource source)
     private async Task<ILookup<string, Candidate>> ReadInventoryAsync(CancellationToken ct)
     {
         var parts = await db
-            .Parts.AsNoTracking()
+            .Parts.AsNoTrackingWithIdentityResolution()
+            .IncludeSubstitutes()
             .Include(p => p.Vendors)
             .OrderBy(p => p.CreatedAt)
             .ThenBy(p => p.Id)

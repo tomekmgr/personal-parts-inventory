@@ -32,6 +32,9 @@ public sealed record PlacementsInput(IReadOnlyList<PlacementInput>? Placements);
 
 public sealed record PlacementInput(Guid StepId, int Board);
 
+/// <summary>The substitute to use for a step from now on.</summary>
+public sealed record StepPartInput(Guid PartId);
+
 /// <summary>Every step of the run, in the new mount order.</summary>
 public sealed record MountOrderInput(IReadOnlyList<MountOrderStepInput>? Steps);
 

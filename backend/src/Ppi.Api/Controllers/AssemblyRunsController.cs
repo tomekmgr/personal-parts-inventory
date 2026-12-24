@@ -77,6 +77,21 @@ public sealed class AssemblyRunsController(IDispatcher dispatcher) : ControllerB
             )
         );
 
+    /// <summary>Uses a substitute for the boards on which a step is still open.</summary>
+    [HttpPut("{id:guid}/steps/{stepId:guid}/part")]
+    public async Task<ActionResult<AssemblyRunDto>> UsePart(
+        Guid id,
+        Guid stepId,
+        StepPartInput input,
+        CancellationToken cancellationToken
+    ) =>
+        ToResponse(
+            await dispatcher.DispatchCommandAsync(
+                new UsePartCommand(id, stepId, input.PartId),
+                cancellationToken
+            )
+        );
+
     [HttpPut("{id:guid}/order")]
     public async Task<ActionResult<AssemblyRunDto>> Arrange(
         Guid id,

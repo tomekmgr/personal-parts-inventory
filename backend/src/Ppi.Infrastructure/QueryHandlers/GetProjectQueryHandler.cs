@@ -12,9 +12,12 @@ public sealed class GetProjectQueryHandler(PpiDbContext db)
     public async Task<ErrorOr<ProjectDto>> HandleAsync(GetProjectQuery query, CancellationToken ct)
     {
         var project = await db
-            .Projects.AsNoTracking()
+            .Projects.AsNoTrackingWithIdentityResolution()
+            .AsSplitQuery()
             .Include(p => p.Lines)
-                .ThenInclude(l => l.Part)
+                .ThenInclude(l => l.Part!)
+                    .ThenInclude(p => p.SubstituteGroup!)
+                        .ThenInclude(g => g.Parts)
             .FirstOrDefaultAsync(p => p.Id == query.Id, ct);
         return project is null ? ProjectErrors.NotFound : ProjectDto.From(project);
     }

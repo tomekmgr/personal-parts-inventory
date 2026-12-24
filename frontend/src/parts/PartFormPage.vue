@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { createPart, getPart, listVendors, messagesOf, updatePart, type PartInput } from '../api'
+import { createPart, getPart, listVendors, messagesOf, updatePart, type Part, type PartInput } from '../api'
+import PartSubstitutes from './PartSubstitutes.vue'
 
 const props = defineProps<{ id?: string }>()
 const router = useRouter()
@@ -31,6 +32,7 @@ const form = reactive({
 })
 
 const ready = ref(!props.id)
+const saved = ref<Part | null>(null)
 const saving = ref(false)
 const errors = ref<string[]>([])
 const knownVendors = ref<string[]>([])
@@ -111,6 +113,7 @@ onMounted(async () => {
         currency: v.currency ?? '',
       })),
     })
+    saved.value = part
     ready.value = true
   } catch (error) {
     errors.value = messagesOf(error)
@@ -193,4 +196,6 @@ onMounted(async () => {
       <RouterLink to="/parts" class="button">Cancel</RouterLink>
     </div>
   </form>
+
+  <PartSubstitutes v-if="saved" :part="saved" />
 </template>

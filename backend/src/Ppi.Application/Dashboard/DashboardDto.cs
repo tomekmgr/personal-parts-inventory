@@ -4,14 +4,19 @@ using Ppi.Domain;
 namespace Ppi.Application.Dashboard;
 
 /// <param name="ToOrder">What is missing to finish every run and build every plan, counting each piece in stock only once.</param>
+/// <param name="Similar">Parts in stock that could replace a missing one, if the user agrees.</param>
 public sealed record DashboardDto(
     IReadOnlyList<DashboardProjectDto> Projects,
-    IReadOnlyList<PartToOrderDto> ToOrder
+    IReadOnlyList<PartToOrderDto> ToOrder,
+    IReadOnlyList<SimilarPartDto> Similar
 )
 {
-    /// <summary>Compares what projects need with what is in stock.</summary>
+    /// <summary>
+    /// Compares what projects need with what is in stock. Parts that can replace each other count as one,
+    /// with all of their stock.
+    /// </summary>
     /// <param name="projects">The projects with their lines, in the order to show them.</param>
-    /// <param name="parts">At least the parts that the projects and runs use.</param>
+    /// <param name="parts">The whole inventory, or at least the parts that the projects and runs use.</param>
     /// <param name="runs">The assembly runs of these projects.</param>
     public static DashboardDto From(
         IReadOnlyCollection<Project> projects,
@@ -34,25 +39,34 @@ public sealed record DashboardDto(
             .ToList();
         // Runs come first: what they still have to place isn't there for new boards.
         var reserved = runNeeds
-            .GroupBy(use => use.Part.Id)
+            .GroupBy(use => use.Part.PoolId)
             .ToDictionary(uses => uses.Key, uses => uses.Sum(use => use.Needed));
         var needs = projects.ToDictionary(p => p.Id, p => NeedsOf(p, byId, reserved));
 
         var toOrder = projects
             .SelectMany(project =>
                 needs[project.Id]
-                    .Select(need => (Project: project, need.Part, Needed: need.For(project)))
+                    .SelectMany(need => need.Uses)
+                    .Select(use =>
+                        (Project: project, use.Part, Needed: use.PerBoard * project.PlannedQuantity)
+                    )
             )
             .Concat(runNeeds)
             .Where(use => use.Needed > 0)
-            .GroupBy(use => use.Part)
+            .GroupBy(use => use.Part.PoolId)
             .Select(uses =>
             {
                 var needed = uses.Sum(use => use.Needed);
+                // Of parts that can replace each other, the one that is asked for the most.
+                var part = uses.GroupBy(use => use.Part)
+                    .OrderByDescending(same => same.Sum(use => use.Needed))
+                    .ThenBy(same => same.Key.Id)
+                    .First()
+                    .Key;
                 return new PartToOrderDto(
-                    PartDto.From(uses.Key),
+                    PartDto.From(part),
                     needed,
-                    needed - uses.Key.QuantityInStock,
+                    needed - part.PooledStock,
                     [.. uses.Select(use => use.Project).Distinct().Select(p => p.Name)]
                 );
             })
@@ -60,15 +74,36 @@ public sealed record DashboardDto(
             .OrderBy(part => part.Part.Name)
             .ThenBy(part => part.Part.Id)
             .ToList();
-        var shortParts = toOrder.Select(part => part.Part.Id).ToHashSet();
+        var shortParts = toOrder.Select(part => byId[part.Part.Id].PoolId).ToHashSet();
 
-        return new(
-            [.. projects.Select(p => DashboardProjectDto.From(p, needs[p.Id], shortParts))],
-            toOrder
-        );
+        var shown = projects
+            .Select(p => DashboardProjectDto.From(p, needs[p.Id], shortParts))
+            .ToList();
+        var missing = toOrder
+            .Select(part => part.Part.Id)
+            .Concat(shown.SelectMany(p => p.Missing).Select(part => part.PartId))
+            .Distinct()
+            .Select(id => byId[id])
+            .DistinctBy(part => part.PoolId);
+
+        return new(shown, toOrder, [.. missing.SelectMany(part => FindSimilar(part, parts))]);
     }
 
-    /// <summary>Several lines can use the same part, so this adds them up.</summary>
+    private static IEnumerable<SimilarPartDto> FindSimilar(
+        Part missing,
+        IReadOnlyCollection<Part> parts
+    ) =>
+        SubstituteDto
+            .List(
+                parts.Where(p =>
+                    p.QuantityInStock > 0
+                    && p.PoolId != missing.PoolId
+                    && PartSimilarity.AreAlike(missing.Name, missing.Package, p.Name, p.Package)
+                )
+            )
+            .Select(similar => new SimilarPartDto(SubstituteDto.From(missing), similar));
+
+    /// <summary>Several lines can use the same part or its substitutes, so this adds them up.</summary>
     private static List<PartNeed> NeedsOf(
         Project project,
         Dictionary<Guid, Part> parts,
@@ -77,13 +112,14 @@ public sealed record DashboardDto(
         [
             .. project
                 .Lines.Where(l => l.PartId is not null)
-                .GroupBy(l => l.PartId!.Value)
-                .Select(lines => new PartNeed(
-                    parts[lines.Key],
-                    lines.Sum(l => (long)l.Quantity),
+                .GroupBy(l => parts[l.PartId!.Value])
+                .Select(lines => new PartUse(lines.Key, lines.Sum(l => (long)l.Quantity)))
+                .GroupBy(use => use.Part.PoolId)
+                .Select(uses => new PartNeed(
+                    [.. uses.OrderByDescending(use => use.PerBoard).ThenBy(use => use.Part.Id)],
                     Math.Max(
                         0,
-                        parts[lines.Key].QuantityInStock - reserved.GetValueOrDefault(lines.Key)
+                        uses.First().Part.PooledStock - reserved.GetValueOrDefault(uses.Key)
                     )
                 ))
                 .OrderBy(need => need.Part.Name)
@@ -100,6 +136,10 @@ public sealed record DashboardDto(
 /// <param name="SharedShortage">
 /// Parts that are enough for this plan, but not for all the plans that use them.
 /// </param>
+/// <param name="Substituted">
+/// Parts whose own stock isn't enough for the plan, or for one board without a plan, but that have
+/// substitutes in stock. The other numbers count those too.
+/// </param>
 public sealed record DashboardProjectDto(
     Guid Id,
     string Name,
@@ -109,7 +149,8 @@ public sealed record DashboardProjectDto(
     long? Buildable,
     IReadOnlyList<string> LimitedBy,
     IReadOnlyList<MissingPartDto> Missing,
-    IReadOnlyList<string> SharedShortage
+    IReadOnlyList<string> SharedShortage,
+    IReadOnlyList<SubstitutedPartDto> Substituted
 )
 {
     internal static DashboardProjectDto From(
@@ -144,15 +185,34 @@ public sealed record DashboardProjectDto(
                     .Where(n =>
                         project.PlannedQuantity > 0
                         && n.MissingFor(boards) <= 0
-                        && shortForAllPlans.Contains(n.Part.Id)
+                        && shortForAllPlans.Contains(n.Part.PoolId)
                     )
                     .Select(n => n.Part.Name),
+            ],
+            [
+                .. needs
+                    .SelectMany(n => n.Uses)
+                    .Where(use => use.PerBoard * boards > use.Part.QuantityInStock)
+                    .Select(use => new SubstitutedPartDto(
+                        SubstituteDto.From(use.Part),
+                        [.. SubstituteDto.ListFor(use.Part).Where(s => s.QuantityInStock > 0)]
+                    ))
+                    .Where(part => part.Substitutes.Count > 0),
             ]
         );
     }
 }
 
-/// <param name="Available">What is in stock, without the pieces that assembly runs still need.</param>
+public sealed record SubstitutedPartDto(
+    SubstituteDto Part,
+    IReadOnlyList<SubstituteDto> Substitutes
+);
+
+/// <param name="Missing">The part that a project needs.</param>
+/// <param name="Similar">A part in stock that seems to have the same parameters.</param>
+public sealed record SimilarPartDto(SubstituteDto Missing, SubstituteDto Similar);
+
+/// <param name="Available">What is in stock, with substitutes and without the pieces that assembly runs still need.</param>
 public sealed record MissingPartDto(
     Guid PartId,
     string Name,
@@ -170,12 +230,18 @@ public sealed record PartToOrderDto(
 );
 
 /// <summary>How many pieces of a part one board needs, over all lines of the project.</summary>
-/// <param name="Available">What is in stock, without the pieces that assembly runs still need.</param>
-internal sealed record PartNeed(Part Part, long PerBoard, long Available)
-{
-    public long Buildable => Available / PerBoard;
+internal sealed record PartUse(Part Part, long PerBoard);
 
-    public long For(Project project) => PerBoard * project.PlannedQuantity;
+/// <summary>What one board needs of parts that can replace each other. Usually that is one part.</summary>
+/// <param name="Uses">The parts that the project asks for, the most needed one first.</param>
+/// <param name="Available">What is in stock of all of them and their substitutes, without the pieces that assembly runs still need.</param>
+internal sealed record PartNeed(IReadOnlyList<PartUse> Uses, long Available)
+{
+    public Part Part => Uses[0].Part;
+
+    public long PerBoard { get; } = Uses.Sum(use => use.PerBoard);
+
+    public long Buildable => Available / PerBoard;
 
     public long MissingFor(int boards) => PerBoard * boards - Available;
 }

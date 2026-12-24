@@ -11,7 +11,10 @@ internal static class AssemblyRunExtensions
             .Include(r => r.Project)
             .Include(r => r.Boards)
             .Include(r => r.Steps)
-                .ThenInclude(s => s.Part)
+                .ThenInclude(s => s.Part!)
+                    .ThenInclude(p => p.SubstituteGroup!)
+                        .ThenInclude(g => g.Parts)
             .Include(r => r.Steps)
-                .ThenInclude(s => s.Placements);
+                .ThenInclude(s => s.Placements)
+                    .ThenInclude(p => p.Part);
 }

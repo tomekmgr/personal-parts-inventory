@@ -16,7 +16,7 @@ const kicadFile = `"Reference","Value","Datasheet","Footprint","Qty","DNP","Item
 `
 
 const stocked: ProjectPart = {
-  id: 'cap', name: 'Capacitor', manufacturerPartNumber: 'T491', manufacturer: 'KEMET', package: null, quantityInStock: 40,
+  id: 'cap', name: 'Capacitor', manufacturerPartNumber: 'T491', manufacturer: 'KEMET', package: null, quantityInStock: 40, substitutes: [],
 }
 const fromTme = (number: string): NewPart => ({
   name: `Part ${number}`,
@@ -203,6 +203,36 @@ test('uses the column that the user corrects', async () => {
   expect(page.find('.notice').text()).toContain('The app has no TME key yet.')
 })
 
+test('shows the stock in the picker, and first what could replace the chosen part', async () => {
+  const part = (id: string, quantityInStock: number) => ({ ...stocked, id, manufacturerPartNumber: id, quantityInStock })
+  serve({
+    'GET /api/projects/1': () =>
+      json({
+        id: '1', name: 'Station', notes: null, plannedQuantity: 0, createdAt: '', updatedAt: '',
+        lines: [
+          { id: 'a', references: 'C7', value: '10uF', footprint: null, partNumber: null, quantity: 1, part: part('CL10A', 0) },
+        ],
+      }),
+    'GET /api/parts': () => json([part('CL10A', 0), part('0603X', 41), part('T491', 32)]),
+    'GET /api/parts/similar': () => json([part('CL10A', 0), part('0603X', 41)]),
+  })
+  const { page, button, labelled } = await open('/projects/1')
+  await labelled('Find a part for C7').trigger('click')
+  await flushPromises()
+
+  const picker = page.find('dialog.picker')
+  expect(picker.findAll('h3').map((h) => h.text())).toEqual(['Could replace CL10A', 'Search results'])
+  expect(picker.findAll('li').map((item) => item.text())).toEqual([
+    '0603X: Capacitor41 in stock',
+    'T491: Capacitor32 in stock',
+    'CL10A: Capacitor0 in stock',
+  ])
+
+  await picker.find('li button').trigger('click')
+  expect(page.find('[data-label="In stock"]').text()).toBe('41')
+  expect(button('Find another part')).toBeDefined()
+})
+
 test('edits a project and chooses a part for a line that had none', async () => {
   const project: Project = {
     id: '1',
@@ -219,6 +249,7 @@ test('edits a project and chooses a part for a line that had none', async () => 
   serve({
     'GET /api/projects/1': () => json(project),
     'PUT /api/projects/1': () => json(project),
+    'GET /api/parts/similar': () => json([]),
     'GET /api/parts': () => json([{ ...stocked, id: 'conn', name: 'Connector', manufacturerPartNumber: null }]),
   })
   const { page, button, labelled, save } = await open('/projects/1')
@@ -226,7 +257,7 @@ test('edits a project and chooses a part for a line that had none', async () => 
   await labelled('Find a part for J1').trigger('click')
   await flushPromises()
   expect(page.find('dialog.picker').text()).toContain('Choose a part for J1')
-  await button('Connector').trigger('click')
+  await page.find('dialog.picker li button').trigger('click')
   await labelled('Remove C1').trigger('click')
   await save()
 

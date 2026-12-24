@@ -28,6 +28,17 @@ public sealed class Part
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public IReadOnlyCollection<PartVendor> Vendors => _vendors.AsReadOnly();
+    public Guid? SubstituteGroupId { get; private set; }
+    public SubstituteGroup? SubstituteGroup { get; private set; }
+
+    /// <summary>The other parts that the user says can replace this one.</summary>
+    public IEnumerable<Part> Substitutes => SubstituteGroup?.Parts.Where(p => p.Id != Id) ?? [];
+
+    /// <summary>The same for all parts that can replace each other. They share their stock.</summary>
+    public Guid PoolId => SubstituteGroupId ?? Id;
+
+    /// <summary>How many pieces there are, together with the parts that can replace this one.</summary>
+    public long PooledStock => QuantityInStock + Substitutes.Sum(p => (long)p.QuantityInStock);
 
     /// <summary>Creates a part, or returns every rule that the details break.</summary>
     public static ErrorOr<Part> Create(PartDetails details, DateTimeOffset now)
@@ -171,6 +182,61 @@ public sealed class Part
     /// </summary>
     public static string? NormalizeNumber(string? manufacturerPartNumber) =>
         Text.Clean(manufacturerPartNumber)?.ToUpperInvariant();
+
+    /// <summary>
+    /// Records that two parts can replace each other. What could already replace either of them can then
+    /// replace both. Returns the group that this leaves without parts, if any, so that it can be deleted.
+    /// </summary>
+    public ErrorOr<SubstituteGroup?> AddSubstitute(Part other)
+    {
+        if (other.Id == Id)
+        {
+            return PartErrors.SubstituteForItself;
+        }
+
+        if (SubstituteGroupId is not null && SubstituteGroupId == other.SubstituteGroupId)
+        {
+            return (SubstituteGroup?)null;
+        }
+
+        var group = SubstituteGroup ?? other.SubstituteGroup ?? SubstituteGroup.Create();
+        var emptied = other.SubstituteGroup == group ? null : other.SubstituteGroup;
+        foreach (var part in new[] { this, other }.Concat(emptied?.Parts ?? []).Distinct().ToList())
+        {
+            part.MoveTo(group);
+        }
+
+        return emptied;
+    }
+
+    /// <summary>
+    /// Records that this part can't replace the others any more. Returns the group that this leaves
+    /// without parts, if any, so that it can be deleted.
+    /// </summary>
+    public SubstituteGroup? RemoveFromSubstitutes()
+    {
+        var group = SubstituteGroup;
+        MoveTo(null);
+        if (group?.Parts.Count == 1)
+        {
+            group.Parts.Single().MoveTo(null);
+        }
+
+        return group?.Parts.Count == 0 ? group : null;
+    }
+
+    private void MoveTo(SubstituteGroup? group)
+    {
+        if (SubstituteGroup == group)
+        {
+            return;
+        }
+
+        SubstituteGroup?.Remove(this);
+        group?.Add(this);
+        SubstituteGroup = group;
+        SubstituteGroupId = group?.Id;
+    }
 
     public void ClearVendors() => _vendors.Clear();
 
