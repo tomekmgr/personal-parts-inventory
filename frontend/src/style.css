@@ -178,6 +178,12 @@ button:disabled {
   background: var(--surface);
   overflow-wrap: anywhere;
 }
+.notice > :first-child {
+  margin-top: 0;
+}
+.notice > :last-child {
+  margin-bottom: 0;
+}
 .empty {
   padding: 3rem 1rem;
   border: 1px dashed var(--field-line);
@@ -311,6 +317,185 @@ textarea {
   padding-left: 1.2rem;
 }
 
+.recount {
+  display: block;
+  color: var(--danger);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+[aria-pressed='true'] {
+  border-color: var(--mask);
+  box-shadow: inset 0 0 0 1px var(--mask);
+  font-weight: 600;
+}
+.choices .muted {
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+.boards button {
+  flex: 1 1 8rem;
+  max-width: 16rem;
+  text-align: left;
+}
+.boards .muted {
+  display: block;
+}
+.run {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.bench {
+  position: sticky;
+  top: 1rem;
+}
+.bench .notice {
+  margin: 0 0 1rem;
+}
+.board {
+  margin: 0 0 1rem;
+}
+.board svg {
+  display: block;
+  width: 100%;
+  max-height: 55vh;
+}
+.board figcaption {
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+}
+/* A circuit board looks the same in light and dark mode. */
+.board .mask {
+  fill: #17624a;
+}
+.board .edge {
+  fill: none;
+  stroke: #0b3a2b;
+  stroke-width: 0.15;
+}
+.board .silkscreen {
+  opacity: 0.75;
+  pointer-events: none;
+}
+.board .silkscreen .filled {
+  fill: #dbe9e2;
+}
+.board .silkscreen .line {
+  fill: none;
+  stroke: #dbe9e2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.board .pad {
+  fill: #c9b06b;
+}
+.board .hole {
+  fill: #0f2a20;
+}
+.board .body {
+  fill: transparent;
+}
+.board .footprint:not(.other) {
+  cursor: pointer;
+}
+.board .footprint:hover .body {
+  fill: rgb(255 255 255 / 0.2);
+}
+.board .placed .body {
+  fill: rgb(11 42 32 / 0.8);
+}
+.board .selected .pad {
+  fill: #ff7fb2;
+}
+.board .selected .first {
+  fill: #fff;
+}
+.board .selected .body {
+  fill: rgb(255 61 139 / 0.25);
+  stroke: #ffd1e3;
+  stroke-width: 0.2;
+}
+.current {
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.current h2 {
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+.current p {
+  margin: 0 0 0.5rem;
+}
+.current .references {
+  margin-top: 0.5rem;
+  font-size: 1.35rem;
+}
+.current .buttons {
+  margin-top: 1.25rem;
+}
+.steps,
+.tests {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  list-style: none;
+}
+.steps li,
+.tests li {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+.tests li {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 0.8rem;
+}
+.tests .muted {
+  display: block;
+}
+.steps button {
+  border-color: transparent;
+  background: none;
+}
+.steps button:hover:enabled {
+  border-color: var(--field-line);
+}
+.steps .step {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  column-gap: 0.4rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.steps .step .muted {
+  grid-column: 2 / -1;
+  font-size: 0.9rem;
+}
+.steps .selected {
+  box-shadow: inset 4px 0 0 var(--mask);
+}
+.steps .done strong {
+  color: var(--muted);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+
 .import .part strong,
 .import .part > .muted {
   display: block;
@@ -422,6 +607,12 @@ dialog::backdrop {
 }
 
 @media (max-width: 52rem) {
+  .run {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bench {
+    position: static;
+  }
   .vendor {
     grid-template-columns: 1fr 1fr;
   }
@@ -442,6 +633,7 @@ dialog::backdrop {
     padding-bottom: 0;
   }
   .top nav {
+    flex-wrap: wrap;
     padding-left: 0.5rem;
   }
   .fields {

@@ -3,7 +3,7 @@ using Ppi.Domain;
 
 namespace Ppi.Application.Dashboard;
 
-/// <param name="ToOrder">What is missing to build every plan, counting each piece in stock only once.</param>
+/// <param name="ToOrder">What is missing to finish every run and build every plan, counting each piece in stock only once.</param>
 public sealed record DashboardDto(
     IReadOnlyList<DashboardProjectDto> Projects,
     IReadOnlyList<PartToOrderDto> ToOrder
@@ -11,20 +11,39 @@ public sealed record DashboardDto(
 {
     /// <summary>Compares what projects need with what is in stock.</summary>
     /// <param name="projects">The projects with their lines, in the order to show them.</param>
-    /// <param name="parts">At least the parts that the projects use.</param>
+    /// <param name="parts">At least the parts that the projects and runs use.</param>
+    /// <param name="runs">The assembly runs of these projects.</param>
     public static DashboardDto From(
         IReadOnlyCollection<Project> projects,
-        IReadOnlyCollection<Part> parts
+        IReadOnlyCollection<Part> parts,
+        IReadOnlyCollection<AssemblyRun> runs
     )
     {
         var byId = parts.ToDictionary(p => p.Id);
-        var needs = projects.ToDictionary(p => p.Id, p => NeedsOf(p, byId));
+        var projectsById = projects.ToDictionary(p => p.Id);
+        var runNeeds = runs.SelectMany(run =>
+                run.RemainingParts()
+                    .Select(need =>
+                        (
+                            Project: projectsById[run.ProjectId],
+                            Part: byId[need.Key],
+                            Needed: need.Value
+                        )
+                    )
+            )
+            .ToList();
+        // Runs come first: what they still have to place isn't there for new boards.
+        var reserved = runNeeds
+            .GroupBy(use => use.Part.Id)
+            .ToDictionary(uses => uses.Key, uses => uses.Sum(use => use.Needed));
+        var needs = projects.ToDictionary(p => p.Id, p => NeedsOf(p, byId, reserved));
 
         var toOrder = projects
             .SelectMany(project =>
                 needs[project.Id]
                     .Select(need => (Project: project, need.Part, Needed: need.For(project)))
             )
+            .Concat(runNeeds)
             .Where(use => use.Needed > 0)
             .GroupBy(use => use.Part)
             .Select(uses =>
@@ -34,7 +53,7 @@ public sealed record DashboardDto(
                     PartDto.From(uses.Key),
                     needed,
                     needed - uses.Key.QuantityInStock,
-                    [.. uses.Select(use => use.Project.Name)]
+                    [.. uses.Select(use => use.Project).Distinct().Select(p => p.Name)]
                 );
             })
             .Where(part => part.Missing > 0)
@@ -50,19 +69,30 @@ public sealed record DashboardDto(
     }
 
     /// <summary>Several lines can use the same part, so this adds them up.</summary>
-    private static List<PartNeed> NeedsOf(Project project, Dictionary<Guid, Part> parts) =>
+    private static List<PartNeed> NeedsOf(
+        Project project,
+        Dictionary<Guid, Part> parts,
+        Dictionary<Guid, long> reserved
+    ) =>
         [
             .. project
                 .Lines.Where(l => l.PartId is not null)
                 .GroupBy(l => l.PartId!.Value)
-                .Select(lines => new PartNeed(parts[lines.Key], lines.Sum(l => (long)l.Quantity)))
+                .Select(lines => new PartNeed(
+                    parts[lines.Key],
+                    lines.Sum(l => (long)l.Quantity),
+                    Math.Max(
+                        0,
+                        parts[lines.Key].QuantityInStock - reserved.GetValueOrDefault(lines.Key)
+                    )
+                ))
                 .OrderBy(need => need.Part.Name)
                 .ThenBy(need => need.Part.Id),
         ];
 }
 
 /// <param name="Buildable">
-/// How many boards the stock is enough for, if no other project uses it. Lines without a part
+/// How many more boards the stock is enough for, if no other plan uses it. Lines without a part
 /// aren't counted. Null if no line has a part.
 /// </param>
 /// <param name="LimitedBy">The parts that run out first.</param>
@@ -105,7 +135,7 @@ public sealed record DashboardProjectDto(
                         n.Part.Id,
                         n.Part.Name,
                         n.PerBoard * boards,
-                        n.Part.QuantityInStock,
+                        n.Available,
                         n.MissingFor(boards)
                     )),
             ],
@@ -122,15 +152,16 @@ public sealed record DashboardProjectDto(
     }
 }
 
+/// <param name="Available">What is in stock, without the pieces that assembly runs still need.</param>
 public sealed record MissingPartDto(
     Guid PartId,
     string Name,
     long Needed,
-    int InStock,
+    long Available,
     long Missing
 );
 
-/// <param name="Projects">The names of the planned projects that need the part.</param>
+/// <param name="Projects">The names of the projects that need the part for a run or a plan.</param>
 public sealed record PartToOrderDto(
     PartDto Part,
     long Needed,
@@ -139,11 +170,12 @@ public sealed record PartToOrderDto(
 );
 
 /// <summary>How many pieces of a part one board needs, over all lines of the project.</summary>
-internal sealed record PartNeed(Part Part, long PerBoard)
+/// <param name="Available">What is in stock, without the pieces that assembly runs still need.</param>
+internal sealed record PartNeed(Part Part, long PerBoard, long Available)
 {
-    public long Buildable => Part.QuantityInStock / PerBoard;
+    public long Buildable => Available / PerBoard;
 
     public long For(Project project) => PerBoard * project.PlannedQuantity;
 
-    public long MissingFor(int boards) => PerBoard * boards - Part.QuantityInStock;
+    public long MissingFor(int boards) => PerBoard * boards - Available;
 }

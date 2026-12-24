@@ -6,6 +6,7 @@ public sealed record ProjectDto(
     Guid Id,
     string Name,
     string? Notes,
+    int PlannedQuantity,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     IReadOnlyList<ProjectLineDto> Lines
@@ -16,6 +17,7 @@ public sealed record ProjectDto(
             project.Id,
             project.Name,
             project.Notes,
+            project.PlannedQuantity,
             project.CreatedAt,
             project.UpdatedAt,
             [

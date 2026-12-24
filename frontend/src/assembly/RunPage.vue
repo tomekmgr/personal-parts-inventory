@@ -1,0 +1,470 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import {
+  adjustStock,
+  arrangeSteps,
+  getDrawing,
+  getRun,
+  markBoard,
+  messagesOf,
+  placeParts,
+  saveDrawing,
+  unplaceParts,
+  type AssemblyRun,
+  type AssemblyStep,
+  type BoardStatus,
+  type Placement,
+  type Session,
+} from '../api'
+import BoardView from './BoardView.vue'
+import type { Drawing } from './drawing'
+import { NotAnIbom, readIbom } from './ibom'
+import { listReferences } from './steps'
+
+const props = defineProps<{ id: string }>()
+
+const run = ref<AssemblyRun | null>(null)
+const errors = ref<string[]>([])
+const stage = ref<Session | 'Test'>('Top')
+const board = ref(1)
+const stepId = ref('')
+/** Null if the run has none, undefined while it loads. */
+const drawing = shallowRef<Drawing | null>()
+/** Whether to finish a board before the next one, or to place a part on every board before the next part. */
+const walk = ref<'board' | 'part'>(localStorage.getItem('assembly-walk') === 'part' ? 'part' : 'board')
+watch(walk, (value) => localStorage.setItem('assembly-walk', value))
+/** What takes back each change made on this page, newest last. */
+const undos = ref<(() => Promise<void>)[]>([])
+const placeButton = ref<HTMLButtonElement>()
+
+const session = computed<Session>(() => (stage.value === 'Test' ? 'Top' : stage.value))
+const stepsIn = (which: Session) => run.value?.steps.filter((step) => step.session === which) ?? []
+const steps = computed(() => stepsIn(session.value))
+const step = computed(() => steps.value.find((item) => item.id === stepId.value) ?? steps.value[0])
+const details = computed(() =>
+  [step.value?.value, step.value?.part?.package, step.value?.part?.location].filter(Boolean).join(', '),
+)
+const selectedReferences = computed(() => listReferences(step.value?.references ?? null))
+const placedReferences = computed(
+  () => run.value?.steps.filter((item) => isDone(item)).flatMap((item) => listReferences(item.references)) ?? [],
+)
+/** The boards that still get parts. */
+const active = computed(() => run.value?.boards.filter((b) => b.status !== 'SetAside').map((b) => b.number) ?? [])
+const isDone = (item: AssemblyStep, number = board.value) => item.placedOn.includes(number)
+const openSteps = (number: number, which = session.value) => stepsIn(which).filter((item) => !isDone(item, number))
+const boardsDone = (which: Session) => active.value.filter((number) => !openSteps(number, which).length).length
+const finished = computed(() => boardsDone(session.value) === active.value.length)
+
+/** Parts that this session needs more of than there are. */
+const shortages = computed(() => {
+  const needs = new Map<string, { name: string; needed: number; inStock: number }>()
+  for (const { part, name, quantity, placedOn } of steps.value) {
+    if (!part) continue
+    const need = needs.get(part.id) ?? { name, needed: 0, inStock: part.quantityInStock }
+    need.needed += quantity * active.value.filter((number) => !placedOn.includes(number)).length
+    needs.set(part.id, need)
+  }
+  return [...needs.values()].filter((need) => need.needed > need.inStock)
+})
+const toCount = computed(() => {
+  const parts = run.value?.steps.filter((item) => item.part?.needsCount).map((item) => [item.part!.id, item.name] as const)
+  return [...new Map(parts)]
+})
+
+const stages = computed(() => [
+  { id: 'Top' as const, name: 'Top side', progress: `${boardsDone('Top')} of ${active.value.length} done` },
+  {
+    id: 'Test' as const,
+    name: 'Test',
+    progress: `${run.value?.boards.filter((b) => b.status !== 'Untested').length} of ${run.value?.boards.length} checked`,
+  },
+  { id: 'Bottom' as const, name: 'Bottom side', progress: `${boardsDone('Bottom')} of ${active.value.length} done` },
+])
+
+/** Selects the first board and step that are open, starting at the current ones. */
+function selectOpen() {
+  if (!active.value.includes(board.value) || !openSteps(board.value).length) {
+    board.value = active.value.find((number) => openSteps(number).length) ?? active.value[0] ?? 1
+  }
+  if (!step.value || isDone(step.value)) stepId.value = (openSteps(board.value)[0] ?? steps.value[0])?.id ?? ''
+}
+
+/** The items after the current one, and then those from the start up to the current one. */
+function following<T>(items: T[], current: T) {
+  const index = items.indexOf(current)
+  return [...items.slice(index + 1), ...items.slice(0, index + 1)]
+}
+
+function selectNext() {
+  const current = step.value
+  if (!current) return
+  const later = following(steps.value, current)
+  const boards = following(active.value, board.value)
+  if (walk.value === 'part') {
+    for (const item of [current, ...later]) {
+      // A new part starts at the first board again.
+      const number = (item === current ? boards : active.value).find((n) => !isDone(item, n))
+      if (number !== undefined) {
+        board.value = number
+        stepId.value = item.id
+        return
+      }
+    }
+  } else {
+    const item = later.find((other) => !isDone(other))
+    if (item) stepId.value = item.id
+    else {
+      const number = boards.find((n) => openSteps(n).length)
+      if (number === undefined) return
+      board.value = number
+      stepId.value = openSteps(number)[0]!.id
+    }
+  }
+}
+
+/** Requests run one after another, so that fast key presses each count and see the latest state. */
+let queue = Promise.resolve()
+
+function enqueue(action: () => Promise<void>) {
+  queue = queue.then(async () => {
+    try {
+      await action()
+      errors.value = []
+    } catch (error) {
+      errors.value = messagesOf(error)
+    }
+  })
+  return queue
+}
+
+/** Makes a change, and remembers how to take it back. */
+async function change(action: () => Promise<AssemblyRun>, takeBack: () => Promise<AssemblyRun>) {
+  const before = { stage: stage.value, board: board.value, stepId: stepId.value }
+  run.value = await action()
+  undos.value.push(async () => {
+    run.value = await takeBack()
+    // Shows what came back.
+    stage.value = before.stage
+    board.value = before.board
+    stepId.value = before.stepId
+  })
+}
+
+const placeAll = (items: Placement[]) =>
+  change(
+    () => placeParts(props.id, items),
+    () => unplaceParts(props.id, items),
+  )
+
+const place = () =>
+  enqueue(async () => {
+    if (!step.value || isDone(step.value) || !active.value.includes(board.value)) return
+    await placeAll([{ stepId: step.value.id, board: board.value }])
+    selectNext()
+  })
+
+const placeRest = () =>
+  enqueue(async () => {
+    await placeAll(openSteps(board.value).map((item) => ({ stepId: item.id, board: board.value })))
+    selectOpen()
+  })
+
+const unplace = () =>
+  enqueue(async () => {
+    if (!step.value) return
+    const items = [{ stepId: step.value.id, board: board.value }]
+    await change(
+      () => unplaceParts(props.id, items),
+      () => placeParts(props.id, items),
+    )
+  })
+
+async function adjust(partId: string, amount: number) {
+  await adjustStock(partId, amount)
+  return getRun(props.id)
+}
+
+const lose = () =>
+  enqueue(async () => {
+    const part = step.value?.part
+    if (part) await change(() => adjust(part.id, -1), () => adjust(part.id, 1))
+  })
+
+const mark = (number: number, status: BoardStatus) =>
+  enqueue(async () => {
+    const before = run.value!.boards.find((b) => b.number === number)!.status
+    await change(
+      () => markBoard(props.id, number, status),
+      () => markBoard(props.id, number, before),
+    )
+  })
+
+function arrange(rearranged: AssemblyStep[]) {
+  const pick = (items: AssemblyStep[]) => items.map(({ id, session }) => ({ id, session }))
+  const before = pick(run.value!.steps)
+  return change(
+    () => arrangeSteps(props.id, pick(rearranged)),
+    () => arrangeSteps(props.id, before),
+  )
+}
+
+const moveUp = (id: string) =>
+  enqueue(async () => {
+    const all = [...run.value!.steps]
+    const index = all.findIndex((item) => item.id === id)
+    const above = all.slice(0, index).filter((item) => item.session === all[index]!.session).at(-1)
+    if (!above) return
+    ;[all[all.indexOf(above)], all[index]] = [all[index]!, above]
+    await arrange(all)
+  })
+
+/** Moves a step to the end of the other session. */
+const switchSession = (id: string) =>
+  enqueue(async () => {
+    const moved = run.value!.steps.find((item) => item.id === id)!
+    const session = moved.session === 'Top' ? 'Bottom' : 'Top'
+    await arrange([...run.value!.steps.filter((item) => item !== moved), { ...moved, session }])
+    selectOpen()
+  })
+
+const undo = () =>
+  enqueue(async () => {
+    const last = undos.value.at(-1)
+    if (!last) return
+    await last()
+    undos.value.pop()
+  })
+
+function skip() {
+  if (!step.value) return
+  if (walk.value === 'part') {
+    const number = active.value.find((n) => n > board.value && !isDone(step.value!, n))
+    if (number !== undefined) {
+      board.value = number
+      return
+    }
+  }
+  const next = following(steps.value, step.value).find((item) => !isDone(item))
+  if (next) stepId.value = next.id
+}
+
+/** Puts the focus on the button too, so that Space places what was chosen. */
+async function selectStep(id: string) {
+  stepId.value = id
+  await nextTick()
+  placeButton.value?.focus({ preventScroll: true })
+}
+
+function selectReference(reference: string) {
+  const item = steps.value.find((other) => listReferences(other.references).includes(reference))
+  if (item) void selectStep(item.id)
+}
+
+async function addDrawing(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  try {
+    const board = readIbom(await file.text())
+    const needed = new Set(run.value?.steps.flatMap((item) => listReferences(item.references)))
+    if (!board.drawing || !board.footprints.some(({ reference }) => needed.has(reference))) {
+      errors.value = [`${file.name} doesn't have a picture of this board.`]
+      return
+    }
+    await saveDrawing(props.id, board.drawing)
+    drawing.value = board.drawing
+    errors.value = []
+  } catch (error) {
+    errors.value =
+      error instanceof NotAnIbom
+        ? [`${file.name} isn't an iBOM file. Choose the HTML file that InteractiveHtmlBom made.`]
+        : messagesOf(error)
+  }
+}
+
+function selectBoard(number: number) {
+  board.value = number
+  if (step.value && isDone(step.value)) stepId.value = openSteps(number)[0]?.id ?? stepId.value
+}
+
+function selectStage(id: Session | 'Test') {
+  stage.value = id
+  selectOpen()
+}
+
+function onKey(event: KeyboardEvent) {
+  const target = event.target as HTMLElement
+  // Buttons, links and fields use Space themselves.
+  if (event.key !== ' ' || event.repeat || stage.value === 'Test' || target.closest('button, a, input, select')) return
+  event.preventDefault()
+  void place()
+}
+
+const load = () =>
+  enqueue(async () => {
+    run.value = await getRun(props.id)
+    // Goes on where the user stopped.
+    if (finished.value && run.value.boards.some((b) => b.status !== 'Untested')) stage.value = 'Bottom'
+    selectOpen()
+    drawing.value = await getDrawing(props.id)
+  })
+
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  void load()
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+</script>
+
+<template>
+  <div v-if="run" class="page-head">
+    <h1>{{ run.projectName }}, {{ run.boards.length }} {{ run.boards.length === 1 ? 'board' : 'boards' }}</h1>
+    <div class="buttons">
+      <RouterLink :to="`/assembly/new?from=${run.id}`" class="button">Build again</RouterLink>
+      <button type="button" :disabled="!undos.length" @click="undo">Undo</button>
+    </div>
+  </div>
+
+  <div v-if="errors.length" class="errors" role="alert">
+    <p v-for="message in errors" :key="message">{{ message }}</p>
+    <button v-if="!run" type="button" @click="load">Try again</button>
+  </div>
+
+  <template v-if="run">
+    <div class="choices" role="group" aria-label="Session">
+      <button
+        v-for="item in stages"
+        :key="item.id"
+        type="button"
+        :aria-pressed="item.id === stage"
+        @click="selectStage(item.id)"
+      >
+        {{ item.name }} <span class="muted">{{ item.progress }}</span>
+      </button>
+    </div>
+
+    <ul v-if="stage === 'Test'" class="tests">
+      <li v-for="{ number, status } in run.boards" :key="number">
+        <span>
+          <strong>Board {{ number }}</strong
+          >{{ status === 'Works' ? ', works' : status === 'SetAside' ? ', set aside' : '' }}
+          <span class="muted">
+            {{ openSteps(number, 'Top').length ? `${openSteps(number, 'Top').length} top side steps open` : 'Top side done' }}
+          </span>
+        </span>
+        <span class="buttons">
+          <button type="button" :aria-pressed="status === 'Works'" @click="mark(number, 'Works')">Works</button>
+          <button type="button" :aria-pressed="status === 'SetAside'" @click="mark(number, 'SetAside')">
+            Set aside
+          </button>
+        </span>
+      </li>
+    </ul>
+
+    <template v-else>
+      <div class="choices boards" role="group" aria-label="Board">
+        <button
+          v-for="{ number, status } in run.boards"
+          :key="number"
+          type="button"
+          :aria-pressed="number === board"
+          :disabled="status === 'SetAside'"
+          @click="selectBoard(number)"
+        >
+          Board {{ number }}
+          <span class="muted">{{
+            status === 'SetAside'
+              ? 'Set aside'
+              : openSteps(number).length
+                ? `${steps.length - openSteps(number).length} of ${steps.length} steps`
+                : 'Done'
+          }}</span>
+        </button>
+      </div>
+
+      <div v-if="shortages.length" class="errors">
+        <p v-for="{ name, needed, inStock } in shortages" :key="name">
+          Not enough {{ name }} for this session: {{ needed }} needed, {{ inStock }} in stock.
+        </p>
+      </div>
+      <p v-if="toCount.length" class="notice">
+        You used more than the stock said. Count these and save the number:
+        <template v-for="([partId, name], index) in toCount" :key="partId"
+          >{{ index ? ', ' : '' }}<RouterLink :to="`/parts/${partId}`">{{ name }}</RouterLink></template
+        >.
+      </p>
+
+      <p v-if="!steps.length" class="empty">This session has no steps.</p>
+      <div v-else class="run">
+        <div class="bench">
+          <BoardView
+            v-if="drawing"
+            :drawing="drawing"
+            :selected="selectedReferences"
+            :placed="placedReferences"
+            :fallback="session"
+            @select="selectReference"
+          />
+          <div v-else-if="drawing === null" class="notice">
+            <label for="ibom">Choose the iBOM file to see the board here</label>
+            <input id="ibom" type="file" accept=".html,.htm" @change="addDrawing" />
+          </div>
+          <section v-if="step" class="current" aria-live="polite">
+            <p class="muted">Board {{ board }}</p>
+            <h2>{{ step.quantity }} × {{ step.name }}</h2>
+            <p v-if="step.references" class="references">{{ step.references }}</p>
+            <p v-if="details" class="muted">{{ details }}</p>
+            <p>{{ step.part ? `${step.part.quantityInStock.toLocaleString()} in stock` : 'Not in your inventory' }}</p>
+            <p v-if="finished">
+              <strong>{{ stage === 'Top' ? 'The top side is done on every board.' : 'The bottom side is done on every board.' }}</strong>
+            </p>
+            <div class="buttons">
+              <button v-if="isDone(step)" type="button" @click="unplace">Not placed</button>
+              <template v-else>
+                <button ref="placeButton" type="button" class="primary" :disabled="!active.length" @click="place">
+                  Placed (Space)
+                </button>
+                <button type="button" @click="skip">Skip</button>
+              </template>
+              <button v-if="step.part" type="button" :disabled="!step.part.quantityInStock" @click="lose">Lost one</button>
+            </div>
+          </section>
+        </div>
+
+        <section>
+          <div class="choices" role="group" aria-label="Way to work">
+            <button type="button" :aria-pressed="walk === 'board'" @click="walk = 'board'">Board by board</button>
+            <button type="button" :aria-pressed="walk === 'part'" @click="walk = 'part'">Same part on every board</button>
+          </div>
+          <ol class="steps">
+            <li v-for="(item, index) in steps" :key="item.id" :class="{ selected: item === step, done: isDone(item) }">
+              <button
+                type="button"
+                class="step"
+                :aria-current="item === step ? 'step' : undefined"
+                @click="selectStep(item.id)"
+              >
+                <span>{{ isDone(item) ? '✓' : index + 1 }}<span v-if="isDone(item)" class="visually-hidden">Placed</span></span>
+                <strong>{{ item.name }}</strong>
+                <span>× {{ item.quantity }}</span>
+                <span class="muted">{{ item.references ?? item.value }}</span>
+              </button>
+              <button type="button" :aria-label="`Move ${item.name} up`" :disabled="!index" @click="moveUp(item.id)">↑</button>
+              <button
+                type="button"
+                :aria-label="`Move ${item.name} to the ${session === 'Top' ? 'bottom' : 'top'} side`"
+                :title="`Move to the ${session === 'Top' ? 'bottom' : 'top'} side`"
+                @click="switchSession(item.id)"
+              >
+                ⇄
+              </button>
+            </li>
+          </ol>
+          <button type="button" :disabled="!openSteps(board).length || !active.includes(board)" @click="placeRest">
+            The rest of board {{ board }} is placed
+          </button>
+        </section>
+      </div>
+    </template>
+  </template>
+  <p v-else-if="!errors.length" class="muted">Loading run…</p>
+</template>

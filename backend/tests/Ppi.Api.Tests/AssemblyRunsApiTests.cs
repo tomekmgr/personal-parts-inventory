@@ -1,0 +1,255 @@
+using System.Net;
+using System.Net.Http.Json;
+using Ppi.Application.Assembly;
+using Ppi.Application.Dashboard;
+using Ppi.Application.Parts;
+using Ppi.Application.Projects;
+using Ppi.Domain;
+
+namespace Ppi.Api.Tests;
+
+public sealed class AssemblyRunsApiTests(ApiFixture api)
+{
+    private readonly HttpClient _client = api.CreateClient();
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Builds_boards_and_keeps_the_stock_up_to_date()
+    {
+        var (part, project, run) = await StartAsync(stock: 10, boards: 2);
+        var (top, bottom) = (run.Steps[0], run.Steps[1]);
+        Assert.Contains("\"session\":\"Top\"", await RawAsync(run.Id));
+        Assert.Equal(
+            0,
+            (await GetAsync<ProjectDto>($"/api/projects/{project.Id}")).PlannedQuantity
+        );
+
+        // The whole first board in one go.
+        run = await SendAsync(HttpMethod.Post, run.Id, "place", Placements((top, 1), (bottom, 1)));
+        Assert.Equal([1], run.Steps[0].PlacedOn);
+        Assert.Equal(7, run.Steps[0].Part!.QuantityInStock);
+        Assert.Equal((2, 1, 0), await CountsAsync(run.Id));
+
+        run = await SendAsync(HttpMethod.Post, run.Id, "unplace", Placements((bottom, 1)));
+        Assert.Equal(8, run.Steps[0].Part!.QuantityInStock);
+        Assert.Equal((2, 0, 0), await CountsAsync(run.Id));
+
+        var dashboard = await GetAsync<DashboardDto>("/api/dashboard");
+        // 8 in stock, and the run still needs 2 + 1 + 1.
+        Assert.Equal(1, dashboard.Projects.Single(p => p.Id == project.Id).Buildable);
+
+        run = await SendAsync(
+            HttpMethod.Put,
+            run.Id,
+            "boards/2",
+            new BoardStatusInput(BoardStatus.SetAside)
+        );
+        Assert.Equal(BoardStatus.SetAside, run.Boards[1].Status);
+        var refused = await _client.PostAsJsonAsync(
+            $"/api/assembly-runs/{run.Id}/place",
+            Placements((top, 2)),
+            Cancel
+        );
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+
+        Assert.Equal(8, (await GetAsync<PartDto>($"/api/parts/{part.Id}")).QuantityInStock);
+    }
+
+    [Fact]
+    public async Task Saves_a_new_mount_order()
+    {
+        var (_, _, run) = await StartAsync(stock: 1, boards: 1);
+
+        await SendAsync(
+            HttpMethod.Put,
+            run.Id,
+            "order",
+            new MountOrderInput([
+                new(run.Steps[1].Id, AssemblySession.Top),
+                new(run.Steps[0].Id, AssemblySession.Bottom),
+            ])
+        );
+
+        var saved = await GetAsync<AssemblyRunDto>($"/api/assembly-runs/{run.Id}");
+        Assert.Equal(["C3", "C1, C2"], saved.Steps.Select(s => s.References));
+        Assert.Equal(
+            [AssemblySession.Top, AssemblySession.Bottom],
+            saved.Steps.Select(s => s.Session)
+        );
+    }
+
+    [Fact]
+    public async Task Deleting_keeps_what_was_placed_out_of_stock()
+    {
+        var (part, project, run) = await StartAsync(stock: 10, boards: 1);
+        await SendAsync(HttpMethod.Post, run.Id, "place", Placements((run.Steps[0], 1)));
+
+        // The step outlives its part, once the project doesn't need the part any more.
+        await _client.PutAsJsonAsync(
+            $"/api/projects/{project.Id}",
+            new ProjectInput { Name = project.Name },
+            Cancel
+        );
+        Assert.Equal(8, (await GetAsync<PartDto>($"/api/parts/{part.Id}")).QuantityInStock);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await _client.DeleteAsync($"/api/parts/{part.Id}", Cancel)).StatusCode
+        );
+        run = await GetAsync<AssemblyRunDto>($"/api/assembly-runs/{run.Id}");
+        Assert.Null(run.Steps[0].Part);
+        Assert.Equal(part.Name, run.Steps[0].Name);
+
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await _client.DeleteAsync($"/api/assembly-runs/{run.Id}", Cancel)).StatusCode
+        );
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await _client.GetAsync($"/api/assembly-runs/{run.Id}", Cancel)).StatusCode
+        );
+    }
+
+    [Fact]
+    public async Task Keeps_the_picture_of_the_board()
+    {
+        var (_, _, run) = await StartAsync(stock: 1, boards: 1);
+        var url = $"/api/assembly-runs/{run.Id}/drawing";
+        Assert.Null((await GetAsync<DrawingDto>(url)).Data);
+
+        foreach (var data in new[] { "first", "second" })
+        {
+            var saved = await _client.PutAsJsonAsync(url, new DrawingInput(data), Cancel);
+            Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+            Assert.Equal(data, (await GetAsync<DrawingDto>(url)).Data);
+        }
+
+        var empty = await _client.PutAsJsonAsync(url, new DrawingInput(" "), Cancel);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        var unknown = await _client.PutAsJsonAsync(
+            $"/api/assembly-runs/{Guid.NewGuid()}/drawing",
+            new DrawingInput("x"),
+            Cancel
+        );
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            (await _client.DeleteAsync($"/api/assembly-runs/{run.Id}", Cancel)).StatusCode
+        );
+    }
+
+    [Fact]
+    public async Task Adjusts_the_stock_of_a_part()
+    {
+        var part = await PostAsync<PartDto>(
+            "/api/parts",
+            new PartInput { Name = $"Part {Guid.NewGuid():N}", QuantityInStock = 1 }
+        );
+        var url = $"/api/parts/{part.Id}/stock";
+
+        var lost = await _client.PostAsJsonAsync(url, new StockChangeInput(-1), Cancel);
+        var tooMany = await _client.PostAsJsonAsync(url, new StockChangeInput(-1), Cancel);
+
+        Assert.Equal(HttpStatusCode.NoContent, lost.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+    }
+
+    private async Task<(PartDto Part, ProjectDto Project, AssemblyRunDto Run)> StartAsync(
+        int stock,
+        int boards
+    )
+    {
+        var part = await PostAsync<PartDto>(
+            "/api/parts",
+            new PartInput { Name = $"Part {Guid.NewGuid():N}", QuantityInStock = stock }
+        );
+        var project = await PostAsync<ProjectDto>(
+            "/api/projects",
+            new ProjectInput
+            {
+                Name = $"Project {Guid.NewGuid():N}",
+                Lines =
+                [
+                    new()
+                    {
+                        Quantity = 3,
+                        PartId = part.Id,
+                        References = "C1,C2,C3",
+                    },
+                ],
+            }
+        );
+        await _client.PutAsJsonAsync(
+            $"/api/projects/{project.Id}/plan",
+            new ProjectPlanInput(1),
+            Cancel
+        );
+        var run = await PostAsync<AssemblyRunDto>(
+            "/api/assembly-runs",
+            new AssemblyRunInput
+            {
+                ProjectId = project.Id,
+                Boards = boards,
+                Steps =
+                [
+                    new()
+                    {
+                        Session = AssemblySession.Top,
+                        PartId = part.Id,
+                        References = "C1, C2",
+                        Quantity = 2,
+                    },
+                    new()
+                    {
+                        Session = AssemblySession.Bottom,
+                        PartId = part.Id,
+                        References = "C3",
+                        Quantity = 1,
+                    },
+                ],
+            }
+        );
+        return (part, project, run);
+    }
+
+    private static PlacementsInput Placements(params (AssemblyStepDto Step, int Board)[] done) =>
+        new([.. done.Select(d => new PlacementInput(d.Step.Id, d.Board))]);
+
+    private async Task<(int, int, int)> CountsAsync(Guid id)
+    {
+        var runs = await GetAsync<List<AssemblyRunSummaryDto>>("/api/assembly-runs");
+        var run = runs.Single(r => r.Id == id);
+        return (run.Boards, run.Finished, run.SetAside);
+    }
+
+    private Task<string> RawAsync(Guid id) =>
+        _client.GetStringAsync($"/api/assembly-runs/{id}", Cancel);
+
+    private async Task<T> GetAsync<T>(string url) =>
+        (await _client.GetFromJsonAsync<T>(url, Cancel))!;
+
+    private async Task<AssemblyRunDto> SendAsync(
+        HttpMethod method,
+        Guid id,
+        string action,
+        object body
+    )
+    {
+        var response = await _client.SendAsync(
+            new(method, $"/api/assembly-runs/{id}/{action}")
+            {
+                Content = JsonContent.Create(body, body.GetType()),
+            },
+            Cancel
+        );
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<AssemblyRunDto>(Cancel))!;
+    }
+
+    private async Task<T> PostAsync<T>(string url, object body)
+    {
+        var response = await _client.PostAsJsonAsync(url, body, Cancel);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<T>(Cancel))!;
+    }
+}

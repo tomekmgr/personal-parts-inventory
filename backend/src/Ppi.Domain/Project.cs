@@ -66,6 +66,13 @@ public sealed class Project
         return Result.Updated;
     }
 
+    /// <summary>Lowers the plan by the boards that are now being built.</summary>
+    internal void TakeFromPlan(int boards, DateTimeOffset now)
+    {
+        PlannedQuantity = Math.Max(0, PlannedQuantity - boards);
+        UpdatedAt = now;
+    }
+
     public void ClearLines() => _lines.Clear();
 
     /// <summary>

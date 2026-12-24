@@ -1,3 +1,5 @@
+import type { Drawing } from './assembly/drawing'
+
 export interface PartVendor {
   vendorId: string
   vendorName: string
@@ -17,12 +19,14 @@ export interface Part {
   location: string | null
   notes: string | null
   quantityInStock: number
+  /** More pieces were used than the stock said. Saving the part clears it. */
+  needsCount: boolean
   createdAt: string
   updatedAt: string
   vendors: PartVendor[]
 }
 
-export type PartInput = Omit<Part, 'id' | 'createdAt' | 'updatedAt' | 'vendors'> & {
+export type PartInput = Omit<Part, 'id' | 'needsCount' | 'createdAt' | 'updatedAt' | 'vendors'> & {
   vendors: Omit<PartVendor, 'vendorId'>[]
 }
 
@@ -69,6 +73,8 @@ export interface Project {
   id: string
   name: string
   notes: string | null
+  /** How many boards the user wants to build. 0 means no plan. */
+  plannedQuantity: number
   createdAt: string
   updatedAt: string
   lines: ProjectLine[]
@@ -96,8 +102,11 @@ export interface DashboardProject {
   buildable: number | null
   /** Names of the parts that run out first. */
   limitedBy: string[]
-  /** What the plan still needs. Without a plan, what one board still needs. */
-  missing: { partId: string; name: string; needed: number; inStock: number; missing: number }[]
+  /**
+   * What the plan still needs. Without a plan, what one board still needs.
+   * Available is the stock without the pieces that assembly runs still need.
+   */
+  missing: { partId: string; name: string; needed: number; available: number; missing: number }[]
   /** Names of parts that are enough for this plan, but not for all plans together. */
   sharedShortage: string[]
 }
@@ -106,15 +115,63 @@ export interface PartToOrder {
   part: Part
   needed: number
   missing: number
-  /** Names of the planned projects that need the part. */
+  /** Names of the projects that need the part for a run or a plan. */
   projects: string[]
 }
 
 export interface Dashboard {
   projects: DashboardProject[]
-  /** What is missing to build all plans, which share the stock. */
+  /** What is missing to finish all runs and build all plans, which share the stock. */
   toOrder: PartToOrder[]
 }
+
+/** The bottom session comes after testing. It can hold parts that go in from the top but are soldered last. */
+export type Session = 'Top' | 'Bottom'
+export type BoardStatus = 'Untested' | 'Works' | 'SetAside'
+
+/** All pieces of one part that go on a board in the same session. */
+export interface AssemblyStep {
+  id: string
+  session: Session
+  name: string
+  references: string | null
+  value: string | null
+  /** How many pieces go on each board. */
+  quantity: number
+  /** Null if there is no part in the inventory to count. */
+  part:
+    | Pick<Part, 'id' | 'manufacturerPartNumber' | 'package' | 'location' | 'quantityInStock' | 'needsCount'>
+    | null
+  /** The numbers of the boards on which the step is done. */
+  placedOn: number[]
+}
+
+export interface AssemblyRun {
+  id: string
+  projectId: string
+  projectName: string
+  createdAt: string
+  boards: { number: number; status: BoardStatus }[]
+  /** In mount order. */
+  steps: AssemblyStep[]
+}
+
+export interface AssemblyRunSummary {
+  id: string
+  projectId: string
+  projectName: string
+  createdAt: string
+  boards: number
+  /** How many boards have every step done. */
+  finished: number
+  setAside: number
+}
+
+export type AssemblyStepInput = Pick<AssemblyStep, 'session' | 'references' | 'value' | 'quantity'> & {
+  partId: string | null
+}
+
+export type Placement = { stepId: string; board: number }
 
 export type NewPart = Omit<PartInput, 'quantityInStock'> & { quantityInStock: number | null }
 
@@ -190,6 +247,8 @@ export const updatePart = (id: string, part: PartInput) =>
   request<Part>(`/api/parts/${encodeURIComponent(id)}`, send('PUT', part))
 export const deletePart = (id: string) =>
   request<void>(`/api/parts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const adjustStock = (id: string, change: number) =>
+  request<void>(`/api/parts/${encodeURIComponent(id)}/stock`, send('POST', { change }))
 export const lookUpParts = (numbers: string[]) =>
   request<PartLookup[]>('/api/parts/lookup', send('POST', { numbers }))
 export const importParts = (parts: PartInput[]) =>
@@ -205,6 +264,27 @@ export const deleteProject = (id: string) =>
 export const planProject = (id: string, quantity: number) =>
   request<void>(`/api/projects/${encodeURIComponent(id)}/plan`, send('PUT', { quantity }))
 export const getDashboard = () => request<Dashboard>('/api/dashboard')
+const runPath = (id: string) => `/api/assembly-runs/${encodeURIComponent(id)}`
+export const listRuns = () => request<AssemblyRunSummary[]>('/api/assembly-runs')
+export const getRun = (id: string) => request<AssemblyRun>(runPath(id))
+export const startRun = (projectId: string, boards: number, steps: AssemblyStepInput[]) =>
+  request<AssemblyRun>('/api/assembly-runs', send('POST', { projectId, boards, steps }))
+export const placeParts = (id: string, placements: Placement[]) =>
+  request<AssemblyRun>(`${runPath(id)}/place`, send('POST', { placements }))
+export const unplaceParts = (id: string, placements: Placement[]) =>
+  request<AssemblyRun>(`${runPath(id)}/unplace`, send('POST', { placements }))
+export const arrangeSteps = (id: string, steps: Pick<AssemblyStep, 'id' | 'session'>[]) =>
+  request<AssemblyRun>(`${runPath(id)}/order`, send('PUT', { steps }))
+export const markBoard = (id: string, board: number, status: BoardStatus) =>
+  request<AssemblyRun>(`${runPath(id)}/boards/${board}`, send('PUT', { status }))
+/** Null if the run has no picture of its board. The format is up to the app, so the server doesn't check it. */
+export const getDrawing = async (id: string) => {
+  const { data } = await request<{ data: string | null }>(`${runPath(id)}/drawing`)
+  return data === null ? null : (JSON.parse(data) as Drawing)
+}
+export const saveDrawing = (id: string, drawing: Drawing) =>
+  request<void>(`${runPath(id)}/drawing`, send('PUT', { data: JSON.stringify(drawing) }))
+export const deleteRun = (id: string) => request<void>(runPath(id), { method: 'DELETE' })
 export const matchBom = (lines: { partNumber: string | null; links: string[] }[]) =>
   request<BomMatches>('/api/projects/match', send('POST', { lines }))
 export const listVendors = () => request<Vendor[]>('/api/vendors')

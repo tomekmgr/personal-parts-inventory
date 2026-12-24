@@ -19,6 +19,12 @@ public sealed class Part
     public string? Location { get; private set; }
     public string? Notes { get; private set; }
     public int QuantityInStock { get; private set; }
+
+    /// <summary>
+    /// Whether more pieces were used than the stock said, so the user should count them.
+    /// Saving the part's details clears it.
+    /// </summary>
+    public bool NeedsCount { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public IReadOnlyCollection<PartVendor> Vendors => _vendors.AsReadOnly();
@@ -90,6 +96,45 @@ public sealed class Part
         Location = location;
         Notes = notes;
         QuantityInStock = details.QuantityInStock!.Value;
+        NeedsCount = false;
+        UpdatedAt = now;
+        return Result.Updated;
+    }
+
+    /// <summary>
+    /// Takes pieces out of stock, and returns how many there were. If the user has more in hand than
+    /// the stock says, the stock stops at 0 and the part has to be counted.
+    /// </summary>
+    internal int Take(int quantity, DateTimeOffset now)
+    {
+        var taken = Math.Min(quantity, QuantityInStock);
+        QuantityInStock -= taken;
+        NeedsCount |= taken < quantity;
+        UpdatedAt = now;
+        return taken;
+    }
+
+    internal void PutBack(int quantity, DateTimeOffset now)
+    {
+        QuantityInStock = (int)Math.Min((long)QuantityInStock + quantity, int.MaxValue);
+        UpdatedAt = now;
+    }
+
+    /// <summary>Adds pieces to the stock, or removes them if the change is negative.</summary>
+    public ErrorOr<Updated> AdjustStock(int? change, DateTimeOffset now)
+    {
+        if (change is null)
+        {
+            return PartErrors.QuantityRequired;
+        }
+
+        var quantity = (long)QuantityInStock + change.Value;
+        if (quantity < 0)
+        {
+            return PartErrors.QuantityNegative;
+        }
+
+        QuantityInStock = (int)Math.Min(quantity, int.MaxValue);
         UpdatedAt = now;
         return Result.Updated;
     }

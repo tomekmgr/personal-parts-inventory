@@ -12,6 +12,7 @@ public sealed record PartDto(
     string? Location,
     string? Notes,
     int QuantityInStock,
+    bool NeedsCount,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     IReadOnlyList<PartVendorDto> Vendors
@@ -28,6 +29,7 @@ public sealed record PartDto(
             part.Location,
             part.Notes,
             part.QuantityInStock,
+            part.NeedsCount,
             part.CreatedAt,
             part.UpdatedAt,
             [

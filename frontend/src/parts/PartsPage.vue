@@ -109,6 +109,7 @@ onBeforeUnmount(() => {
           <td data-label="Vendors"><VendorLinks :part="part" /></td>
           <td data-label="In stock" class="number" :class="{ out: part.quantityInStock === 0 }">
             {{ part.quantityInStock.toLocaleString() }}
+            <span v-if="part.needsCount" class="recount">Count again</span>
           </td>
           <td class="actions">
             <button type="button" class="quiet" :aria-label="`Remove ${part.name}`" @click="askToRemove(part)">

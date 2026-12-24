@@ -208,6 +208,7 @@ test('edits a project and chooses a part for a line that had none', async () => 
     id: '1',
     name: 'Station',
     notes: null,
+    plannedQuantity: 0,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     lines: [
