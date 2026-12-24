@@ -4,6 +4,7 @@
     <nav>
       <RouterLink to="/">Dashboard</RouterLink>
       <RouterLink to="/parts">Parts</RouterLink>
+      <RouterLink to="/scan">Scan</RouterLink>
       <RouterLink to="/projects">Projects</RouterLink>
       <RouterLink to="/assembly">Assembly</RouterLink>
       <RouterLink to="/settings">Settings</RouterLink>

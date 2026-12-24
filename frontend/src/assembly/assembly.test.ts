@@ -332,6 +332,18 @@ test('warns before the session when parts are short, and skips boards set aside'
   wrapper.unmount()
 })
 
+test('leaves a board that is set aside, also when the next session opens before the answer', async () => {
+  serve(newRun())
+  const { wrapper, click, current } = await open('/assembly/r')
+
+  await click('Test')
+  // Not awaited in between, like fast clicks on a slow network.
+  await Promise.all([click('Set aside'), click('Bottom side')])
+
+  expect(current()).toBe('Board 2: 1 × Part J1')
+  wrapper.unmount()
+})
+
 test('shows the current part on the board, and lets the user click another one', async () => {
   const run = newRun()
   serve(run, readIbom(ibomFile).drawing)

@@ -8,6 +8,7 @@ import PartFormPage from './parts/PartFormPage.vue'
 import PartsPage from './parts/PartsPage.vue'
 import ProjectFormPage from './projects/ProjectFormPage.vue'
 import ProjectsPage from './projects/ProjectsPage.vue'
+import ScanPage from './scan/ScanPage.vue'
 import SettingsPage from './settings/SettingsPage.vue'
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
@@ -19,6 +20,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/parts/new', component: PartFormPage },
       { path: '/parts/import', component: ImportPage },
       { path: '/parts/:id', component: PartFormPage, props: true },
+      { path: '/scan', component: ScanPage },
       { path: '/projects', component: ProjectsPage },
       { path: '/projects/new', component: ProjectFormPage },
       { path: '/projects/:id', component: ProjectFormPage, props: true },

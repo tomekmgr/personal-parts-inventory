@@ -139,6 +139,33 @@ public sealed class Part
         return Result.Updated;
     }
 
+    /// <summary>Adds the pieces of a bag, and records where the part is kept now.</summary>
+    internal ErrorOr<Updated> Receive(int? quantity, string? location, DateTimeOffset now)
+    {
+        var cleanLocation = Text.Clean(location);
+
+        List<Error> errors = [];
+        if (quantity is null or < 1)
+        {
+            errors.Add(ReceivedBagErrors.QuantityRequired);
+        }
+        else if ((long)QuantityInStock + quantity.Value > int.MaxValue)
+        {
+            errors.Add(ReceivedBagErrors.TooMany);
+        }
+
+        Text.CheckLength(errors, cleanLocation, PartLimits.ShortText, "Part.Location", "location");
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        QuantityInStock += quantity!.Value;
+        Location = cleanLocation;
+        UpdatedAt = now;
+        return Result.Updated;
+    }
+
     /// <summary>
     /// Upper-case part number, so "ne555p" and "NE555P" are the same part. Null if there is none.
     /// </summary>

@@ -8,11 +8,12 @@ using Ppi.Application.Settings;
 
 namespace Ppi.Api.Tests;
 
+[Collection("TME")]
 public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
 {
     private readonly HttpClient _client = api.CreateClient();
 
-    // The key and the fake TME are shared by the tests in this class, which run one after another.
+    // The key and the fake TME are shared by the tests in this collection, which run one after another.
     public async ValueTask InitializeAsync() => await SaveKeyAsync(FakeTme.Token, FakeTme.Secret);
 
     public ValueTask DisposeAsync()

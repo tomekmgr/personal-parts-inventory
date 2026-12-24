@@ -1,0 +1,288 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { messagesOf, readBag, receiveBag, type Part, type ScannedBag } from '../api'
+
+const video = useTemplateRef<HTMLVideoElement>('video')
+const heading = useTemplateRef<HTMLElement>('heading')
+const errorBox = useTemplateRef<HTMLElement>('errorBox')
+
+const camera = ref<'off' | 'starting' | 'on'>('off')
+const cameraProblem = ref('')
+const busy = ref<'photo' | 'read' | 'save' | null>(null)
+const errors = ref<string[]>([])
+const bag = ref<ScannedBag | null>(null)
+const quantity = ref<number | ''>('')
+const used = ref<number | ''>('')
+const location = ref('')
+const added = ref<{ key: number; quantity: number; part: Part }[]>([])
+
+const known = computed(() => bag.value?.existing ?? bag.value?.newPart ?? null)
+/** What is left in the bag. Null while the numbers don't make sense. */
+const left = computed(() => {
+  const amount = Number(quantity.value) - Number(used.value)
+  return amount > 0 ? amount : null
+})
+const repeated = computed(() => bag.value?.receivedBefore[0] ?? null)
+
+/** The text of the code that is on the screen. */
+let text = ''
+/** A code that was dealt with, and when the camera last saw it. The bag usually stays in view for a while. */
+let handled = { text: '', seenAt: 0 }
+let stream: MediaStream | undefined
+let timer: ReturnType<typeof setTimeout> | undefined
+let closed = false
+
+async function startCamera() {
+  stopCamera()
+  cameraProblem.value = ''
+  // Browsers hide the camera from pages that don't use HTTPS.
+  if (!navigator.mediaDevices?.getUserMedia) {
+    cameraProblem.value = window.isSecureContext
+      ? "This browser can't use the camera here. Take a photo of the label instead."
+      : 'The live camera only works when you open the app over HTTPS. Take a photo of the label instead.'
+    return
+  }
+  camera.value = 'starting'
+  try {
+    const started = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+    })
+    if (closed) {
+      started.getTracks().forEach((track) => track.stop())
+      return
+    }
+    stream = started
+    // The phone takes the camera away when it is locked or another app needs it.
+    started.getVideoTracks()[0]?.addEventListener('ended', stopCamera)
+    video.value!.srcObject = started
+    await video.value!.play()
+    camera.value = 'on'
+    void look()
+  } catch (error) {
+    stopCamera()
+    if (closed) return
+    const name = error instanceof DOMException ? error.name : ''
+    cameraProblem.value =
+      name === 'NotAllowedError'
+        ? 'The camera is blocked. Allow it for this page in the browser, or take a photo of the label.'
+        : name === 'NotFoundError'
+          ? 'This device has no camera. Open this page on your phone, or choose a photo of the label.'
+          : "The camera didn't start. Close other apps that use it and try again, or take a photo of the label."
+  }
+}
+
+function stopCamera() {
+  clearTimeout(timer)
+  stream?.getTracks().forEach((track) => track.stop())
+  stream = undefined
+  camera.value = 'off'
+}
+
+/** Looks for a code in the camera's picture, again and again until the page closes. */
+async function look() {
+  const current = stream
+  if (!bag.value && !busy.value && video.value) {
+    try {
+      const { readCodes } = await import('./qr')
+      const [code] = await readCodes(video.value)
+      if (code && !bag.value && !busy.value && stream === current && !isHandled(code)) await read(code)
+    } catch {
+      if (!closed) cameraProblem.value = "The app couldn't read the camera's picture. Reload the page, then try again."
+    }
+  }
+  if (stream && stream === current) timer = setTimeout(look, 150)
+}
+
+function isHandled(code: string) {
+  const now = Date.now()
+  if (code !== handled.text || now - handled.seenAt > 3000) return false
+  handled.seenAt = now
+  return true
+}
+
+async function readFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const photo = input.files?.[0]
+  if (!photo) return
+  busy.value = 'photo'
+  errors.value = []
+  let code: string | undefined
+  try {
+    const { readPhoto } = await import('./qr')
+    ;[code] = await readPhoto(photo)
+    if (!code) await fail(['No QR code found. Hold the phone closer, and keep the label flat and in focus.'])
+  } catch {
+    await fail(["The app couldn't open this photo. Try another one."])
+  } finally {
+    input.value = ''
+    busy.value = null
+  }
+  if (code) await read(code)
+}
+
+async function read(code: string) {
+  text = code
+  busy.value = 'read'
+  errors.value = []
+  navigator.vibrate?.(60)
+  try {
+    const scanned = await readBag(code)
+    if (closed) return
+    bag.value = scanned
+    quantity.value = scanned.label.quantity ?? ''
+    used.value = ''
+    location.value = scanned.existing?.location ?? ''
+    await nextTick()
+    heading.value?.focus()
+  } catch (error) {
+    leaveBag()
+    await fail(messagesOf(error))
+  } finally {
+    busy.value = null
+  }
+}
+
+async function save() {
+  const scanned = bag.value!
+  const amount = left.value
+  if (amount === null) return
+  busy.value = 'save'
+  errors.value = []
+  try {
+    const part = await receiveBag({
+      text,
+      partId: scanned.existing?.id ?? null,
+      newPart: scanned.newPart,
+      quantity: amount,
+      location: location.value.trim() || null,
+      again: !!repeated.value,
+    })
+    added.value.unshift({ key: added.value.length, quantity: amount, part })
+    leaveBag()
+  } catch (error) {
+    await fail(messagesOf(error))
+  } finally {
+    busy.value = null
+  }
+}
+
+function leaveBag() {
+  handled = { text, seenAt: Date.now() }
+  bag.value = null
+}
+
+function cancel() {
+  errors.value = []
+  leaveBag()
+}
+
+async function fail(messages: string[]) {
+  errors.value = messages
+  await nextTick()
+  errorBox.value?.focus()
+}
+
+const pieces = (amount: number) => `${amount.toLocaleString()} ${amount === 1 ? 'piece' : 'pieces'}`
+
+onMounted(startCamera)
+onBeforeUnmount(() => {
+  closed = true
+  stopCamera()
+})
+</script>
+
+<template>
+  <h1>Scan bags</h1>
+
+  <div v-if="errors.length" ref="errorBox" class="errors" role="alert" tabindex="-1">
+    <p v-for="message in errors" :key="message">{{ message }}</p>
+  </div>
+
+  <form v-if="bag && known" class="current scanned" @submit.prevent="save">
+    <h2 ref="heading" tabindex="-1">{{ known.name }}</h2>
+    <p class="muted">
+      <span class="code">{{ known.manufacturerPartNumber }}</span>
+      {{ known.manufacturer }}
+    </p>
+    <p v-if="bag.existing">You have {{ pieces(bag.existing.quantityInStock) }} in stock.</p>
+    <p v-else>This part is new. It will be added to your inventory.</p>
+    <p v-if="bag.problem" class="notice">
+      {{ bag.problem }} The part will only have the details from the label. You can add more later.
+    </p>
+    <p v-if="repeated" class="notice" role="status">
+      <strong>You already added this bag</strong> on {{ new Date(repeated.receivedAt).toLocaleString() }}, with
+      {{ pieces(repeated.quantity) }}. Add it only if this is another bag from the same order.
+    </p>
+    <div class="fields">
+      <label>
+        Pieces in the bag
+        <input v-model="quantity" type="number" inputmode="numeric" required min="1" max="2147483647" step="1" />
+      </label>
+      <label>
+        Already used
+        <input
+          v-model="used"
+          type="number"
+          inputmode="numeric"
+          min="0"
+          :max="quantity === '' ? undefined : quantity - 1"
+          step="1"
+          placeholder="0"
+        />
+      </label>
+      <label class="full">
+        Location
+        <input v-model="location" maxlength="100" placeholder="Drawer 3" />
+      </label>
+    </div>
+    <div class="buttons">
+      <button type="submit" :class="{ primary: !repeated }" :disabled="busy !== null">
+        {{ busy === 'save' ? 'Adding…' : `Add ${left === null ? '' : `${left.toLocaleString()} `}${repeated ? 'again' : 'to stock'}` }}
+      </button>
+      <button type="button" :class="{ primary: repeated }" :disabled="busy !== null" @click="cancel">
+        {{ repeated ? "Don't add" : 'Cancel' }}
+      </button>
+    </div>
+  </form>
+
+  <!-- Kept in the page while a bag is shown, so that the camera doesn't have to start again. -->
+  <div v-show="!bag">
+    <p v-if="cameraProblem" class="notice" role="status">{{ cameraProblem }}</p>
+    <div v-show="camera === 'on'" class="camera">
+      <video ref="video" muted playsinline aria-label="Camera picture"></video>
+    </div>
+    <p class="muted" role="status">
+      <template v-if="busy === 'read'">Finding the part…</template>
+      <template v-else-if="busy === 'photo'">Reading the photo…</template>
+      <template v-else-if="camera === 'on'">Point the camera at the big QR code on a TME bag.</template>
+      <template v-else-if="camera === 'starting'">Starting the camera…</template>
+    </p>
+    <div class="buttons">
+      <button v-if="camera === 'off'" type="button" :disabled="busy !== null" @click="startCamera">
+        Start camera
+      </button>
+      <label class="button photo">
+        Take or choose a photo
+        <input type="file" accept="image/*" class="visually-hidden" :disabled="busy !== null" @change="readFile" />
+      </label>
+    </div>
+  </div>
+
+  <template v-if="added.length">
+    <h2>Added now</h2>
+    <ul class="tests" role="status">
+      <li v-for="item in added" :key="item.key">
+        <span>
+          <RouterLink :to="`/parts/${item.part.id}`">{{ item.part.name }}</RouterLink>
+          <span class="muted">
+            {{ item.part.quantityInStock.toLocaleString() }} in stock<template v-if="item.part.location">
+              · {{ item.part.location }}</template
+            >
+          </span>
+        </span>
+        <strong>+{{ item.quantity.toLocaleString() }}</strong>
+      </li>
+    </ul>
+  </template>
+</template>
