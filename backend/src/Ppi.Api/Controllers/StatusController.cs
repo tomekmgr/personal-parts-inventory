@@ -5,7 +5,7 @@ namespace Ppi.Api.Controllers;
 
 [ApiController]
 [Route("api/status")]
-public class StatusController(HealthCheckService healthChecks) : ControllerBase
+public sealed class StatusController(HealthCheckService healthChecks) : ControllerBase
 {
     /// <summary>Tells the frontend whether the API can reach the database.</summary>
     [HttpGet]
@@ -16,4 +16,4 @@ public class StatusController(HealthCheckService healthChecks) : ControllerBase
     }
 }
 
-public record StatusResponse(bool DatabaseReachable);
+public sealed record StatusResponse(bool DatabaseReachable);

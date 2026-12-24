@@ -8,7 +8,7 @@ using Ppi.Infrastructure;
 
 namespace Ppi.Api.Tests;
 
-public class FrameworkTests(ApiFixture api)
+public sealed class FrameworkTests(ApiFixture api)
 {
     private readonly HttpClient _client = api.CreateClient();
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -33,18 +33,9 @@ public class FrameworkTests(ApiFixture api)
     [Fact]
     public async Task A_part_with_several_vendors_is_stored_and_read_back()
     {
-        var part = new Part { Id = Guid.CreateVersion7(), Name = "NE555 timer", QuantityInStock = 12 };
-        foreach (var (position, name) in new[] { "Mouser", "TME" }.Index())
-        {
-            part.Vendors.Add(new PartVendor
-            {
-                Id = Guid.CreateVersion7(),
-                Vendor = new Vendor { Id = Guid.CreateVersion7(), Name = name, NormalizedName = Vendor.Normalize(name) },
-                UnitPrice = 0.4321m,
-                Currency = "EUR",
-                Position = position,
-            });
-        }
+        var part = Part.Create("NE555 timer", 12, TimeProvider.System.GetUtcNow()).Value;
+        part.AddVendor(Vendor.Create("Mouser").Value, unitPrice: 0.4321m, currency: "EUR");
+        part.AddVendor(Vendor.Create("TME").Value, unitPrice: 0.4321m, currency: "EUR");
 
         await using (var scope = api.Services.CreateAsyncScope())
         {

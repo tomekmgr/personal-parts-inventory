@@ -3,7 +3,7 @@ using Ppi.Domain;
 
 namespace Ppi.Infrastructure;
 
-public class PpiDbContext(DbContextOptions<PpiDbContext> options) : DbContext(options)
+public sealed class PpiDbContext(DbContextOptions<PpiDbContext> options) : DbContext(options)
 {
     public DbSet<Part> Parts => Set<Part>();
     public DbSet<Vendor> Vendors => Set<Vendor>();

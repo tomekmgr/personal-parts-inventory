@@ -77,7 +77,7 @@ Open <http://localhost:5173>. The frontend reloads as you edit and passes `/api`
 
 | What | Where | Command |
 | --- | --- | --- |
-| API, against a temporary Postgres container (Docker must be running) | `backend` | `dotnet test` |
+| Backend, partly against a temporary Postgres container (Docker must be running) | `backend` | `dotnet test` |
 | Screens, with a fake API | `frontend` | `npm test` |
 | Whole app in a browser, against the running Docker app | `frontend` | `npx playwright install chromium` once, then `npm run test:e2e` |
 
@@ -94,17 +94,25 @@ dotnet ef migrations add DescribeYourChange --project src/Ppi.Infrastructure --s
 ### Layout
 
 ```
-backend/src/Ppi.Domain          Entities, with no dependencies
+backend/src/Ppi.Domain          Entities and their rules
 backend/src/Ppi.Application     Use cases: commands, queries and their handlers
 backend/src/Ppi.Infrastructure  Database: EF Core context, table setup, migrations
 backend/src/Ppi.Api             Controllers and startup
-backend/tests/Ppi.Api.Tests     API and database tests
+backend/tests/Ppi.Api.Tests     API, database and convention tests
+backend/tests/Ppi.Domain.Tests  Tests of the domain rules
 frontend/src                    Vue 3 + TypeScript app
 frontend/e2e                    Browser test
 compose.yaml, Dockerfile        How the app is packaged and run
 ```
 
 Api uses Application and Infrastructure, Infrastructure uses Application, and Application uses Domain.
+
+### Backend conventions
+
+- Every class is `sealed`. A test checks this. It leaves out migrations, because `dotnet ef` generates them.
+- Entities check their own rules. Create them with their `Create` method, which returns `ErrorOr<T>`, and change them only through their methods.
+- Expected failures, such as invalid input, are returned as `ErrorOr` errors, not thrown as exceptions.
+- Map entities to tables with `IEntityTypeConfiguration` classes, not annotations.
 
 ## License
 

@@ -26,3 +26,6 @@ app.Map("/api/{**path}", () => TypedResults.NotFound());
 app.MapFallbackToFile("index.html");
 
 app.Run();
+
+// Lets the tests start the app.
+public sealed partial class Program;

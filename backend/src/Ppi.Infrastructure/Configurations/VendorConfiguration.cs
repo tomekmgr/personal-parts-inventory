@@ -4,7 +4,7 @@ using Ppi.Domain;
 
 namespace Ppi.Infrastructure.Configurations;
 
-internal class VendorConfiguration : IEntityTypeConfiguration<Vendor>
+internal sealed class VendorConfiguration : IEntityTypeConfiguration<Vendor>
 {
     public void Configure(EntityTypeBuilder<Vendor> builder)
     {
