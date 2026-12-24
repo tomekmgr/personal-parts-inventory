@@ -94,15 +94,16 @@ dotnet ef migrations add DescribeYourChange --project src/Ppi.Infrastructure --s
 ### Layout
 
 ```
-backend/src/Ppi.Domain          Entities and their rules
-backend/src/Ppi.Application     Use cases: commands, queries and their handlers
-backend/src/Ppi.Infrastructure  Database: EF Core context, table setup, migrations
-backend/src/Ppi.Api             Controllers and startup
-backend/tests/Ppi.Api.Tests     API, database and convention tests
-backend/tests/Ppi.Domain.Tests  Tests of the domain rules
-frontend/src                    Vue 3 + TypeScript app
-frontend/e2e                    Browser test
-compose.yaml, Dockerfile        How the app is packaged and run
+backend/src/Ppi.Domain               Entities and their rules
+backend/src/Ppi.Application          Use cases: commands, queries and their handlers
+backend/src/Ppi.Infrastructure       Database: EF Core context, table setup, migrations
+backend/src/Ppi.Api                  Controllers and startup
+backend/tests/Ppi.Api.Tests          API, database and convention tests
+backend/tests/Ppi.Application.Tests  Tests of the dispatcher
+backend/tests/Ppi.Domain.Tests       Tests of the domain rules
+frontend/src                         Vue 3 + TypeScript app
+frontend/e2e                         Browser test
+compose.yaml, Dockerfile             How the app is packaged and run
 ```
 
 Api uses Application and Infrastructure, Infrastructure uses Application, and Application uses Domain.
@@ -112,6 +113,8 @@ Api uses Application and Infrastructure, Infrastructure uses Application, and Ap
 - Every class is `sealed`. A test checks this. It leaves out migrations, because `dotnet ef` generates them.
 - Entities check their own rules. Create them with their `Create` method, which returns `ErrorOr<T>`, and change them only through their methods.
 - Expected failures, such as invalid input, are returned as `ErrorOr` errors, not thrown as exceptions.
+- Each use case is a command (`ICommand<TResult>`) or a query (`IQuery<TResult>`) in `Ppi.Application`, with one handler that returns `ErrorOr<TResult>`. Handlers are registered automatically.
+- Controllers send commands and queries through `IDispatcher`, and turn errors into responses with `ToProblem()`. See `StatusController` for an example.
 - Map entities to tables with `IEntityTypeConfiguration` classes, not annotations.
 
 ## License

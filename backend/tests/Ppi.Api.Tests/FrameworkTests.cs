@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Ppi.Api.Controllers;
+using Ppi.Application.Status;
 using Ppi.Domain;
 using Ppi.Infrastructure;
 
@@ -16,7 +16,7 @@ public sealed class FrameworkTests(ApiFixture api)
     [Fact]
     public async Task Status_reports_that_the_database_is_reachable()
     {
-        var status = await _client.GetFromJsonAsync<StatusResponse>("/api/status", Cancel);
+        var status = await _client.GetFromJsonAsync<StatusDto>("/api/status", Cancel);
 
         Assert.True(status!.DatabaseReachable);
     }

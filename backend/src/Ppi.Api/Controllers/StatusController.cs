@@ -1,19 +1,18 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Ppi.Application.Dispatcher;
+using Ppi.Application.Status;
 
 namespace Ppi.Api.Controllers;
 
 [ApiController]
 [Route("api/status")]
-public sealed class StatusController(HealthCheckService healthChecks) : ControllerBase
+public sealed class StatusController(IDispatcher dispatcher) : ControllerBase
 {
     /// <summary>Tells the frontend whether the API can reach the database.</summary>
     [HttpGet]
-    public async Task<ActionResult<StatusResponse>> Get(CancellationToken cancellationToken)
+    public async Task<ActionResult<StatusDto>> Get(CancellationToken cancellationToken)
     {
-        var report = await healthChecks.CheckHealthAsync(cancellationToken);
-        return new StatusResponse(report.Status == HealthStatus.Healthy);
+        var result = await dispatcher.DispatchQueryAsync(new GetStatusQuery(), cancellationToken);
+        return result.Match<ActionResult<StatusDto>>(status => status, errors => errors.ToProblem());
     }
 }
-
-public sealed record StatusResponse(bool DatabaseReachable);
