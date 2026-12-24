@@ -1,0 +1,102 @@
+using Ppi.Application.Dashboard;
+using Ppi.Domain;
+
+namespace Ppi.Application.Tests;
+
+public sealed class DashboardTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+
+    private readonly Part _capacitor = CreatePart("Capacitor", 10);
+    private readonly Part _resistor = CreatePart("Resistor", 100);
+
+    [Fact]
+    public void Adds_up_lines_with_the_same_part_and_says_what_runs_out_first()
+    {
+        var project = CreateProject(planned: 0, (_capacitor, 2), (_resistor, 5), (_capacitor, 1));
+
+        var result = Assert.Single(Show(project).Projects);
+
+        Assert.Equal(3, result.Buildable);
+        Assert.Equal(["Capacitor"], result.LimitedBy);
+        Assert.Empty(result.Missing);
+    }
+
+    [Fact]
+    public void Lists_what_is_missing_for_the_plan()
+    {
+        var dashboard = Show(CreateProject(planned: 7, (_capacitor, 3), (_resistor, 5)));
+
+        var missing = Assert.Single(dashboard.Projects.Single().Missing);
+        Assert.Equal(new(_capacitor.Id, "Capacitor", 21, 10, 11), missing);
+        var order = Assert.Single(dashboard.ToOrder);
+        Assert.Equal((_capacitor.Id, 21L, 11L), (order.Part.Id, order.Needed, order.Missing));
+    }
+
+    [Fact]
+    public void Without_a_plan_lists_what_is_missing_for_one_board_but_orders_nothing()
+    {
+        var dashboard = Show(CreateProject(planned: 0, (_capacitor, 12)));
+
+        var result = dashboard.Projects.Single();
+        Assert.Equal(0, result.Buildable);
+        Assert.Equal(2, result.Missing.Single().Missing);
+        Assert.Empty(dashboard.ToOrder);
+    }
+
+    [Fact]
+    public void Plans_share_the_stock()
+    {
+        var first = CreateProject(planned: 2, (_capacitor, 3));
+        var second = CreateProject(planned: 1, (_capacitor, 6), (_resistor, 1));
+
+        var dashboard = Show(first, second);
+
+        // Each is fine on its own: 6 of 10. Together they need 12.
+        Assert.All(dashboard.Projects, p => Assert.Empty(p.Missing));
+        Assert.All(dashboard.Projects, p => Assert.Equal(["Capacitor"], p.SharedShortage));
+        var order = Assert.Single(dashboard.ToOrder);
+        Assert.Equal((12L, 2L), (order.Needed, order.Missing));
+        Assert.Equal([first.Name, second.Name], order.Projects);
+    }
+
+    [Fact]
+    public void Lines_without_a_part_are_reported_and_not_counted()
+    {
+        var some = CreateProject(planned: 0, (_capacitor, 1), (null, 1));
+        var none = CreateProject(planned: 3, (null, 1));
+
+        var dashboard = Show(some, none);
+
+        Assert.Equal([10L, null], dashboard.Projects.Select(p => p.Buildable));
+        Assert.Equal([1, 1], dashboard.Projects.Select(p => p.LinesWithoutPart));
+        Assert.Empty(dashboard.ToOrder);
+    }
+
+    [Fact]
+    public void Handles_the_largest_quantities()
+    {
+        var max = ProjectLimits.Quantity;
+        var project = CreateProject(ProjectLimits.PlannedQuantity, (_capacitor, max));
+
+        Assert.Equal(1_000_000_000_000 - 10, Show(project).ToOrder.Single().Missing);
+    }
+
+    private DashboardDto Show(params Project[] projects) =>
+        DashboardDto.From(projects, [_capacitor, _resistor]);
+
+    private static Part CreatePart(string name, int stock) =>
+        Part.Create(new(name, stock), Now).Value;
+
+    private static Project CreateProject(int planned, params (Part? Part, int Quantity)[] lines)
+    {
+        var project = Project.Create($"Project {Guid.NewGuid():N}", null, Now).Value;
+        project.Plan(planned, Now);
+        foreach (var (part, quantity) in lines)
+        {
+            project.AddLine(new(quantity, "X1"), part);
+        }
+
+        return project;
+    }
+}

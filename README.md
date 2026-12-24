@@ -4,9 +4,9 @@ An app to keep track of your electronic components: what you have, how many, whe
 
 You run it on your own computer with Docker. Your data stays in a Postgres database next to the app.
 
-**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number.
+**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number. Create projects from a KiCad bill of materials. See how many of each project you can build, and what to order for the number you plan.
 
-**Planned:** projects that use your parts, a dashboard that shows how many of each project you can build and what is missing, and stock updates from vendor invoices.
+**Planned:** stock updates from vendor invoices.
 
 ## Run it
 
@@ -77,6 +77,17 @@ If a cell has one link for each reference, such as two links for `D1,D2`, each c
 
 You can also create a project without a file, and add its parts one by one.
 
+### See what you can build and what to order
+
+The dashboard is the first page of the app.
+
+- **Can build** says how many boards of a project your stock is enough for, if no other project uses it. Lines without a part aren't counted.
+- **Plan to build** is how many you want to build from now on. The app saves it when you leave the field or press Enter.
+- **Missing** lists what the plan still needs. Without a plan, it lists what one board needs.
+- **Parts to order** adds up what all your plans need, minus your stock.
+
+A plan doesn't reserve parts or change your stock. After you build something, update the quantities of its parts and lower the plan yourself.
+
 ### Your TME key
 
 The key is stored unencrypted in the app's database, so your backups contain it too. The app never shows it again after you save it.
@@ -117,7 +128,7 @@ Open <http://localhost:5173>. The frontend reloads as you edit and passes `/api`
 | Screens, with a fake API | `frontend` | `npm test` |
 | Whole app in a browser, against the running Docker app | `frontend` | `npx playwright install chromium` once, then `npm run test:e2e` |
 
-The browser tests don't call TME. They add a part and a project, and remove them again. The vendors they use, Mouser and TME, stay in the suggestions list.
+The browser tests don't call TME. They add parts and projects, and remove them again. The vendors they use, Mouser and TME, stay in the suggestions list.
 
 ### Change the database
 

@@ -155,6 +155,9 @@ namespace Ppi.Infrastructure.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<int>("PlannedQuantity")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -162,7 +165,10 @@ namespace Ppi.Infrastructure.Migrations
 
                     b.HasIndex("Name");
 
-                    b.ToTable("Projects");
+                    b.ToTable("Projects", t =>
+                        {
+                            t.HasCheckConstraint("CK_Projects_PlannedQuantity", "\"PlannedQuantity\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("Ppi.Domain.ProjectLine", b =>

@@ -5,7 +5,7 @@ test('a part can be added, found, edited and removed', async ({ page }) => {
   const name = `NE555 timer ${Date.now()}`
   const row = page.getByRole('row').filter({ hasText: name })
 
-  await page.goto('/')
+  await page.goto('/parts')
   await page.getByRole('link', { name: 'Add part' }).click()
   await page.getByLabel('Name', { exact: true }).fill(name)
   await page.getByLabel('Quantity in stock').fill('12')

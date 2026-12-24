@@ -9,4 +9,5 @@ public static class ProjectLimits
     public const int References = 4000;
     public const int LineText = 300;
     public const int Quantity = 1_000_000;
+    public const int PlannedQuantity = 1_000_000;
 }
