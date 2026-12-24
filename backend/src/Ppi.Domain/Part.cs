@@ -94,6 +94,12 @@ public sealed class Part
         return Result.Updated;
     }
 
+    /// <summary>
+    /// Upper-case part number, so "ne555p" and "NE555P" are the same part. Null if there is none.
+    /// </summary>
+    public static string? NormalizeNumber(string? manufacturerPartNumber) =>
+        Text.Clean(manufacturerPartNumber)?.ToUpperInvariant();
+
     public void ClearVendors() => _vendors.Clear();
 
     /// <summary>

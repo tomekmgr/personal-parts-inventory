@@ -4,7 +4,7 @@ An app to keep track of your electronic components: what you have, how many, whe
 
 You run it on your own computer with Docker. Your data stays in a Postgres database next to the app.
 
-**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price).
+**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number.
 
 **Planned:** projects that use your parts, a dashboard that shows how many of each project you can build and what is missing, and stock updates from vendor invoices.
 
@@ -47,6 +47,24 @@ PPI_PORT=8090
 PPI_DB_PORT=5434
 ```
 
+### Import parts from TME
+
+You need your own free TME API key. [TME explains how to get one](https://developers.tme.eu/en/how-to-start). It consists of a token and an application secret.
+
+1. Open **Settings** in the app, and save the token and the application secret.
+2. On the parts list, choose **Import from TME** and paste your part numbers, one per line. Add a space and a quantity if you know how many you have:
+
+   ```
+   CL10A105KA8NNNC 100
+   NE555P 12
+   ```
+
+3. Check what was found, set the quantities and locations, and import. Parts that are already in your inventory are left out.
+
+The key is stored unencrypted in the app's database, so your backups contain it too. The app never shows it again after you save it.
+
+[TME's terms](https://developers.tme.eu/en/terms) apply to the data you import.
+
 > [!WARNING]
 > The app has no sign-in. Docker publishes it only to your own computer (`127.0.0.1`). Don't expose it to a network or the internet.
 
@@ -81,7 +99,7 @@ Open <http://localhost:5173>. The frontend reloads as you edit and passes `/api`
 | Screens, with a fake API | `frontend` | `npm test` |
 | Whole app in a browser, against the running Docker app | `frontend` | `npx playwright install chromium` once, then `npm run test:e2e` |
 
-The browser test adds one part and removes it again. The vendors it uses, Mouser and TME, stay in the suggestions list.
+The browser tests don't call TME. One adds one part and removes it again. The vendors it uses, Mouser and TME, stay in the suggestions list.
 
 ### Change the database
 
@@ -121,6 +139,7 @@ Api uses Application and Infrastructure, Infrastructure uses Application, and Ap
 - Controllers send commands and queries through `IDispatcher`, and turn errors into responses with `ToProblem()`. See `PartsController` for an example.
 - CSharpier formats the code when you build. On GitHub, the build fails if code isn't formatted.
 - Package versions are in `Directory.Packages.props`. Project files name packages without a version.
+- Vendor catalogs implement `IPartSource` from `Ppi.Application/Import`. `TmePartSource` is the only one so far.
 - Map entities to tables with `IEntityTypeConfiguration` classes, not annotations.
 
 ## License

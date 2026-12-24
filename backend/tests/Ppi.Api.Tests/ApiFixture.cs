@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 
 [assembly: AssemblyFixture(typeof(Ppi.Api.Tests.ApiFixture))]
@@ -13,10 +14,26 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
         "postgres:18-alpine"
     ).Build();
 
-    public async ValueTask InitializeAsync() => await _postgres.StartAsync();
+    /// <summary>Answers instead of the real TME API.</summary>
+    public FakeTme Tme { get; } = new();
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+    public async ValueTask InitializeAsync()
+    {
+        await _postgres.StartAsync();
+
+        // Test classes run side by side. Without this, each could start its own app and migrate the database.
+        StartServer();
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
         builder.UseSetting("ConnectionStrings:Ppi", _postgres.GetConnectionString());
+        builder.ConfigureServices(services =>
+            services.ConfigureHttpClientDefaults(http =>
+                http.ConfigurePrimaryHttpMessageHandler(() => Tme)
+            )
+        );
+    }
 
     public override async ValueTask DisposeAsync()
     {

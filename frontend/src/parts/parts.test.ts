@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../App.vue'
 import { createAppRouter } from '../router'
-import type { Part } from './api'
+import type { Part } from '../api'
 
 const timer: Part = {
   id: '1',

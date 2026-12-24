@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { createPart, getPart, listVendors, messagesOf, updatePart, type PartInput } from './api'
+import { createPart, getPart, listVendors, messagesOf, updatePart, type PartInput } from '../api'
 
 const props = defineProps<{ id?: string }>()
 const router = useRouter()

@@ -26,6 +26,12 @@ main {
   margin: 0 auto;
   padding: 1.5rem 1.25rem 4rem;
 }
+footer {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.25rem 1.5rem;
+  font-size: 0.85rem;
+}
 h1 {
   margin: 0 0 1.25rem;
   font-size: 1.75rem;
@@ -58,18 +64,23 @@ a {
 }
 
 .top {
+  display: flex;
+  justify-content: space-between;
+  padding-inline: max(0px, (100% - 72rem) / 2);
   background: #17624a;
 }
-.brand {
-  display: block;
-  max-width: 72rem;
-  margin: 0 auto;
+.top a {
   padding: 0.75rem 1.25rem;
   color: #fff;
-  font-weight: 650;
   text-decoration: none;
 }
-.brand:focus-visible {
+.top .brand {
+  font-weight: 650;
+}
+.top a:not(.brand):hover {
+  text-decoration: underline;
+}
+.top a:focus-visible {
   outline-color: #fff;
   outline-offset: -4px;
 }
@@ -121,6 +132,9 @@ button:disabled {
   flex-wrap: wrap;
   gap: 0.6rem;
 }
+.buttons [role='status'] {
+  align-self: center;
+}
 .buttons.end {
   margin-top: 2rem;
   padding-top: 1.25rem;
@@ -143,6 +157,14 @@ button:disabled {
 .errors p {
   margin: 0 0 0.25rem;
 }
+.notice {
+  margin: 1.5rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
 .empty {
   padding: 3rem 1rem;
   border: 1px dashed var(--field-line);
@@ -157,6 +179,7 @@ label {
   font-weight: 600;
 }
 input,
+select,
 textarea {
   display: block;
   width: 100%;
@@ -171,7 +194,13 @@ textarea {
 input {
   height: 2.5rem;
 }
-input.code {
+input[type='checkbox'] {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--mask);
+}
+.code:is(input, textarea) {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
 }
 textarea {
@@ -243,6 +272,15 @@ textarea {
   padding-block: 0.3rem;
   text-align: right;
   white-space: nowrap;
+}
+
+.import .part strong,
+.import .part > .muted {
+  display: block;
+}
+.import td > input:not([type='checkbox']) {
+  min-width: 7rem;
+  margin: 0;
 }
 
 .fields {

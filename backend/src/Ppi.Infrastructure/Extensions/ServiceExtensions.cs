@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Ppi.Application.Abstractions;
+using Ppi.Application.Import;
 using Ppi.Domain.Repositories;
 using Ppi.Infrastructure.Repositories;
+using Ppi.Infrastructure.Tme;
 
 namespace Ppi.Infrastructure.Extensions;
 
@@ -14,6 +17,7 @@ public static class ServiceExtensions
         services.AddCqrsHandlers();
         services.AddDatabase();
         services.AddRepositories();
+        services.AddTme();
 
         return services;
     }
@@ -58,7 +62,24 @@ public static class ServiceExtensions
     {
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IPartRepository, PartRepository>();
+        services.AddScoped<IApiKeyRepository, ApiKeyRepository>();
         services.AddScoped<IVendorRepository, VendorRepository>();
+
+        return services;
+    }
+
+    private static IServiceCollection AddTme(this IServiceCollection services)
+    {
+        services.AddOptions<TmeOptions>().BindConfiguration(TmeOptions.Section);
+        services.AddHttpClient<IPartSource, TmePartSource>(
+            (provider, client) =>
+            {
+                client.BaseAddress = provider
+                    .GetRequiredService<IOptions<TmeOptions>>()
+                    .Value.BaseUrl;
+                client.Timeout = TimeSpan.FromSeconds(20);
+            }
+        );
 
         return services;
     }
