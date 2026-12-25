@@ -24,30 +24,44 @@ Open <http://localhost:8080>. The first start takes a few minutes, because it bu
 | Update to the latest version | `git pull`, then `docker compose up --build --detach` |
 | Delete the app **and all your data** | `docker compose down --volumes` |
 
-To back up your data to a file named `ppi.dump`:
-
-```sh
-docker compose exec db pg_dump -U ppi -Fc -f /tmp/ppi.dump ppi
-docker compose cp db:/tmp/ppi.dump ppi.dump
-```
-
-To restore it, replacing what the app holds now:
-
-```sh
-docker compose cp ppi.dump db:/tmp/ppi.dump
-docker compose stop app
-docker compose exec db dropdb -U ppi --force ppi
-docker compose exec db createdb -U ppi ppi
-docker compose exec db pg_restore -U ppi -d ppi /tmp/ppi.dump
-docker compose start app
-```
-
 If port 8080 or 5433 is taken, create a file named `.env` next to `compose.yaml` and choose others:
 
 ```sh
 PPI_PORT=8090
 PPI_DB_PORT=5434
 ```
+
+### Back up your data
+
+The app backs up its database every night at 03:00 to the folder `backups`, next to `compose.yaml`. If your computer was off at that time, it does so when the app starts again. It restores each backup into a second, temporary database first, and only keeps it if that works. The last 30 backups are kept.
+
+| To | Run |
+| --- | --- |
+| Back up now | `docker compose exec backup ppi-backup now` |
+| List the backups | `docker compose exec backup ppi-backup list` |
+| See what the last nights did | `docker compose logs backup` |
+
+To go back to a backup, restore it and restart the app. This replaces everything that the app holds now:
+
+```sh
+docker compose exec backup ppi-backup restore ppi-2026-01-31_030000.dump
+docker compose restart app
+```
+
+It backs up the current data first, so you can undo the restore in the same way. If the backup is damaged, nothing changes.
+
+`docker compose ps` shows the backup service as `unhealthy` when the last good backup is older than 26 hours.
+
+To change the settings, put them in the file `.env` next to `compose.yaml`, and run `docker compose up --detach`:
+
+```sh
+PPI_BACKUP_TIME=02:30
+PPI_TIME_ZONE=Europe/London
+PPI_BACKUP_KEEP=60
+PPI_BACKUP_DIR=/mnt/other-disk/ppi
+```
+
+The backups are on the same disk as the app, unless you set `PPI_BACKUP_DIR` to a folder on another one. Do that, or copy them elsewhere from time to time, because a broken disk takes both. They contain your TME key.
 
 ### Run it on a home server
 
@@ -64,20 +78,20 @@ This is for a server that runs [Dokploy](https://dokploy.com), with a domain tha
 3. Under **Domains**, add your domain, such as `ppi.example.com`, for the service `ppi-app` and container port `8080`. Turn on HTTPS, because phones only let the app use the camera over HTTPS.
 4. Deploy. The first time takes a few minutes, because the server builds the app. After you change the domain, deploy again.
 
-To move your data from your computer, back it up there as described above, and copy `ppi.dump` to the server. This replaces what the app on the server holds. On the server, find the names of the two containers with `docker ps --filter name=ppi-`, and use them here:
+The app backs up its data every night to `../files/backups`, next to the folder where Dokploy keeps the code, so deployments don't delete it. The settings from [Back up your data](#back-up-your-data) go under **Environment**. To run the commands from there on the server, find the names of the containers with `docker ps --filter name=ppi-`, and use them like this:
 
 ```sh
-APP=name-of-the-ppi-app-container
-DB=name-of-the-ppi-db-container
-docker cp ppi.dump $DB:/tmp/ppi.dump
-docker stop $APP
-docker exec $DB dropdb -U ppi --force ppi
-docker exec $DB createdb -U ppi ppi
-docker exec $DB pg_restore -U ppi -d ppi /tmp/ppi.dump
-docker start $APP
+docker exec name-of-the-ppi-backup-container ppi-backup list
 ```
 
-The backup includes your TME key.
+To move your data from your computer, back it up there, and copy the file to the server. This replaces what the app on the server holds:
+
+```sh
+BACKUP=name-of-the-ppi-backup-container
+docker cp ppi-2026-01-31_030000.dump $BACKUP:/backups/
+docker exec $BACKUP ppi-backup restore ppi-2026-01-31_030000.dump
+docker restart name-of-the-ppi-app-container
+```
 
 ### Scan bags with your phone
 
@@ -255,6 +269,7 @@ backend/tests/Ppi.Domain.Tests       Tests of the domain rules
 frontend/src                         Vue 3 + TypeScript app
 frontend/e2e                         Browser test
 compose.yaml, Dockerfile             How the app is packaged and run
+backup                               The nightly backup, and its test
 compose.dokploy.yaml                 The same for a home server with Dokploy
 ```
 

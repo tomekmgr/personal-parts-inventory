@@ -31,5 +31,29 @@ services:
       timeout: 3s
       retries: 30
 
+  backup:
+    build: ./backup
+    restart: unless-stopped
+    init: true
+    environment:
+      PGHOST: db
+      PGUSER: ppi
+      PGPASSWORD: ppi
+      PGDATABASE: ppi
+      PPI_BACKUP_TIME: ${PPI_BACKUP_TIME:-03:00}
+      PPI_BACKUP_KEEP: ${PPI_BACKUP_KEEP:-30}
+      TZ: ${PPI_TIME_ZONE:-UTC}
+    volumes:
+      - ${PPI_BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Unhealthy when the last good backup is older than 26 hours.
+      test: ["CMD", "ppi-backup", "healthy"]
+      interval: 1m
+      start_period: 5m
+      start_interval: 2s
+
 volumes:
   db-data:

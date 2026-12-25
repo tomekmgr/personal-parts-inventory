@@ -55,3 +55,9 @@ jobs:
         working-directory: frontend
       - if: failure()
         run: docker compose logs
+
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: backup/test.sh
