@@ -5,6 +5,7 @@ import { costText } from '../cost'
 import { numberOf } from '../parts/partLabel'
 import StockCount from '../parts/StockCount.vue'
 import VendorLinks from '../parts/VendorLinks.vue'
+import TmeOrder from './TmeOrder.vue'
 
 const dashboard = ref<Dashboard | null>(null)
 const errors = ref<string[]>([])
@@ -195,6 +196,7 @@ onMounted(load)
           {{ count(dashboard.orderCost.withoutPrice, 'part') }} without a price not counted.
         </span>
       </p>
+      <TmeOrder :to-order="dashboard.toOrder" />
       <table class="parts">
         <thead>
           <tr>

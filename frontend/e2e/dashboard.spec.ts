@@ -1,10 +1,11 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 test('plans a project and lists what to order', async ({ page }) => {
   const id = Date.now()
   const part = await (
     await page.request.post('/api/parts', {
-      data: { name: `Test part ${id}`, quantityInStock: 5, averageCost: 0.5, costCurrency: 'EUR', vendors: [] },
+      data: { name: `Test part ${id}`, quantityInStock: 5, averageCost: 0.5, costCurrency: 'EUR', vendors: [{ vendorName: 'TME', sku: `TEST-${id}` }] },
     })
   ).json()
   const project = await (
@@ -24,6 +25,14 @@ test('plans a project and lists what to order', async ({ page }) => {
   await expect(order.getByRole('cell').nth(5)).toHaveText('3')
   await expect(order.getByRole('cell').last()).toHaveText('about 1.50 EUR')
   await expect(row.getByText('4.00 EUR for all 4')).toBeVisible()
+
+  await page.getByText('Order at TME').click()
+  await expect(page.getByLabel('Order list for TME')).toHaveValue(new RegExp(`^TEST-${id};3$`, 'm'))
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download CSV' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('tme-order.csv')
+  expect(await readFile(await file.path(), 'utf8')).toContain(`TEST-${id};3\n`)
 
   // The plan is still there after a reload.
   await page.reload()
