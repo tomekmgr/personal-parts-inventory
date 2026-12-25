@@ -255,6 +255,7 @@ beforeEach(() => vi.stubGlobal('fetch', fetchMock))
 afterEach(() => {
   fetchMock.mockReset()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   localStorage.clear()
   document.body.innerHTML = ''
 })
@@ -300,6 +301,46 @@ test('counts every key press, also when they come faster than the answers', asyn
   await flushPromises()
 
   expect(run.steps.map((item) => item.placedOn)).toEqual([[1, 2], [1, 2], []])
+  wrapper.unmount()
+})
+
+test('dragging a step saves the new order once, and Escape cancels it', async () => {
+  const sent = serve(newRun())
+  const { wrapper } = await open('/assembly/r')
+  // jsdom has no layout, so every row is 10 px high.
+  const rows = () => wrapper.findAll('.steps li')
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const top = [...(this.parentElement?.children ?? [])].indexOf(this) * 10
+    return { top, bottom: top + 10 } as DOMRect
+  })
+  const names = () => rows().map((row) => row.find('strong').text())
+  const before = names()
+  const pointer = (type: string, clientY: number) => {
+    const event = new MouseEvent(type, { clientY, bubbles: true })
+    return Object.assign(event, { pointerId: 1, pointerType: 'touch', isPrimary: true })
+  }
+  const drag = async (selector: string, end: () => void) => {
+    rows()[0]!.find(selector).element.dispatchEvent(pointer('pointerdown', 5))
+    window.dispatchEvent(pointer('pointermove', before.length * 10))
+    await flushPromises()
+    const during = names()
+    end()
+    await flushPromises()
+    return during
+  }
+  const drop = () => window.dispatchEvent(pointer('pointerup', before.length * 10))
+  const moved = [...before.slice(1), before[0]]
+
+  expect(await drag('.handle', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))).toEqual(moved)
+  expect(names()).toEqual(before)
+  // A finger scrolls the page anywhere but on the handle.
+  expect(await drag('.step', drop)).toEqual(before)
+  expect(sent).toEqual([])
+
+  await drag('.handle', drop)
+  expect(names()).toEqual(moved)
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatch(/^r\/order /)
   wrapper.unmount()
 })
 

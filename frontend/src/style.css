@@ -554,6 +554,30 @@ textarea {
   grid-column: 2 / -1;
   font-size: 0.9rem;
 }
+.steps li {
+  user-select: none;
+}
+/* A finger on the handle drags the row instead of scrolling the page. */
+.steps .handle {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+.steps:has(.dragged),
+.steps:has(.dragged) * {
+  cursor: grabbing;
+}
+.steps .dragged {
+  outline: 2px solid var(--mask);
+  outline-offset: -2px;
+  background: var(--bg);
+}
+.steps .step {
+  padding-left: 0.25rem;
+}
 .steps .selected {
   box-shadow: inset 4px 0 0 var(--mask);
 }

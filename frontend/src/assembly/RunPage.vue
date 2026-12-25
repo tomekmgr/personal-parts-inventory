@@ -21,6 +21,7 @@ import {
 import { boardCostText, costText } from '../cost'
 import { numberOf } from '../parts/partLabel'
 import BoardView from './BoardView.vue'
+import { useDragOrder } from './dragOrder'
 import type { Drawing } from './drawing'
 import { NotAnIbom, readIbom } from './ibom'
 import { listReferences } from './steps'
@@ -244,6 +245,15 @@ const moveUp = (id: string) =>
     ;[all[all.indexOf(above)], all[index]] = [all[index]!, above]
     await arrange(all)
   })
+
+/** Puts the steps of the open session in a new order. The other session keeps its own. */
+const reorder = (ids: string[]) =>
+  enqueue(async () => {
+    const all = run.value!.steps
+    const moved = ids.map((id) => all.find((item) => item.id === id)!)
+    await arrange(all.map((item) => (ids.includes(item.id) ? moved.shift()! : item)))
+  })
+const { list, ordered, draggedId, press } = useDragOrder(() => steps.value, reorder)
 
 /** Moves a step to the end of the other session. */
 const switchSession = (id: string) =>
@@ -491,8 +501,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <button type="button" :aria-pressed="walk === 'board'" @click="walk = 'board'">Board by board</button>
             <button type="button" :aria-pressed="walk === 'part'" @click="walk = 'part'">Same part on every board</button>
           </div>
-          <ol class="steps">
-            <li v-for="(item, index) in steps" :key="item.id" :class="{ selected: item === step, done: isDone(item) }">
+          <ol ref="list" class="steps">
+            <li
+              v-for="(item, index) in ordered"
+              :key="item.id"
+              :class="{ selected: item === step, done: isDone(item), dragged: item.id === draggedId }"
+              @pointerdown="press($event, item.id)"
+            >
+              <span class="handle" title="Drag to change the order" aria-hidden="true">⠿</span>
               <button
                 type="button"
                 class="step"
