@@ -438,7 +438,8 @@ export const lookUpParts = (numbers: string[]) =>
   request<PartLookup[]>('/api/parts/lookup', send('POST', { numbers }))
 export const importParts = (parts: PartInput[]) =>
   request<Part[]>('/api/parts/import', send('POST', { parts }))
-export const readBag = (text: string) => request<ScannedBag>('/api/bags/read', send('POST', { text }))
+export const readBag = (text: string, signal?: AbortSignal) =>
+  request<ScannedBag>('/api/bags/read', { ...send('POST', { text }), signal })
 export const receiveBag = (bag: BagToReceive) => request<Part>('/api/bags', send('POST', bag))
 export const readInvoices = (items: InvoiceItem[]) =>
   request<ReadInvoices>('/api/invoices/read', send('POST', { items }))

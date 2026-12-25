@@ -102,6 +102,43 @@ test('warns about a bag that was added before', async () => {
   expect(sent()[0]).toMatchObject({ partId: '1', location: 'Drawer 3', unitPrice: null, currency: null, again: true })
 })
 
+test('hides the camera while it looks up a bag, and shows it again if that fails', async () => {
+  let answer: (response: Response) => void = () => {}
+  fetchMock.mockImplementation((url) =>
+    url === '/api/bags/read' ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(json([])),
+  )
+  const { page, choosePhoto } = await open()
+  const button = (name: string) => page.findAll('main button').find((item) => item.text() === name)
+  const cameraShown = () => page.find<HTMLElement>('.photo').element.parentElement!.parentElement!.style.display !== 'none'
+  const lookUp = async () => {
+    void choosePhoto().catch(() => {})
+    await vi.waitFor(() => expect(page.text()).toContain('Looking up A1…'))
+  }
+
+  await lookUp()
+  expect(cameraShown()).toBe(false)
+  answer(new Response(null, { status: 502 }))
+  await flushPromises()
+  expect(cameraShown()).toBe(true)
+  expect(page.find('[role=alert]').text()).toContain('Something went wrong on the server')
+
+  await button('Try again')!.trigger('click')
+  expect(cameraShown()).toBe(false)
+  expect(page.find('[role=alert]').exists()).toBe(false)
+  await button('Cancel')!.trigger('click')
+  expect(cameraShown()).toBe(true)
+  // An answer that comes after all is ignored.
+  answer(json(scanned()))
+  await flushPromises()
+  expect(page.find('form').exists()).toBe(false)
+
+  await lookUp()
+  answer(json(scanned()))
+  await flushPromises()
+  expect(page.find('form').exists()).toBe(true)
+  expect(cameraShown()).toBe(false)
+})
+
 test('says when a photo has no code or the code is something else', async () => {
   const { page, choosePhoto } = await open()
   readPhoto.mockResolvedValueOnce([])
