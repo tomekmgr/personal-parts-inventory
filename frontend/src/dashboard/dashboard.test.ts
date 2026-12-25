@@ -7,7 +7,7 @@ import { createAppRouter } from '../router'
 
 const capacitor: Part = {
   id: 'cap', name: 'Capacitor', manufacturerPartNumber: 'T491', manufacturer: 'KEMET', category: null, package: null,
-  location: null, notes: null, quantityInStock: 10, needsCount: false, createdAt: '', updatedAt: '',
+  location: null, notes: null, quantityInStock: 10, needsCount: false, averageCost: null, costCurrency: null, costIsEstimated: false, createdAt: '', updatedAt: '',
   vendors: [{ vendorId: 'v', vendorName: 'TME', sku: 'T491', url: 'https://example.com/t491', unitPrice: null, currency: null }],
   substitutes: [],
 }

@@ -18,6 +18,7 @@ import {
   type Session,
   type Substitute,
 } from '../api'
+import { boardCostText, costText } from '../cost'
 import { numberOf } from '../parts/partLabel'
 import BoardView from './BoardView.vue'
 import type { Drawing } from './drawing'
@@ -88,6 +89,18 @@ const stages = computed(() => [
   },
   { id: 'Bottom' as const, name: 'Bottom side', progress: `${boardsDone('Bottom')} of ${active.value.length} done` },
 ])
+
+const isFinished = (number: number) => !openSteps(number, 'Top').length && !openSteps(number, 'Bottom').length
+const boardCost = computed(() =>
+  run.value
+    ? boardCostText({
+        boards: run.value.boards.length,
+        finished: active.value.filter(isFinished).length,
+        setAside: run.value.boards.length - active.value.length,
+        cost: run.value.cost,
+      })
+    : '',
+)
 
 /** Selects the first board and step that are open, starting at the current ones. */
 function selectOpen() {
@@ -349,6 +362,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   </div>
 
   <template v-if="run">
+    <p v-if="run.cost.totals.length || run.cost.stepsWithoutPrice" class="cost">
+      <template v-if="run.cost.totals.length">
+        Parts placed so far cost <strong>{{ costText(run.cost) }}</strong
+        ><template v-if="boardCost">, {{ boardCost }} per finished board</template>.
+      </template>
+      <span v-if="run.cost.stepsWithoutPrice" class="muted">
+        {{ run.cost.stepsWithoutPrice }} {{ run.cost.stepsWithoutPrice === 1 ? 'step has parts' : 'steps have parts' }}
+        without a price, so {{ run.cost.stepsWithoutPrice === 1 ? "it isn't" : "they aren't" }} counted.
+      </span>
+    </p>
     <div class="choices" role="group" aria-label="Session">
       <button
         v-for="item in stages"
@@ -362,12 +385,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </div>
 
     <ul v-if="stage === 'Test'" class="tests">
-      <li v-for="{ number, status } in run.boards" :key="number">
+      <li v-for="{ number, status, cost } in run.boards" :key="number">
         <span>
           <strong>Board {{ number }}</strong
           >{{ status === 'Works' ? ', works' : status === 'SetAside' ? ', set aside' : '' }}
           <span class="muted">
-            {{ openSteps(number, 'Top').length ? `${openSteps(number, 'Top').length} top side steps open` : 'Top side done' }}
+            {{ openSteps(number, 'Top').length ? `${openSteps(number, 'Top').length} top side steps open` : 'Top side done' }}<template
+              v-if="cost.totals.length"
+              >, parts {{ costText(cost) }}</template
+            >
           </span>
         </span>
         <span class="buttons">

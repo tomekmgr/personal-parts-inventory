@@ -86,11 +86,22 @@ namespace Ppi.Infrastructure.Migrations
                     b.Property<int>("Board")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("CostIsEstimated")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
                     b.Property<Guid?>("PartId")
                         .HasColumnType("uuid");
 
                     b.Property<int>("Taken")
                         .HasColumnType("integer");
+
+                    b.Property<decimal?>("UnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
 
                     b.HasKey("StepId", "Board");
 
@@ -169,9 +180,20 @@ namespace Ppi.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("AverageCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
                     b.Property<string>("Category")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<string>("CostCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<bool>("CostIsEstimated")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -339,6 +361,39 @@ namespace Ppi.Infrastructure.Migrations
                     b.ToTable("ProjectLines", t =>
                         {
                             t.HasCheckConstraint("CK_ProjectLines_Quantity", "\"Quantity\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Ppi.Domain.Purchase", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<Guid>("PartId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PartId");
+
+                    b.ToTable("Purchases", t =>
+                        {
+                            t.HasCheckConstraint("CK_Purchases_Quantity", "\"Quantity\" >= 1");
                         });
                 });
 
@@ -511,6 +566,15 @@ namespace Ppi.Infrastructure.Migrations
                     b.Navigation("Part");
                 });
 
+            modelBuilder.Entity("Ppi.Domain.Purchase", b =>
+                {
+                    b.HasOne("Ppi.Domain.Part", null)
+                        .WithMany("Purchases")
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Ppi.Domain.ReceivedBag", b =>
                 {
                     b.HasOne("Ppi.Domain.Part", null)
@@ -534,6 +598,8 @@ namespace Ppi.Infrastructure.Migrations
 
             modelBuilder.Entity("Ppi.Domain.Part", b =>
                 {
+                    b.Navigation("Purchases");
+
                     b.Navigation("Vendors");
                 });
 

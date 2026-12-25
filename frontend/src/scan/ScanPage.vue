@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { messagesOf, readBag, receiveBag, type Part, type ScannedBag } from '../api'
+import { listedPrice } from '../cost'
 
 const video = useTemplateRef<HTMLVideoElement>('video')
 const heading = useTemplateRef<HTMLElement>('heading')
@@ -14,6 +15,8 @@ const bag = ref<ScannedBag | null>(null)
 const quantity = ref<number | ''>('')
 const used = ref<number | ''>('')
 const location = ref('')
+const unitPrice = ref<number | ''>('')
+const currency = ref('')
 const added = ref<{ key: number; quantity: number; part: Part }[]>([])
 
 const known = computed(() => bag.value?.existing ?? bag.value?.newPart ?? null)
@@ -133,6 +136,10 @@ async function read(code: string) {
     quantity.value = scanned.label.quantity ?? ''
     used.value = ''
     location.value = scanned.existing?.location ?? ''
+    const usual = scanned.existing?.costCurrency
+    currency.value = usual ?? scanned.price?.currency ?? listedPrice((scanned.existing ?? scanned.newPart)?.vendors ?? [])?.currency ?? ''
+    // A price in another currency than the part's cost can't be averaged with it.
+    unitPrice.value = scanned.price?.currency === currency.value ? (scanned.price?.amount ?? '') : ''
     await nextTick()
     heading.value?.focus()
   } catch (error) {
@@ -156,6 +163,8 @@ async function save() {
       newPart: scanned.newPart,
       quantity: amount,
       location: location.value.trim() || null,
+      unitPrice: unitPrice.value === '' ? null : unitPrice.value,
+      currency: unitPrice.value === '' ? null : currency.value,
       again: !!repeated.value,
     })
     added.value.unshift({ key: added.value.length, quantity: amount, part })
@@ -231,6 +240,37 @@ onBeforeUnmount(() => {
           placeholder="0"
         />
       </label>
+      <label>
+        Price per piece
+        <input
+          v-model="unitPrice"
+          type="number"
+          inputmode="decimal"
+          min="0"
+          max="999999999"
+          step="any"
+          aria-describedby="price-help"
+        />
+      </label>
+      <label>
+        Currency
+        <input
+          v-model="currency"
+          :required="unitPrice !== ''"
+          class="currency"
+          maxlength="3"
+          pattern="[A-Za-z]{3}"
+          title="A three-letter code, such as EUR"
+          placeholder="EUR"
+        />
+      </label>
+      <p id="price-help" class="muted full">
+        <template v-if="bag.price && unitPrice === bag.price.amount">
+          TME's price today<template v-if="bag.label.quantity"> for {{ pieces(bag.label.quantity) }}</template
+          >. Change it if you paid something else.
+        </template>
+        <template v-else-if="unitPrice === ''">Without a price, the app estimates it.</template>
+      </p>
       <label class="full">
         Location
         <input v-model="location" maxlength="100" placeholder="Drawer 3" />

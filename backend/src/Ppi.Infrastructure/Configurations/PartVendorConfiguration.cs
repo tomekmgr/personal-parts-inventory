@@ -11,7 +11,7 @@ internal sealed class PartVendorConfiguration : IEntityTypeConfiguration<PartVen
         builder.Property(v => v.Id).ValueGeneratedNever();
         builder.Property(v => v.Sku).HasMaxLength(PartLimits.ShortText);
         builder.Property(v => v.Url).HasMaxLength(PartLimits.Url);
-        builder.Property(v => v.UnitPrice).HasPrecision(18, 6);
+        builder.Property(v => v.UnitPrice).HasPrecision(18, Price.Decimals);
         builder.Property(v => v.Currency).HasMaxLength(3);
 
         builder

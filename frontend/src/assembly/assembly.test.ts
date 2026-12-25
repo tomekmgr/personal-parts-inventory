@@ -3,7 +3,8 @@ import LZString from 'lz-string'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../App.vue'
-import type { AssemblyRun, AssemblyStep, Project, ProjectLine } from '../api'
+import type { AssemblyRun, AssemblyStep, Cost, Project, ProjectLine } from '../api'
+import { boardCostText, costText } from '../cost'
 import { createAppRouter } from '../router'
 import type { Drawing } from './drawing'
 import { NotAnIbom, readIbom } from './ibom'
@@ -224,9 +225,11 @@ function serve(run: AssemblyRun, drawing: Drawing | null = null) {
   return sent
 }
 
+const noCost: Cost = { totals: [], isEstimated: false, stepsWithoutPrice: 0 }
 const newRun = (): AssemblyRun => ({
+  cost: noCost,
   id: 'r', projectId: 'p', projectName: 'Station', createdAt: '2026-01-02T03:04:05Z',
-  boards: [1, 2].map((number) => ({ number, status: 'Untested' })),
+  boards: [1, 2].map((number) => ({ number, status: 'Untested', cost: noCost })),
   steps: [step('U1', 'Top'), step('C1', 'Top', { quantity: 2 }), step('J1', 'Bottom')],
 })
 
@@ -392,10 +395,25 @@ test('asks for the file when a run has no picture', async () => {
   wrapper.unmount()
 })
 
+test('shows what the parts cost, in total and for each finished board', async () => {
+  const cost: Cost = { totals: [{ amount: 12, currency: 'EUR' }, { amount: 1.5, currency: 'PLN' }], isEstimated: true, stepsWithoutPrice: 1 }
+  const run = { ...newRun(), cost }
+  serve(run)
+  const { wrapper } = await open('/assembly/r')
+  expect(wrapper.find('.cost').text()).toContain('cost about 12.00 EUR + 1.50 PLN.')
+  expect(wrapper.find('.cost').text()).toContain('1 step has parts without a price')
+
+  // The board that was set aside makes the finished one more expensive.
+  const summary = { boards: 3, finished: 1, setAside: 1, cost: { ...cost, isEstimated: false } }
+  expect(boardCostText(summary)).toBe('')
+  expect(boardCostText({ ...summary, finished: 2 })).toBe('6.00 EUR + 0.75 PLN')
+  expect(costText({ totals: [{ amount: 0.0123, currency: 'EUR' }], isEstimated: false })).toBe('0.0123 EUR')
+})
+
 test('builds again with the flow of a chosen run', async () => {
   const flow = (id: string, order: string[], boards: number): AssemblyRun => ({
     ...newRun(), id,
-    boards: Array.from({ length: boards }, (_, index) => ({ number: index + 1, status: 'Works' })),
+    boards: Array.from({ length: boards }, (_, index) => ({ number: index + 1, status: 'Works', cost: noCost })),
     steps: order.map((references) => step(references, references === 'D1' ? 'Bottom' : 'Top')),
   })
   const order = ['J1', 'C1, C2, C3', 'U2', 'D1', 'U1']
@@ -416,7 +434,7 @@ test('builds again with the flow of a chosen run', async () => {
     if (url === '/api/projects') return json([{ id: 'p', name: 'Station' }])
     if (url === '/api/projects/p') return json({ ...station, plannedQuantity: 0 })
     if (url === '/api/assembly-runs')
-      return json(runs.map(({ id, boards }) => ({ id, projectId: 'p', projectName: 'Station', createdAt: '', boards: boards.length, finished: 0, setAside: 0 })))
+      return json(runs.map(({ id, boards }) => ({ id, projectId: 'p', projectName: 'Station', createdAt: '', boards: boards.length, finished: 0, setAside: 0, cost: noCost })))
     return json(runs.find((run) => String(url).endsWith(`/${run.id}`)) ?? newRun())
   })
   const { wrapper } = await open('/assembly')

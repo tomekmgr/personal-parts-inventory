@@ -21,6 +21,10 @@ internal sealed class PartConfiguration : IEntityTypeConfiguration<Part>
         builder.Property(p => p.Location).HasMaxLength(PartLimits.ShortText);
         builder.Property(p => p.Notes).HasMaxLength(PartLimits.Notes);
 
+        builder.Property(p => p.AverageCost).HasPrecision(18, Price.Decimals);
+        builder.Property(p => p.CostCurrency).HasMaxLength(3);
+
+        builder.Ignore(p => p.Cost);
         builder.Ignore(p => p.Substitutes);
 
         builder.HasIndex(p => p.Name);

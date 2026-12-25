@@ -24,6 +24,11 @@ export interface Part {
   quantityInStock: number
   /** More pieces were used than the stock said. Saving the part clears it. */
   needsCount: boolean
+  /** What one piece in stock cost. Null if the user never entered a price, so it is estimated from the vendors. */
+  averageCost: number | null
+  costCurrency: string | null
+  /** The average also counts pieces whose price the user didn't enter. */
+  costIsEstimated: boolean
   createdAt: string
   updatedAt: string
   vendors: PartVendor[]
@@ -31,9 +36,23 @@ export interface Part {
   substitutes: Substitute[]
 }
 
-export type PartInput = Omit<Part, 'id' | 'needsCount' | 'createdAt' | 'updatedAt' | 'vendors' | 'substitutes'> & {
+export type PartInput = Omit<
+  Part,
+  'id' | 'needsCount' | 'costIsEstimated' | 'createdAt' | 'updatedAt' | 'vendors' | 'substitutes'
+> & {
   vendors: Omit<PartVendor, 'vendorId'>[]
 }
+
+/** Pieces that were added to the stock, and the price of each. */
+export interface Purchase {
+  id: string
+  quantity: number
+  unitPrice: number
+  currency: string
+  addedAt: string
+}
+
+export type PurchaseInput = Pick<Purchase, 'quantity' | 'unitPrice' | 'currency'>
 
 /** What TME has for one requested number. No matches means that TME doesn't know it. */
 export interface PartLookup {
@@ -56,6 +75,8 @@ export interface ScannedBag {
   newPart: NewPart | null
   /** Bags of the same order line that are already in stock, newest first. */
   receivedBefore: { quantity: number; receivedAt: string }[]
+  /** What TME asks for one piece today if you buy as many as the bag holds. */
+  price: { amount: number; currency: string } | null
   /** Why TME couldn't be asked about a new part. */
   problem: string | null
 }
@@ -68,6 +89,9 @@ export interface BagToReceive {
   newPart: NewPart | null
   quantity: number
   location: string | null
+  /** The price of one piece. Null to estimate it. */
+  unitPrice: number | null
+  currency: string | null
   /** Add it even if a bag of the same order line is already in stock. */
   again: boolean
 }
@@ -189,14 +213,25 @@ export interface AssemblyStep {
   placedOn: number[]
 }
 
+/** What placed parts cost together. */
+export interface Cost {
+  /** One total for each currency. */
+  totals: { amount: number; currency: string }[]
+  isEstimated: boolean
+  /** Steps whose parts have no known price. The totals leave them out. */
+  stepsWithoutPrice: number
+}
+
 export interface AssemblyRun {
   id: string
   projectId: string
   projectName: string
   createdAt: string
-  boards: { number: number; status: BoardStatus }[]
+  boards: { number: number; status: BoardStatus; cost: Cost }[]
   /** In mount order. */
   steps: AssemblyStep[]
+  /** What was placed so far, also on boards that were set aside. */
+  cost: Cost
 }
 
 export interface AssemblyRunSummary {
@@ -208,6 +243,7 @@ export interface AssemblyRunSummary {
   /** How many boards have every step done. */
   finished: number
   setAside: number
+  cost: Cost
 }
 
 export type AssemblyStepInput = Pick<AssemblyStep, 'session' | 'references' | 'value' | 'quantity'> & {
@@ -301,6 +337,11 @@ export const deletePart = (id: string) =>
   request<void>(`/api/parts/${encodeURIComponent(id)}`, { method: 'DELETE' })
 export const adjustStock = (id: string, change: number) =>
   request<void>(`/api/parts/${encodeURIComponent(id)}/stock`, send('POST', { change }))
+export const listPurchases = (id: string) =>
+  request<Purchase[]>(`/api/parts/${encodeURIComponent(id)}/purchases`)
+/** Adds pieces to the stock, and their price to the average cost. */
+export const buyPart = (id: string, purchase: PurchaseInput) =>
+  request<Part>(`/api/parts/${encodeURIComponent(id)}/purchases`, send('POST', purchase))
 export const lookUpParts = (numbers: string[]) =>
   request<PartLookup[]>('/api/parts/lookup', send('POST', { numbers }))
 export const importParts = (parts: PartInput[]) =>

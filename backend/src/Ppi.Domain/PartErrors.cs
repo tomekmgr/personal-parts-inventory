@@ -19,6 +19,15 @@ public static class PartErrors
     public static Error SubstituteForItself { get; } =
         Error.Validation("Part.SubstituteForItself", "Choose another part than this one.");
 
+    public static Error PriceRequired { get; } =
+        Error.Validation("Part.PriceRequired", "Enter what you paid for one piece.");
+
+    public static Error CostCurrencyDiffers(string currency) =>
+        Error.Validation(
+            "Part.CostCurrencyDiffers",
+            $"The cost of this part is in {currency}. Enter the price in {currency} too."
+        );
+
     public static Error UsedInProjects(IEnumerable<string> projectNames) =>
         Error.Conflict(
             "Part.UsedInProjects",

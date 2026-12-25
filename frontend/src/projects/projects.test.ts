@@ -27,6 +27,8 @@ const fromTme = (number: string): NewPart => ({
   location: null,
   notes: null,
   quantityInStock: null,
+  averageCost: null,
+  costCurrency: null,
   vendors: [{ vendorName: 'TME', sku: number, url: null, unitPrice: null, currency: null }],
 })
 const matches: BomMatches = {

@@ -12,21 +12,57 @@ public sealed class ListAssemblyRunsQueryHandler(PpiDbContext db)
     public async Task<ErrorOr<List<AssemblyRunSummaryDto>>> HandleAsync(
         ListAssemblyRunsQuery query,
         CancellationToken ct
-    ) =>
-        await db
+    )
+    {
+        var placed = await db
+            .AssemblySteps.SelectMany(
+                s => s.Placements,
+                (s, p) =>
+                    new
+                    {
+                        s.RunId,
+                        StepId = s.Id,
+                        s.Quantity,
+                        p.UnitCost,
+                        p.Currency,
+                        p.CostIsEstimated,
+                    }
+            )
+            .ToListAsync(ct);
+        var costs = placed.ToLookup(
+            p => p.RunId,
+            p => new PlacedPieces(
+                p.StepId,
+                p.Quantity,
+                p.UnitCost is { } amount ? new(amount, p.Currency!, p.CostIsEstimated) : null
+            )
+        );
+        var runs = await db
             .AssemblyRuns.OrderByDescending(r => r.CreatedAt)
             .ThenByDescending(r => r.Id)
-            .Select(r => new AssemblyRunSummaryDto(
+            .Select(r => new
+            {
                 r.Id,
                 r.ProjectId,
-                r.Project.Name,
+                ProjectName = r.Project.Name,
                 r.CreatedAt,
-                r.Boards.Count,
-                r.Boards.Count(b =>
+                Boards = r.Boards.Count,
+                Finished = r.Boards.Count(b =>
                     b.Status != BoardStatus.SetAside
                     && r.Steps.All(s => s.Placements.Any(p => p.Board == b.Number))
                 ),
-                r.Boards.Count(b => b.Status == BoardStatus.SetAside)
-            ))
+                SetAside = r.Boards.Count(b => b.Status == BoardStatus.SetAside),
+            })
             .ToListAsync(ct);
+        return runs.ConvertAll(r => new AssemblyRunSummaryDto(
+            r.Id,
+            r.ProjectId,
+            r.ProjectName,
+            r.CreatedAt,
+            r.Boards,
+            r.Finished,
+            r.SetAside,
+            CostDto.From(costs[r.Id])
+        ));
+    }
 }

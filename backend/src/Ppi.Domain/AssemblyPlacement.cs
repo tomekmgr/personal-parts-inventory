@@ -20,13 +20,28 @@ public sealed class AssemblyPlacement
     /// </summary>
     public int Taken { get; private set; }
 
-    internal static AssemblyPlacement Create(Guid stepId, int board, Part? part, int taken) =>
-        new()
+    /// <summary>
+    /// What one piece cost on average when it was placed. It never changes, so that later prices don't
+    /// change what a build cost. Null if it wasn't known.
+    /// </summary>
+    public decimal? UnitCost { get; private set; }
+    public string? Currency { get; private set; }
+    public bool CostIsEstimated { get; private set; }
+    public Cost? Cost => UnitCost is { } amount ? new(amount, Currency!, CostIsEstimated) : null;
+
+    internal static AssemblyPlacement Create(Guid stepId, int board, Part? part, int taken)
+    {
+        var cost = part?.Cost;
+        return new()
         {
             StepId = stepId,
             Board = board,
             PartId = part?.Id,
             Part = part,
             Taken = taken,
+            UnitCost = cost?.Amount,
+            Currency = cost?.Currency,
+            CostIsEstimated = cost?.IsEstimated ?? false,
         };
+    }
 }

@@ -12,6 +12,9 @@ internal sealed class AssemblyPlacementConfiguration : IEntityTypeConfiguration<
         builder.ToTable("AssemblyPlacements");
         builder.HasKey(p => new { p.StepId, p.Board });
         builder.Property(p => p.Board).ValueGeneratedNever();
+        builder.Property(p => p.UnitCost).HasPrecision(18, Price.Decimals);
+        builder.Property(p => p.Currency).HasMaxLength(3);
+        builder.Ignore(p => p.Cost);
 
         builder
             .HasOne<AssemblyStep>()

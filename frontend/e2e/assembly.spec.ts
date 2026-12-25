@@ -12,7 +12,9 @@ const board = {
 test('builds boards from an iBOM file and takes the parts out of stock', async ({ page }) => {
   const id = Date.now()
   const part = await (
-    await page.request.post('/api/parts', { data: { name: `Assembly part ${id}`, quantityInStock: 10, vendors: [] } })
+    await page.request.post('/api/parts', {
+      data: { name: `Assembly part ${id}`, quantityInStock: 10, averageCost: 0.25, costCurrency: 'EUR', vendors: [] },
+    })
   ).json()
   const project = await (
     await page.request.post('/api/projects', {
@@ -52,6 +54,7 @@ test('builds boards from an iBOM file and takes the parts out of stock', async (
   await page.goto('/assembly')
   const row = page.getByRole('row').filter({ hasText: project.name })
   await expect(row).toContainText('0 of 2 finished, 1 set aside')
+  await expect(row).toContainText('1.00 EUR')
 
   await page.request.delete(`/api/projects/${project.id}`)
   await page.request.delete(`/api/parts/${part.id}`)

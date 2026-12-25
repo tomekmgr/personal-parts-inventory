@@ -13,6 +13,10 @@ public sealed record PartInput
     public string? Location { get; init; }
     public string? Notes { get; init; }
     public int? QuantityInStock { get; init; }
+
+    /// <summary>What one piece in stock cost on average. Null to estimate it from the vendors' prices.</summary>
+    public decimal? AverageCost { get; init; }
+    public string? CostCurrency { get; init; }
     public IReadOnlyList<PartVendorInput?>? Vendors { get; init; }
 
     internal PartDetails ToDetails() =>
@@ -24,7 +28,9 @@ public sealed record PartInput
             Category,
             Package,
             Location,
-            Notes
+            Notes,
+            AverageCost,
+            CostCurrency
         );
 }
 

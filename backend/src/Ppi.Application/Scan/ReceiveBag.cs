@@ -9,6 +9,7 @@ namespace Ppi.Application.Scan;
 /// <summary>Adds a scanned bag to the stock, and its part to the inventory if it is new.</summary>
 /// <param name="Text">The text of the QR code.</param>
 /// <param name="PartId">The part in the inventory. Null to add <paramref name="NewPart"/>.</param>
+/// <param name="UnitPrice">What one piece cost. Null to estimate it.</param>
 /// <param name="Again">Whether to add a bag of an order line that is already in stock.</param>
 public sealed record ReceiveBagCommand(
     string? Text,
@@ -16,7 +17,9 @@ public sealed record ReceiveBagCommand(
     PartInput? NewPart,
     int? Quantity,
     string? Location,
-    bool Again = false
+    bool Again = false,
+    decimal? UnitPrice = null,
+    string? Currency = null
 ) : ICommand<PartDto>;
 
 public sealed class ReceiveBagCommandHandler(
@@ -60,7 +63,9 @@ public sealed class ReceiveBagCommandHandler(
             label.OrderNumber,
             command.Quantity,
             command.Location,
-            clock.GetUtcNow()
+            clock.GetUtcNow(),
+            command.UnitPrice,
+            command.Currency
         );
         if (bag.IsError)
         {

@@ -14,6 +14,7 @@ public sealed class PpiDbContext(DbContextOptions<PpiDbContext> options) : DbCon
     public DbSet<AssemblyStep> AssemblySteps => Set<AssemblyStep>();
     public DbSet<AssemblyDrawing> AssemblyDrawings => Set<AssemblyDrawing>();
     public DbSet<PartVendor> PartVendors => Set<PartVendor>();
+    public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<ReceivedBag> ReceivedBags => Set<ReceivedBag>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
