@@ -47,10 +47,20 @@ public sealed class Part
     /// Needs the vendors to be loaded.
     /// </summary>
     public Cost? Cost =>
-        AverageCost is { } average ? new(average, CostCurrency!, CostIsEstimated)
-        : _vendors.Where(v => v.UnitPrice is not null).MinBy(v => v.Position) is { } vendor
+        AverageCost is { } average ? new(average, CostCurrency!, CostIsEstimated) : VendorPrice;
+
+    /// <summary>
+    /// What one more piece will probably cost: the price of the first vendor that has one, or else what the
+    /// user paid before. Null if there is neither. Needs the vendors to be loaded.
+    /// </summary>
+    public Cost? ReorderCost =>
+        VendorPrice ?? (Cost is { } paid ? paid with { IsEstimated = true } : null);
+
+    private Cost? VendorPrice =>
+        _vendors.Where(v => v.UnitPrice is not null).MinBy(v => v.Position) is { } vendor
             ? new(vendor.UnitPrice!.Value, vendor.Currency!, true)
-        : null;
+            : null;
+
     public Guid? SubstituteGroupId { get; private set; }
     public SubstituteGroup? SubstituteGroup { get; private set; }
 

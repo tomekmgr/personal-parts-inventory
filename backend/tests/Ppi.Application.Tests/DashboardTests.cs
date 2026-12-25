@@ -34,6 +34,39 @@ public sealed class DashboardTests
     }
 
     [Fact]
+    public void Estimates_what_boards_and_orders_cost()
+    {
+        // Paid 0.50 on average, but the vendor asks 0.60 now.
+        var capacitor = Part.Create(
+            new("Paid", 10, AverageCost: 0.5m, CostCurrency: "EUR"),
+            Now
+        ).Value;
+        capacitor.AddVendor(Vendor.Create("TME").Value, "A", unitPrice: 0.6m, currency: "EUR");
+
+        var dashboard = DashboardDto.From(
+            [
+                CreateProject(planned: 7, (capacitor, 2), (_resistor, 5), (capacitor, 1)),
+                CreateProject(planned: 0, (capacitor, 1)),
+            ],
+            [capacitor, _resistor],
+            []
+        );
+
+        var planned = dashboard.Projects.Single(p => p.PlannedQuantity == 7);
+        Assert.Equal([new(1.5m, "EUR")], planned.BoardCost.Totals);
+        Assert.Equal([new(10.5m, "EUR")], planned.PlanCost.Totals);
+        Assert.False(planned.PlanCost.IsEstimated);
+        Assert.Equal(1, planned.PlanCost.WithoutPrice);
+        var idle = dashboard.Projects.Single(p => p.PlannedQuantity == 0);
+        Assert.Equal([new(0.5m, "EUR")], idle.BoardCost.Totals);
+        Assert.Empty(idle.PlanCost.Totals);
+        // 21 needed, 10 in stock.
+        Assert.Equal([new(6.6m, "EUR")], dashboard.ToOrder.Single().Cost.Totals);
+        Assert.Equal([new(6.6m, "EUR")], dashboard.OrderCost.Totals);
+        Assert.True(dashboard.OrderCost.IsEstimated);
+    }
+
+    [Fact]
     public void Without_a_plan_lists_what_is_missing_for_one_board_but_orders_nothing()
     {
         var dashboard = Show(CreateProject(planned: 0, (_capacitor, 12)));

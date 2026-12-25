@@ -61,9 +61,10 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
     {
         var (part, _, run) = await StartAsync(stock: 10, boards: 2);
         var (top, bottom) = (run.Steps[0], run.Steps[1]);
+        Assert.Equal(2, run.ExpectedCost.WithoutPrice);
         run = await SendAsync(HttpMethod.Post, run.Id, "place", Placements((bottom, 1)));
         Assert.Empty(run.Cost.Totals);
-        Assert.Equal(1, run.Cost.StepsWithoutPrice);
+        Assert.Equal(1, run.Cost.WithoutPrice);
 
         // A vendor's price is only an estimate. The stock of 9 counts at 0.50, and the 9 new pieces at 0.10.
         var priced = await _client.PutAsJsonAsync(
@@ -88,6 +89,8 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
         run = await SendAsync(HttpMethod.Post, run.Id, "place", Placements((top, 1)));
         Assert.Equal([new(1m, "EUR")], run.Cost.Totals);
         Assert.True(run.Cost.IsEstimated);
+        // Two more pieces on board 2 for the top side, and one for the bottom side.
+        Assert.Equal([new(2.5m, "EUR")], run.ExpectedCost.Totals);
         await SendAsync(HttpMethod.Post, run.Id, "unplace", Placements((top, 1)));
 
         var bought = await _client.PostAsJsonAsync(
@@ -112,7 +115,16 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
             r.Id == run.Id
         );
         Assert.Equal([new(0.6m, "EUR")], listed.Cost.Totals);
-        Assert.Equal((true, 1), (listed.Cost.IsEstimated, listed.Cost.StepsWithoutPrice));
+        Assert.True(listed.ExpectedCost.Totals[0].Amount > 0.6m);
+        Assert.Equal(run.ExpectedCost.Totals, listed.ExpectedCost.Totals);
+        run = await SendAsync(
+            HttpMethod.Put,
+            run.Id,
+            "boards/2",
+            new BoardStatusInput(BoardStatus.SetAside)
+        );
+        Assert.Equal([new(0.6m, "EUR")], run.ExpectedCost.Totals);
+        Assert.Equal((true, 1), (listed.Cost.IsEstimated, listed.Cost.WithoutPrice));
 
         var wrong = await _client.PostAsJsonAsync(
             $"/api/parts/{part.Id}/purchases",

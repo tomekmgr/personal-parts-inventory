@@ -34,6 +34,7 @@ test('builds boards from an iBOM file and takes the parts out of stock', async (
   await page.getByRole('button', { name: 'Start run' }).click()
 
   await expect(page.getByRole('heading', { name: `2 × ${part.name}` })).toBeVisible()
+  await expect(page.getByText('Expected cost of parts: 1.50 EUR, 0.75 EUR per board.')).toBeVisible()
   await page.keyboard.press('Space')
   await expect(page.getByText('Board 2', { exact: true })).toBeVisible()
   await page.keyboard.press('Space')

@@ -188,12 +188,18 @@ export interface DashboardProject {
   sharedShortage: string[]
   /** Parts that have too few pieces themselves, and the substitutes that the numbers above count too. */
   substituted: { part: Substitute; substitutes: Substitute[] }[]
+  /** What the parts of one board cost today. */
+  boardCost: Cost
+  /** The same for all boards of the plan. Empty without a plan. */
+  planCost: Cost
 }
 
 export interface PartToOrder {
   part: Part
   needed: number
   missing: number
+  /** What the missing pieces will probably cost. */
+  cost: Cost
   /** Names of the projects that need the part for a run or a plan. */
   projects: string[]
 }
@@ -202,6 +208,8 @@ export interface Dashboard {
   projects: DashboardProject[]
   /** What is missing to finish all runs and build all plans, which share the stock. */
   toOrder: PartToOrder[]
+  /** What everything to order will probably cost. */
+  orderCost: Cost
   /** Parts in stock that could replace a missing one, if the user agrees. */
   similar: { missing: Substitute; similar: Substitute }[]
 }
@@ -233,7 +241,7 @@ export interface Cost {
   totals: { amount: number; currency: string }[]
   isEstimated: boolean
   /** Steps whose parts have no known price. The totals leave them out. */
-  stepsWithoutPrice: number
+  withoutPrice: number
 }
 
 export interface AssemblyRun {
@@ -246,6 +254,8 @@ export interface AssemblyRun {
   steps: AssemblyStep[]
   /** What was placed so far, also on boards that were set aside. */
   cost: Cost
+  /** The same, plus today's cost of the parts that are still to place. */
+  expectedCost: Cost
 }
 
 export interface AssemblyRunSummary {
@@ -258,6 +268,8 @@ export interface AssemblyRunSummary {
   finished: number
   setAside: number
   cost: Cost
+  /** The same, plus today's cost of the parts that are still to place. */
+  expectedCost: Cost
 }
 
 export type AssemblyStepInput = Pick<AssemblyStep, 'session' | 'references' | 'value' | 'quantity'> & {

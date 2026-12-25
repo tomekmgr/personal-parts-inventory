@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { addSubstitute, getDashboard, messagesOf, planProject, type Dashboard, type DashboardProject, type Substitute } from '../api'
+import { costText } from '../cost'
 import { numberOf } from '../parts/partLabel'
 import StockCount from '../parts/StockCount.vue'
 import VendorLinks from '../parts/VendorLinks.vue'
@@ -84,6 +85,7 @@ onMounted(load)
           <th scope="col">Project</th>
           <th scope="col" class="number">Can build</th>
           <th scope="col">Plan to build</th>
+          <th scope="col">Cost of parts</th>
           <th scope="col">Missing</th>
         </tr>
       </thead>
@@ -111,6 +113,17 @@ onMounted(load)
               @input="drafts[project.id] = ($event.target as HTMLInputElement).value"
               @change="save(project, $event.target as HTMLInputElement)"
             />
+          </td>
+          <td data-label="Cost of parts" class="cost-of-parts">
+            <template v-if="project.boardCost.totals.length">
+              {{ costText(project.boardCost) }} per board
+              <span v-if="project.plannedQuantity > 1" class="more">
+                {{ costText(project.planCost) }} for all {{ format(project.plannedQuantity) }}
+              </span>
+            </template>
+            <span v-if="project.boardCost.withoutPrice" class="more">
+              {{ count(project.boardCost.withoutPrice, 'part') }} without a price
+            </span>
           </td>
           <td class="status">
             <p v-if="project.buildable === null" class="muted">
@@ -175,6 +188,13 @@ onMounted(load)
     <h2>Parts to order</h2>
     <template v-if="dashboard.toOrder.length">
       <p class="muted">What your open assembly runs and all your plans need together, minus what you have in stock, with substitutes.</p>
+      <p v-if="dashboard.orderCost.totals.length" class="order-cost">
+        Ordering all of it will cost <strong>{{ costText(dashboard.orderCost) }}</strong
+        >.
+        <span v-if="dashboard.orderCost.withoutPrice" class="muted">
+          {{ count(dashboard.orderCost.withoutPrice, 'part') }} without a price not counted.
+        </span>
+      </p>
       <table class="parts">
         <thead>
           <tr>
@@ -184,10 +204,11 @@ onMounted(load)
             <th scope="col" class="number">Needed</th>
             <th scope="col" class="number">In stock</th>
             <th scope="col" class="number">To order</th>
+            <th scope="col" class="number">Cost</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="{ part, needed, missing, projects } in dashboard.toOrder" :key="part.id">
+          <tr v-for="{ part, needed, missing, cost, projects } in dashboard.toOrder" :key="part.id">
             <td class="part">
               <RouterLink :to="`/parts/${part.id}`">{{ part.name }}</RouterLink>
               <span v-if="part.manufacturerPartNumber || part.manufacturer" class="muted">
@@ -200,6 +221,7 @@ onMounted(load)
             <td data-label="Needed" class="number">{{ format(needed) }}</td>
             <td data-label="In stock" class="number"><StockCount :part="part" /></td>
             <td data-label="To order" class="number out">{{ format(missing) }}</td>
+            <td data-label="Cost" class="number">{{ costText(cost) || 'No price' }}</td>
           </tr>
         </tbody>
       </table>

@@ -225,9 +225,9 @@ function serve(run: AssemblyRun, drawing: Drawing | null = null) {
   return sent
 }
 
-const noCost: Cost = { totals: [], isEstimated: false, stepsWithoutPrice: 0 }
+const noCost: Cost = { totals: [], isEstimated: false, withoutPrice: 0 }
 const newRun = (): AssemblyRun => ({
-  cost: noCost,
+  cost: noCost, expectedCost: noCost,
   id: 'r', projectId: 'p', projectName: 'Station', createdAt: '2026-01-02T03:04:05Z',
   boards: [1, 2].map((number) => ({ number, status: 'Untested', cost: noCost })),
   steps: [step('U1', 'Top'), step('C1', 'Top', { quantity: 2 }), step('J1', 'Bottom')],
@@ -395,19 +395,29 @@ test('asks for the file when a run has no picture', async () => {
   wrapper.unmount()
 })
 
-test('shows what the parts cost, in total and for each finished board', async () => {
-  const cost: Cost = { totals: [{ amount: 12, currency: 'EUR' }, { amount: 1.5, currency: 'PLN' }], isEstimated: true, stepsWithoutPrice: 1 }
-  const run = { ...newRun(), cost }
+test('shows the expected cost of a run before anything is placed', async () => {
+  const cost: Cost = { totals: [{ amount: 12, currency: 'EUR' }, { amount: 1.5, currency: 'PLN' }], isEstimated: true, withoutPrice: 1 }
+  const run = { ...newRun(), expectedCost: cost }
   serve(run)
   const { wrapper } = await open('/assembly/r')
-  expect(wrapper.find('.cost').text()).toContain('cost about 12.00 EUR + 1.50 PLN.')
-  expect(wrapper.find('.cost').text()).toContain('1 step has parts without a price')
+  const text = () => wrapper.find('.cost').text().replace(/\s+/g, ' ')
+  expect(text()).toContain('Expected cost of parts: about 12.00 EUR + 1.50 PLN, about 6.00 EUR + 0.75 PLN per board.')
+  expect(text()).toContain('1 step has parts without a price')
+  expect(text()).not.toContain('Placed so far')
 
-  // The board that was set aside makes the finished one more expensive.
-  const summary = { boards: 3, finished: 1, setAside: 1, cost: { ...cost, isEstimated: false } }
-  expect(boardCostText(summary)).toBe('')
-  expect(boardCostText({ ...summary, finished: 2 })).toBe('6.00 EUR + 0.75 PLN')
+  // The board that was set aside makes the others more expensive.
+  expect(boardCostText({ boards: 3, setAside: 2, expectedCost: { ...cost, isEstimated: false } })).toBe('12.00 EUR + 1.50 PLN')
+  expect(boardCostText({ boards: 1, setAside: 1, expectedCost: cost })).toBe('')
   expect(costText({ totals: [{ amount: 0.0123, currency: 'EUR' }], isEstimated: false })).toBe('0.0123 EUR')
+})
+
+test('lists the expected cost of a new run', async () => {
+  const expectedCost: Cost = { totals: [{ amount: 9, currency: 'PLN' }], isEstimated: false, withoutPrice: 0 }
+  fetchMock.mockImplementation(async () =>
+    json([{ id: 'r', projectId: 'p', projectName: 'Station', createdAt: '', boards: 3, finished: 0, setAside: 0, cost: noCost, expectedCost }]),
+  )
+  const { wrapper } = await open('/assembly')
+  expect(wrapper.find('[data-label="Cost of parts"]').text().replace(/\s+/g, ' ')).toBe('9.00 PLN expected 3.00 PLN per board')
 })
 
 test('builds again with the flow of a chosen run', async () => {
@@ -434,7 +444,7 @@ test('builds again with the flow of a chosen run', async () => {
     if (url === '/api/projects') return json([{ id: 'p', name: 'Station' }])
     if (url === '/api/projects/p') return json({ ...station, plannedQuantity: 0 })
     if (url === '/api/assembly-runs')
-      return json(runs.map(({ id, boards }) => ({ id, projectId: 'p', projectName: 'Station', createdAt: '', boards: boards.length, finished: 0, setAside: 0, cost: noCost })))
+      return json(runs.map(({ id, boards }) => ({ id, projectId: 'p', projectName: 'Station', createdAt: '', boards: boards.length, finished: 0, setAside: 0, cost: noCost, expectedCost: noCost })))
     return json(runs.find((run) => String(url).endsWith(`/${run.id}`)) ?? newRun())
   })
   const { wrapper } = await open('/assembly')

@@ -3,7 +3,9 @@ import { expect, test } from '@playwright/test'
 test('plans a project and lists what to order', async ({ page }) => {
   const id = Date.now()
   const part = await (
-    await page.request.post('/api/parts', { data: { name: `Test part ${id}`, quantityInStock: 5, vendors: [] } })
+    await page.request.post('/api/parts', {
+      data: { name: `Test part ${id}`, quantityInStock: 5, averageCost: 0.5, costCurrency: 'EUR', vendors: [] },
+    })
   ).json()
   const project = await (
     await page.request.post('/api/projects', {
@@ -19,7 +21,9 @@ test('plans a project and lists what to order', async ({ page }) => {
   await row.getByRole('spinbutton').press('Enter')
   await expect(row.getByText('1 part missing for all 4')).toBeVisible()
   const order = page.getByRole('row').filter({ hasText: part.name }).filter({ hasText: project.name }).last()
-  await expect(order.getByRole('cell').last()).toHaveText('3')
+  await expect(order.getByRole('cell').nth(5)).toHaveText('3')
+  await expect(order.getByRole('cell').last()).toHaveText('about 1.50 EUR')
+  await expect(row.getByText('4.00 EUR for all 4')).toBeVisible()
 
   // The plan is still there after a reload.
   await page.reload()
