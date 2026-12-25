@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../App.vue'
-import type { Dashboard, DashboardProject, Part } from '../api'
+import type { Cost, Dashboard, DashboardProject, Part } from '../api'
 import { createAppRouter } from '../router'
 
 const capacitor: Part = {
@@ -11,9 +11,12 @@ const capacitor: Part = {
   vendors: [{ vendorId: 'v', vendorName: 'TME', sku: 'T491', url: 'https://example.com/t491', unitPrice: null, currency: null }],
   substitutes: [],
 }
+const cost = (...amounts: number[]): Cost => ({
+  totals: amounts.map((amount) => ({ amount, currency: 'EUR' })), isEstimated: true, withoutPrice: 0,
+})
 const project = (changes: Partial<DashboardProject>): DashboardProject => ({
   id: 'a', name: 'Weather station', plannedQuantity: 0, lines: 2, linesWithoutPart: 0, buildable: 3,
-  limitedBy: ['Capacitor'], missing: [], sharedShortage: [], substituted: [], ...changes,
+  limitedBy: ['Capacitor'], missing: [], sharedShortage: [], substituted: [], boardCost: cost(), planCost: cost(), ...changes,
 })
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -42,7 +45,7 @@ test('shows how many can be built and what is not counted', async () => {
       project({ id: 'b', name: 'Lamp', buildable: null, linesWithoutPart: 1, limitedBy: [] }),
     ],
     toOrder: [],
-    similar: [],
+    orderCost: cost(), similar: [],
   }))
 
   const [station, lamp] = page.findAll('tbody tr')
@@ -63,8 +66,8 @@ test('saves a plan and shows what to order for it', async () => {
           missing: planned ? [{ partId: 'cap', name: 'Capacitor', needed: 15, available: 10, missing: 5 }] : [],
         }),
       ],
-      toOrder: planned ? [{ part: capacitor, needed: 15, missing: 5, projects: ['Weather station'] }] : [],
-      similar: [],
+      toOrder: planned ? [{ part: capacitor, needed: 15, missing: 5, cost: cost(), projects: ['Weather station'] }] : [],
+      orderCost: cost(), similar: [],
     }),
     () => {
       planned = 5
@@ -87,7 +90,7 @@ test('saves a plan and shows what to order for it', async () => {
 
 test('keeps the number that could not be saved', async () => {
   const page = await open(
-    () => ({ projects: [project({})], toOrder: [], similar: [] }),
+    () => ({ projects: [project({})], toOrder: [], orderCost: cost(), similar: [] }),
     () => json({ errors: { Id: ['This project no longer exists.'] } }, 404),
   )
 
@@ -100,7 +103,7 @@ test('keeps the number that could not be saved', async () => {
 })
 
 test('does not send a number that is not valid', async () => {
-  const page = await open(() => ({ projects: [project({})], toOrder: [], similar: [] }))
+  const page = await open(() => ({ projects: [project({})], toOrder: [], orderCost: cost(), similar: [] }))
 
   await page.find('input').setValue('-1')
   await page.find('input').trigger('change')
@@ -110,7 +113,7 @@ test('does not send a number that is not valid', async () => {
 })
 
 test('invites the user to create a project when there are none', async () => {
-  const page = await open(() => ({ projects: [], toOrder: [], similar: [] }))
+  const page = await open(() => ({ projects: [], toOrder: [], orderCost: cost(), similar: [] }))
 
   expect(page.text()).toContain('No projects yet')
   expect(page.find('main a').attributes('href')).toBe('/projects/new')
@@ -130,7 +133,7 @@ test('offers similar parts for what is missing, and counts them after a click', 
         ),
       ],
       toOrder: [],
-      similar: linked ? [] : [{ missing: needed, similar }],
+      orderCost: cost(), similar: linked ? [] : [{ missing: needed, similar }],
     }),
     () => {
       linked = true
@@ -145,4 +148,20 @@ test('offers similar parts for what is missing, and counts them after a click', 
   expect(fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT')![0]).toBe('/api/parts/cap/substitutes/other')
   expect(page.text()).not.toContain('You may already have these')
   expect(page.text()).toContain('Counts substitutes for CL10A: 0603X (41 in stock).')
+})
+
+test('estimates what boards and orders cost', async () => {
+  const page = await open(() => ({
+    projects: [project({ plannedQuantity: 5, boardCost: { ...cost(1.5), withoutPrice: 1 }, planCost: { ...cost(7.5), withoutPrice: 1 } })],
+    toOrder: [{ part: capacitor, needed: 15, missing: 5, cost: cost(2), projects: ['Weather station'] }],
+    orderCost: cost(2),
+    similar: [],
+  }))
+
+  const estimate = page.find('[data-label="Cost of parts"]').text()
+  expect(estimate).toContain('about 1.50 EUR per board')
+  expect(estimate).toContain('about 7.50 EUR for all 5')
+  expect(estimate).toContain('1 part without a price')
+  expect(page.find('[data-label="Cost"]').text()).toBe('about 2.00 EUR')
+  expect(page.find('.order-cost').text()).toBe('Ordering all of it will cost about 2.00 EUR.')
 })

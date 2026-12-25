@@ -1,13 +1,16 @@
+using Ppi.Application.Assembly;
 using Ppi.Application.Parts;
 using Ppi.Domain;
 
 namespace Ppi.Application.Dashboard;
 
 /// <param name="ToOrder">What is missing to finish every run and build every plan, counting each piece in stock only once.</param>
+/// <param name="OrderCost">What everything to order will probably cost.</param>
 /// <param name="Similar">Parts in stock that could replace a missing one, if the user agrees.</param>
 public sealed record DashboardDto(
     IReadOnlyList<DashboardProjectDto> Projects,
     IReadOnlyList<PartToOrderDto> ToOrder,
+    CostDto OrderCost,
     IReadOnlyList<SimilarPartDto> Similar
 )
 {
@@ -67,6 +70,7 @@ public sealed record DashboardDto(
                     PartDto.From(part),
                     needed,
                     needed - part.PooledStock,
+                    CostDto.From([new(part.Id, needed - part.PooledStock, part.ReorderCost)]),
                     [.. uses.Select(use => use.Project).Distinct().Select(p => p.Name)]
                 );
             })
@@ -86,7 +90,19 @@ public sealed record DashboardDto(
             .Select(id => byId[id])
             .DistinctBy(part => part.PoolId);
 
-        return new(shown, toOrder, [.. missing.SelectMany(part => FindSimilar(part, parts))]);
+        var orderCost = CostDto.From(
+            toOrder.Select(order => new PricedPieces(
+                order.Part.Id,
+                order.Missing,
+                byId[order.Part.Id].ReorderCost
+            ))
+        );
+        return new(
+            shown,
+            toOrder,
+            orderCost,
+            [.. missing.SelectMany(part => FindSimilar(part, parts))]
+        );
     }
 
     private static IEnumerable<SimilarPartDto> FindSimilar(
@@ -140,6 +156,8 @@ public sealed record DashboardDto(
 /// Parts whose own stock isn't enough for the plan, or for one board without a plan, but that have
 /// substitutes in stock. The other numbers count those too.
 /// </param>
+/// <param name="BoardCost">What the parts of one board cost today. Lines without a part aren't counted.</param>
+/// <param name="PlanCost">The same for all boards of the plan. Empty without a plan.</param>
 public sealed record DashboardProjectDto(
     Guid Id,
     string Name,
@@ -150,7 +168,9 @@ public sealed record DashboardProjectDto(
     IReadOnlyList<string> LimitedBy,
     IReadOnlyList<MissingPartDto> Missing,
     IReadOnlyList<string> SharedShortage,
-    IReadOnlyList<SubstitutedPartDto> Substituted
+    IReadOnlyList<SubstitutedPartDto> Substituted,
+    CostDto BoardCost,
+    CostDto PlanCost
 )
 {
     internal static DashboardProjectDto From(
@@ -198,9 +218,24 @@ public sealed record DashboardProjectDto(
                         [.. SubstituteDto.ListFor(use.Part).Where(s => s.QuantityInStock > 0)]
                     ))
                     .Where(part => part.Substitutes.Count > 0),
-            ]
+            ],
+            CostOf(needs, 1),
+            CostOf(needs, project.PlannedQuantity)
         );
     }
+
+    private static CostDto CostOf(IReadOnlyList<PartNeed> needs, int boards) =>
+        CostDto.From(
+            boards == 0
+                ? []
+                : needs
+                    .SelectMany(n => n.Uses)
+                    .Select(use => new PricedPieces(
+                        use.Part.Id,
+                        use.PerBoard * boards,
+                        use.Part.Cost
+                    ))
+        );
 }
 
 public sealed record SubstitutedPartDto(
@@ -221,11 +256,13 @@ public sealed record MissingPartDto(
     long Missing
 );
 
+/// <param name="Cost">What the missing pieces will probably cost.</param>
 /// <param name="Projects">The names of the projects that need the part for a run or a plan.</param>
 public sealed record PartToOrderDto(
     PartDto Part,
     long Needed,
     long Missing,
+    CostDto Cost,
     IReadOnlyList<string> Projects
 );
 

@@ -16,12 +16,16 @@ export function costText({ totals, isEstimated }: Pick<Cost, 'totals' | 'isEstim
 }
 
 /**
- * What each finished board cost, once no board is open any more. Boards that were set aside make the
- * finished ones more expensive. Empty until then.
+ * What each board that wasn't set aside costs once the run is done. Boards that were set aside make the
+ * others more expensive. Empty if there is no such board, or no price.
  */
-export function boardCostText({ boards, finished, setAside, cost }: Omit<AssemblyRunSummary, 'id' | 'projectId' | 'projectName' | 'createdAt'>) {
-  if (!finished || finished + setAside < boards) return ''
-  return costText({ ...cost, totals: cost.totals.map((total) => ({ ...total, amount: total.amount / finished })) })
+export function boardCostText({ boards, setAside, expectedCost }: Pick<AssemblyRunSummary, 'boards' | 'setAside' | 'expectedCost'>) {
+  const good = boards - setAside
+  if (!good) return ''
+  return costText({
+    ...expectedCost,
+    totals: expectedCost.totals.map((total) => ({ ...total, amount: total.amount / good })),
+  })
 }
 
 /** What the server estimates the cost from as long as the user didn't enter a price. */

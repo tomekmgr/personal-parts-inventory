@@ -6,6 +6,7 @@ namespace Ppi.Application.Assembly;
 
 /// <param name="Steps">In mount order.</param>
 /// <param name="Cost">What the parts cost that were placed so far, also on boards that were set aside.</param>
+/// <param name="ExpectedCost">The same, plus today's cost of the parts that the run still has to place.</param>
 public sealed record AssemblyRunDto(
     Guid Id,
     Guid ProjectId,
@@ -13,7 +14,8 @@ public sealed record AssemblyRunDto(
     DateTimeOffset CreatedAt,
     IReadOnlyList<AssemblyBoardDto> Boards,
     IReadOnlyList<AssemblyStepDto> Steps,
-    CostDto Cost
+    CostDto Cost,
+    CostDto ExpectedCost
 )
 {
     public static AssemblyRunDto From(AssemblyRun run) =>
@@ -28,7 +30,7 @@ public sealed record AssemblyRunDto(
                     .Select(b => new AssemblyBoardDto(
                         b.Number,
                         b.Status,
-                        CostDto.From(PlacedPieces(run, b.Number))
+                        CostDto.From(run.PlacedPieces(b.Number))
                     )),
             ],
             [
@@ -45,13 +47,8 @@ public sealed record AssemblyRunDto(
                         [.. s.Placements.Select(p => p.Board).Order()]
                     )),
             ],
-            CostDto.From(PlacedPieces(run))
-        );
-
-    private static IEnumerable<PlacedPieces> PlacedPieces(AssemblyRun run, int? board = null) =>
-        run.Steps.SelectMany(s =>
-            s.Placements.Where(p => board is null || p.Board == board)
-                .Select(p => new PlacedPieces(s.Id, s.Quantity, p.Cost))
+            CostDto.From(run.PlacedPieces()),
+            CostDto.From(run.AllPieces())
         );
 }
 
@@ -102,6 +99,7 @@ public sealed record AssemblyPartDto(
 /// <param name="Finished">How many boards have every step done.</param>
 /// <param name="SetAside">How many boards were set aside.</param>
 /// <param name="Cost">What the parts cost that were placed so far, also on boards that were set aside.</param>
+/// <param name="ExpectedCost">The same, plus today's cost of the parts that the run still has to place.</param>
 public sealed record AssemblyRunSummaryDto(
     Guid Id,
     Guid ProjectId,
@@ -110,8 +108,25 @@ public sealed record AssemblyRunSummaryDto(
     int Boards,
     int Finished,
     int SetAside,
-    CostDto Cost
-);
+    CostDto Cost,
+    CostDto ExpectedCost
+)
+{
+    public static AssemblyRunSummaryDto From(AssemblyRun run) =>
+        new(
+            run.Id,
+            run.ProjectId,
+            run.Project.Name,
+            run.CreatedAt,
+            run.Boards.Count,
+            run.Boards.Count(b =>
+                b.Status != BoardStatus.SetAside && run.Steps.All(s => s.IsPlacedOn(b.Number))
+            ),
+            run.Boards.Count(b => b.Status == BoardStatus.SetAside),
+            CostDto.From(run.PlacedPieces()),
+            CostDto.From(run.AllPieces())
+        );
+}
 
 /// <param name="Data">Null if the run has no picture of its board.</param>
 public sealed record DrawingDto(string? Data);

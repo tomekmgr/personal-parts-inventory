@@ -90,17 +90,12 @@ const stages = computed(() => [
   { id: 'Bottom' as const, name: 'Bottom side', progress: `${boardsDone('Bottom')} of ${active.value.length} done` },
 ])
 
-const isFinished = (number: number) => !openSteps(number, 'Top').length && !openSteps(number, 'Bottom').length
-const boardCost = computed(() =>
-  run.value
-    ? boardCostText({
-        boards: run.value.boards.length,
-        finished: active.value.filter(isFinished).length,
-        setAside: run.value.boards.length - active.value.length,
-        cost: run.value.cost,
-      })
-    : '',
-)
+const allPlaced = computed(() => boardsDone('Top') === active.value.length && boardsDone('Bottom') === active.value.length)
+const boardCost = computed(() => {
+  if (!run.value) return ''
+  const { boards, expectedCost } = run.value
+  return boardCostText({ boards: boards.length, setAside: boards.length - active.value.length, expectedCost })
+})
 
 /** Selects the first board and step that are open, starting at the current ones. */
 function selectOpen() {
@@ -362,14 +357,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   </div>
 
   <template v-if="run">
-    <p v-if="run.cost.totals.length || run.cost.stepsWithoutPrice" class="cost">
-      <template v-if="run.cost.totals.length">
-        Parts placed so far cost <strong>{{ costText(run.cost) }}</strong
-        ><template v-if="boardCost">, {{ boardCost }} per finished board</template>.
+    <p v-if="run.expectedCost.totals.length || run.expectedCost.withoutPrice" class="cost">
+      <template v-if="run.expectedCost.totals.length">
+        {{ allPlaced ? 'The parts cost' : 'Expected cost of parts:' }} <strong>{{ costText(run.expectedCost) }}</strong
+        ><template v-if="boardCost">, {{ boardCost }} per board</template>.
+        <template v-if="!allPlaced && run.cost.totals.length">Placed so far: {{ costText(run.cost) }}.</template>
       </template>
-      <span v-if="run.cost.stepsWithoutPrice" class="muted">
-        {{ run.cost.stepsWithoutPrice }} {{ run.cost.stepsWithoutPrice === 1 ? 'step has parts' : 'steps have parts' }}
-        without a price, so {{ run.cost.stepsWithoutPrice === 1 ? "it isn't" : "they aren't" }} counted.
+      <span v-if="run.expectedCost.withoutPrice" class="muted">
+        {{ run.expectedCost.withoutPrice }}
+        {{ run.expectedCost.withoutPrice === 1 ? 'step has parts' : 'steps have parts' }} without a price, so
+        {{ run.expectedCost.withoutPrice === 1 ? "it isn't" : "they aren't" }} counted.
       </span>
     </p>
     <div class="choices" role="group" aria-label="Session">

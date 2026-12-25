@@ -44,6 +44,7 @@ function progress({ boards, finished, setAside }: AssemblyRunSummary) {
   return setAside ? `${done}, ${setAside} set aside` : done
 }
 
+const isOpen = (run: AssemblyRunSummary) => run.finished + run.setAside < run.boards
 const dateOf = (run: AssemblyRunSummary) => new Date(run.createdAt).toLocaleDateString()
 
 onMounted(load)
@@ -77,11 +78,12 @@ onMounted(load)
         </td>
         <td data-label="Boards">{{ progress(run) }}</td>
         <td data-label="Cost of parts">
-          <template v-if="run.cost.totals.length">
-            {{ costText(run.cost) }}
-            <span v-if="boardCostText(run)" class="more">{{ boardCostText(run) }} per finished board</span>
+          <template v-if="run.expectedCost.totals.length">
+            {{ costText(run.expectedCost) }}{{ isOpen(run) ? ' expected' : '' }}
+            <span v-if="boardCostText(run)" class="more">{{ boardCostText(run) }} per board</span>
+            <span v-if="isOpen(run) && run.cost.totals.length" class="more">{{ costText(run.cost) }} placed so far</span>
           </template>
-          <span v-if="run.cost.stepsWithoutPrice" class="more">Some parts have no price</span>
+          <span v-if="run.expectedCost.withoutPrice" class="more">Some parts have no price</span>
         </td>
         <td data-label="Started">{{ dateOf(run) }}</td>
         <td class="actions">

@@ -105,7 +105,7 @@ You can enter a price:
 
 Without a price, the cost is an estimate, and the app says **about**. It uses the average cost, or else the price of the part's first vendor. For parts imported from TME, that is the price for the smallest amount, which is usually higher than what you paid. Builds from before you had this feature are estimated in the same way.
 
-The **Assembly** page lists what the parts of each run cost, and the cost per finished board once every board is finished or set aside. Boards that were set aside count towards that, because their parts are used up. Pieces that you lost don't count.
+The **Assembly** page lists what the parts of each run cost, in total and per board. While a run is open, this is the **expected** cost: what you placed so far, plus today's cost of what is still to place. Boards that were set aside count towards that, because their parts are used up. Pieces that you lost don't count.
 
 The app doesn't convert currencies. While you have pieces in stock, enter new prices for that part in the same currency. Decide whether you enter prices with or without VAT, and always do the same.
 
@@ -159,7 +159,8 @@ The dashboard is the first page of the app.
 - **Can build** says how many boards of a project your stock is enough for, if no other project uses it. Parts that you haven't chosen yet aren't counted.
 - **Plan to build** is how many you want to build from now on. The app saves it when you leave the field or press Enter.
 - **Missing** lists what the plan still needs. Without a plan, it lists what one board needs.
-- **Parts to order** adds up what all your plans need, minus your stock.
+- **Cost of parts** is what the parts of one board cost, and of all the boards you plan, at the average you paid. Without that, it uses the vendor's price.
+- **Parts to order** adds up what all your plans need, minus your stock. It also estimates the cost of the order, at the vendor's price if there is one.
 
 A plan doesn't reserve parts or change your stock. To build something, start an assembly run. It lowers the plan, and takes the parts out of stock as you place them.
 
