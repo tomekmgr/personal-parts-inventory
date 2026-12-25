@@ -23,6 +23,34 @@ public sealed class ReceivedBagTests
         );
     }
 
+    [Fact]
+    public void CreateFromInvoice_records_the_item_and_keeps_the_location()
+    {
+        var part = CreatePart(20);
+
+        var received = ReceivedBag
+            .CreateFromInvoice(part, " 77 ", "3", "ABC", "1", 100, " ", Now, 0.5m, "PLN")
+            .Value;
+
+        Assert.Equal((120, "Drawer 3"), (part.QuantityInStock, part.Location));
+        Assert.Equal(
+            ("77/3", "1", 100),
+            (received.InvoiceLine, received.OrderNumber, received.Quantity)
+        );
+        Assert.Equal(0.5m, Assert.Single(part.Purchases).UnitPrice);
+    }
+
+    [Fact]
+    public void CreateFromInvoice_changes_nothing_without_an_invoice_number()
+    {
+        var part = CreatePart(20);
+
+        var received = ReceivedBag.CreateFromInvoice(part, null, "3", "ABC", "1", 100, null, Now);
+
+        Assert.Equal(ReceivedBagErrors.InvoiceRequired, received.FirstError);
+        Assert.Equal(20, part.QuantityInStock);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(0)]

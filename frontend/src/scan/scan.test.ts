@@ -85,7 +85,7 @@ test('warns about a bag that was added before', async () => {
   const existing = { id: '1', name: 'Capacitor', quantityInStock: 100, location: 'Drawer 3', costCurrency: 'PLN', vendors: [] } as unknown as ScannedBag['existing']
   fetchMock.mockImplementation(async (url) =>
     url === '/api/bags/read'
-      ? json(scanned({ existing, newPart: null, receivedBefore: [{ quantity: 100, receivedAt: '2026-01-02T03:04:05Z' }] }))
+      ? json(scanned({ existing, newPart: null, receivedBefore: [{ quantity: 100, receivedAt: '2026-01-02T03:04:05Z', fromInvoice: false }] }))
       : json({ ...existing, quantityInStock: 200 }),
   )
   const { page, choosePhoto } = await open()

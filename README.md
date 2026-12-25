@@ -4,9 +4,7 @@ An app to keep track of your electronic components: what you have, how many, whe
 
 You run it on your own computer or home server with Docker. Your data stays in a Postgres database next to the app.
 
-**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number, or scan the QR codes on TME bags with your phone. Create projects from a KiCad bill of materials. See how many of each project you can build, and what to order for the number you plan. Count similar parts as substitutes, such as the same capacitor from another maker. Build the boards step by step while the stock goes down.
-
-**Planned:** stock updates from vendor invoices.
+**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number, import your TME invoices, or scan the QR codes on TME bags with your phone. Create projects from a KiCad bill of materials. See how many of each project you can build, and what to order for the number you plan. Count similar parts as substitutes, such as the same capacitor from another maker. Build the boards step by step while the stock goes down.
 
 ## Run it
 
@@ -124,6 +122,19 @@ You need your own free TME API key. [TME explains how to get one](https://develo
    ```
 
 3. Check what was found, set the quantities and locations, and import. Parts that are already in your inventory are left out.
+
+### Import TME invoices
+
+Add what you ordered to the stock, with the prices you paid.
+
+1. On TME's website, set the language to English. Open the list of invoices in your account, and download it as a CSV file. It can hold several invoices.
+2. On the parts list, choose **Import invoices** and select the file. Delivery costs are left out.
+3. Untick what you don't want to add, and change the number of pieces if you already used some. Items that you imported before don't show up again.
+4. The file's prices include VAT. TME's prices in the rest of the app don't. To count costs without VAT, enter your rate.
+
+Some items start unticked, because their pieces may be in your stock already: you scanned a bag from the same order, or the invoice is older than the part in your inventory. If you scan a bag after you imported its invoice, the app warns you.
+
+New parts get their details from TME, if you saved a TME key in **Settings**. Without a key, they get what the file says.
 
 ### Create a project from a KiCad BOM
 

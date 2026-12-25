@@ -24,9 +24,9 @@ public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
         var receivedBefore = label.OrderNumber is null
             ? []
             : await db
-                .ReceivedBags.Where(b => b.OrderNumber == label.OrderNumber && b.Sku == label.Sku)
+                .ReceivedBags.OfOrder(label.OrderNumber, label.Order!, label.Sku)
                 .OrderByDescending(b => b.ReceivedAt)
-                .Select(b => new ReceivedBagDto(b.Quantity, b.ReceivedAt))
+                .Select(b => new ReceivedBagDto(b.Quantity, b.ReceivedAt, b.InvoiceLine != null))
                 .ToListAsync(ct);
 
         if (await FindPartAsync(label.Sku, label.ManufacturerPartNumber, ct) is { } existing)
@@ -61,34 +61,10 @@ public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
     private static BagPriceDto? PriceOf(SourcePrices? prices, BagLabel label) =>
         prices?.For(label.Quantity ?? 1) is { } amount ? new(amount, prices.Currency) : null;
 
-    /// <summary>Finds a part by the TME symbol first, because different makers can use the same part number.</summary>
-    private async Task<PartDto?> FindPartAsync(string sku, string number, CancellationToken ct)
-    {
-        var symbol = sku.ToUpperInvariant();
-        var normalized = Part.NormalizeNumber(number);
-        var found = await db
-            .Parts.AsNoTrackingWithIdentityResolution()
-            .IncludeSubstitutes()
-            .Include(p => p.Vendors)
-                .ThenInclude(v => v.Vendor)
-            .Where(p =>
-                p.ManufacturerPartNumber!.ToUpper() == normalized
-                || p.Vendors.Any(v =>
-                    v.Vendor.NormalizedName == "TME" && v.Sku!.ToUpper() == symbol
-                )
-            )
-            .OrderBy(p => p.CreatedAt)
-            .ThenBy(p => p.Id)
-            .ToListAsync(ct);
-        var part =
-            found.Find(p =>
-                p.Vendors.Any(v =>
-                    v.Vendor.NormalizedName == "TME"
-                    && string.Equals(v.Sku, symbol, StringComparison.OrdinalIgnoreCase)
-                )
-            ) ?? found.FirstOrDefault();
-        return part is null ? null : PartDto.From(part);
-    }
+    private async Task<PartDto?> FindPartAsync(string sku, string number, CancellationToken ct) =>
+        (await db.LoadTmePartsAsync([sku], [number], ct)).PickTmePart(sku, number) is { } part
+            ? PartDto.From(part)
+            : null;
 
     private async Task<(PartInput Part, SourcePrices? Prices, string? Problem)> AskTmeAsync(
         BagLabel label,

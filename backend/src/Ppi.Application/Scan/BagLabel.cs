@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using ErrorOr;
 using Ppi.Application.Parts;
@@ -18,6 +19,10 @@ public sealed partial record BagLabel(
     string? Url
 )
 {
+    /// <summary>The order without its line, such as "12345678". Null if the label doesn't say.</summary>
+    [JsonIgnore]
+    public string? Order => OrderNumber?.Split('/')[0];
+
     public static ErrorOr<BagLabel> Read(string? text)
     {
         var fields = Field()
