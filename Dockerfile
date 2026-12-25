@@ -17,6 +17,8 @@ COPY backend/src/ src/
 RUN dotnet publish src/Ppi.Api --no-restore -c Release -o /app -p:CSharpier_Bypass=true
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
+# Npgsql loads GSSAPI for Kerberos auth; without it, it logs an error at startup.
+RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=backend /app ./
 COPY --from=frontend /src/dist ./wwwroot

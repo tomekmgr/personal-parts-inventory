@@ -8,8 +8,7 @@ services:
     ports:
       - "127.0.0.1:${PPI_PORT:-8080}:8080"
     environment:
-      # GSS (Kerberos) encryption is off because the app's image doesn't have the library for it, and logs an error without this.
-      ConnectionStrings__Ppi: Host=db;Database=ppi;Username=ppi;Password=ppi;GSS Encryption Mode=Disable
+      ConnectionStrings__Ppi: Host=db;Database=ppi;Username=ppi;Password=ppi
     depends_on:
       db:
         condition: service_healthy
