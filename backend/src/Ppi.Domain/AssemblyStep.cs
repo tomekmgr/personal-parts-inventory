@@ -105,7 +105,7 @@ public sealed class AssemblyStep
     {
         if (_placements.Find(p => p.Board == board) is { } placement)
         {
-            placement.Part?.PutBack(placement.Taken, now);
+            placement.Part?.PutBack(placement.Taken, placement.Cost, now);
             _placements.Remove(placement);
         }
     }

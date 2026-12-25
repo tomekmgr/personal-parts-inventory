@@ -13,8 +13,9 @@ const scanned = (changes: Partial<ScannedBag> = {}) =>
   ({
     label: { sku: 'A1', manufacturerPartNumber: 'A1', manufacturer: 'WALSIN', orderNumber: '1/3', quantity: 100, url: null },
     existing: null,
-    newPart: { name: 'Capacitor', manufacturerPartNumber: 'A1', manufacturer: 'WALSIN' },
+    newPart: { name: 'Capacitor', manufacturerPartNumber: 'A1', manufacturer: 'WALSIN', vendors: [] },
     receivedBefore: [],
+    price: { amount: 0.0123, currency: 'EUR' },
     problem: null,
     ...changes,
   }) as ScannedBag
@@ -59,7 +60,9 @@ test('adds a new part from a photo, with the quantity and location', async () =>
 
   await choosePhoto()
   expect(page.text()).toContain('This part is new')
-  const [quantity, used, location] = page.findAll('form input')
+  const [quantity, used, price, , location] = page.findAll('form input')
+  expect((price!.element as HTMLInputElement).value).toBe('0.0123')
+  expect(page.find('#price-help').text()).toContain("TME's price today for 100 pieces")
   expect((quantity!.element as HTMLInputElement).value).toBe('100')
   await used!.setValue(5)
   expect(page.find('form button').text()).toBe('Add 95 to stock')
@@ -69,14 +72,17 @@ test('adds a new part from a photo, with the quantity and location', async () =>
   await flushPromises()
 
   expect(sent()).toEqual([
-    { text: label, partId: null, newPart: scanned().newPart, quantity: 90, location: 'Drawer 3', again: false },
+    {
+      text: label, partId: null, newPart: scanned().newPart, quantity: 90, location: 'Drawer 3',
+      unitPrice: 0.0123, currency: 'EUR', again: false,
+    },
   ])
   expect(page.find('form').exists()).toBe(false)
   expect(page.text()).toContain('+90')
 })
 
 test('warns about a bag that was added before', async () => {
-  const existing = { id: '1', name: 'Capacitor', quantityInStock: 100, location: 'Drawer 3' } as ScannedBag['existing']
+  const existing = { id: '1', name: 'Capacitor', quantityInStock: 100, location: 'Drawer 3', costCurrency: 'PLN', vendors: [] } as unknown as ScannedBag['existing']
   fetchMock.mockImplementation(async (url) =>
     url === '/api/bags/read'
       ? json(scanned({ existing, newPart: null, receivedBefore: [{ quantity: 100, receivedAt: '2026-01-02T03:04:05Z' }] }))
@@ -92,7 +98,8 @@ test('warns about a bag that was added before', async () => {
   await choosePhoto()
   await page.find('form').trigger('submit')
   await flushPromises()
-  expect(sent()[0]).toMatchObject({ partId: '1', location: 'Drawer 3', again: true })
+  // The part's cost is in PLN, so TME's price in EUR isn't suggested.
+  expect(sent()[0]).toMatchObject({ partId: '1', location: 'Drawer 3', unitPrice: null, currency: null, again: true })
 })
 
 test('says when a photo has no code or the code is something else', async () => {

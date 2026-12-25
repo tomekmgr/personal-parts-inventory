@@ -24,6 +24,9 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
     // TME allows 2 requests a second for prices, and 10 for everything else.
     private static readonly TimeSpan PriceInterval = TimeSpan.FromMilliseconds(550);
 
+    // A price is only a suggestion while the user scans a bag, so don't keep them waiting for it.
+    private static readonly TimeSpan PriceTimeout = TimeSpan.FromSeconds(4);
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
@@ -31,6 +34,73 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
 
     public async Task<ErrorOr<IReadOnlyList<SourcePart>>> FindAsync(
         IReadOnlyList<string> numbers,
+        CancellationToken ct
+    )
+    {
+        return await AskAsync<IReadOnlyList<SourcePart>>(
+            async token =>
+            {
+                var found = await FindProductsAsync("mpns[]", numbers, token);
+                var foundNumbers = found.Select(f => f.Number).ToHashSet();
+                var rest = numbers.Where(n => !foundNumbers.Contains(n)).ToList();
+                found.AddRange(await FindProductsAsync("symbols[]", rest, token));
+
+                var symbols = found.Select(f => f.Product.Symbol).Distinct().ToList();
+                var packages = await GetPackagesAsync(symbols, token);
+                var prices = await GetPricesAsync(symbols, token);
+                return found.ConvertAll(f =>
+                {
+                    var offer = ToPrices(prices.GetValueOrDefault(f.Product.Symbol));
+                    var part = ToPart(
+                        f.Product,
+                        packages.GetValueOrDefault(f.Product.Symbol),
+                        offer
+                    );
+                    return new SourcePart(f.Number, part, offer);
+                });
+            },
+            Timeout.InfiniteTimeSpan,
+            ct
+        );
+    }
+
+    public Task<ErrorOr<SourcePrices?>> FindPricesAsync(string symbol, CancellationToken ct) =>
+        AskAsync(
+            async token =>
+                ToPrices((await GetPricesAsync([symbol], token)).Values.FirstOrDefault()),
+            PriceTimeout,
+            ct
+        );
+
+    public Task<ErrorOr<IReadOnlyDictionary<string, SourcePrices>>> FindPricesAsync(
+        IReadOnlyList<string> symbols,
+        CancellationToken ct
+    ) =>
+        AskAsync<IReadOnlyDictionary<string, SourcePrices>>(
+            async token =>
+            {
+                // Users can enter symbols too, so only ask for prices of those that TME knows.
+                var found = await FindProductsAsync("symbols[]", symbols, token);
+                var known = found.Select(f => f.Product.Symbol).Distinct().ToList();
+                Dictionary<string, SourcePrices> prices = [];
+                foreach (var (symbol, offer) in await GetPricesAsync(known, token))
+                {
+                    if (ToPrices(offer) is { } knownPrices)
+                    {
+                        prices[symbol.ToUpperInvariant()] = knownPrices;
+                    }
+                }
+
+                return prices;
+            },
+            Timeout.InfiniteTimeSpan,
+            ct
+        );
+
+    /// <summary>Signs in and asks TME something, or says why that didn't work.</summary>
+    private async Task<ErrorOr<T>> AskAsync<T>(
+        Func<CancellationToken, Task<T>> ask,
+        TimeSpan timeout,
         CancellationToken ct
     )
     {
@@ -42,31 +112,17 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
             return ImportErrors.KeyMissing;
         }
 
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limited.CancelAfter(timeout);
         try
         {
-            if (await SignInAsync(key, ct) is not { } accessToken)
+            if (await SignInAsync(key, limited.Token) is not { } accessToken)
             {
                 return ImportErrors.KeyRejected;
             }
 
             http.DefaultRequestHeaders.Authorization = new("Bearer", accessToken);
-
-            var found = await FindProductsAsync("mpns[]", numbers, ct);
-            var foundNumbers = found.Select(f => f.Number).ToHashSet();
-            var rest = numbers.Where(n => !foundNumbers.Contains(n)).ToList();
-            found.AddRange(await FindProductsAsync("symbols[]", rest, ct));
-
-            var symbols = found.Select(f => f.Product.Symbol).Distinct().ToList();
-            var packages = await GetPackagesAsync(symbols, ct);
-            var prices = await GetPricesAsync(symbols, ct);
-            return found.ConvertAll(f => new SourcePart(
-                f.Number,
-                ToPart(
-                    f.Product,
-                    packages.GetValueOrDefault(f.Product.Symbol),
-                    prices.GetValueOrDefault(f.Product.Symbol)
-                )
-            ));
+            return await ask(limited.Token);
         }
         catch (HttpRequestException error)
         {
@@ -250,10 +306,15 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
             ?? throw new JsonException("The answer is empty.");
     }
 
-    private static PartInput ToPart(TmeProduct product, string? package, TmePrices? prices)
+    private static SourcePrices? ToPrices(TmePrices? prices) =>
+        prices is { Currency: { } currency, Elements: { Count: > 0 } elements }
+            ? new(currency, [.. elements.Select(e => new PriceBreak(e.Amount, e.Price))])
+            : null;
+
+    private static PartInput ToPart(TmeProduct product, string? package, SourcePrices? prices)
     {
         // The price for the smallest amount that TME sells.
-        var price = prices?.Elements?.MinBy(p => p.Amount)?.Price;
+        var price = prices?.For(1);
         return new PartInput
         {
             Name = Shorten(product.Description, PartLimits.Name) ?? product.Symbol,

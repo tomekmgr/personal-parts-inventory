@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { deleteRun, listRuns, messagesOf, type AssemblyRunSummary } from '../api'
+import { boardCostText, costText } from '../cost'
 
 const runs = ref<AssemblyRunSummary[] | null>(null)
 const errors = ref<string[]>([])
@@ -64,6 +65,7 @@ onMounted(load)
       <tr>
         <th scope="col">Project</th>
         <th scope="col">Boards</th>
+        <th scope="col">Cost of parts</th>
         <th scope="col">Started</th>
         <th scope="col"><span class="visually-hidden">Actions</span></th>
       </tr>
@@ -74,6 +76,13 @@ onMounted(load)
           <RouterLink :to="`/assembly/${run.id}`">{{ run.projectName }}</RouterLink>
         </td>
         <td data-label="Boards">{{ progress(run) }}</td>
+        <td data-label="Cost of parts">
+          <template v-if="run.cost.totals.length">
+            {{ costText(run.cost) }}
+            <span v-if="boardCostText(run)" class="more">{{ boardCostText(run) }} per finished board</span>
+          </template>
+          <span v-if="run.cost.stepsWithoutPrice" class="more">Some parts have no price</span>
+        </td>
         <td data-label="Started">{{ dateOf(run) }}</td>
         <td class="actions">
           <RouterLink

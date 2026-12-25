@@ -26,13 +26,16 @@ public sealed class ReceivedBag
     /// Adds the bag's pieces to the part's stock and puts the part at the location,
     /// or changes nothing and returns every rule that the values break.
     /// </summary>
+    /// <param name="unitPrice">What one piece cost, or null if the user doesn't know.</param>
     public static ErrorOr<ReceivedBag> Create(
         Part part,
         string? sku,
         string? orderNumber,
         int? quantity,
         string? location,
-        DateTimeOffset now
+        DateTimeOffset now,
+        decimal? unitPrice = null,
+        string? currency = null
     )
     {
         var cleanSku = Text.Clean(sku);
@@ -57,7 +60,7 @@ public sealed class ReceivedBag
             return errors;
         }
 
-        var received = part.Receive(quantity, location, now);
+        var received = part.Receive(quantity, location, unitPrice, currency, now);
         return received.IsError
             ? received.Errors
             : new ReceivedBag

@@ -2,6 +2,8 @@ using Ppi.Domain;
 
 namespace Ppi.Application.Parts;
 
+/// <param name="AverageCost">What one piece in stock cost. Null if the user never entered a price.</param>
+/// <param name="CostIsEstimated">Whether the average also counts pieces whose price the user didn't enter.</param>
 public sealed record PartDto(
     Guid Id,
     string Name,
@@ -13,6 +15,9 @@ public sealed record PartDto(
     string? Notes,
     int QuantityInStock,
     bool NeedsCount,
+    decimal? AverageCost,
+    string? CostCurrency,
+    bool CostIsEstimated,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     IReadOnlyList<PartVendorDto> Vendors,
@@ -31,6 +36,9 @@ public sealed record PartDto(
             part.Notes,
             part.QuantityInStock,
             part.NeedsCount,
+            part.AverageCost,
+            part.CostCurrency,
+            part.CostIsEstimated,
             part.CreatedAt,
             part.UpdatedAt,
             [

@@ -148,6 +148,65 @@ public sealed class PartsController(IDispatcher dispatcher) : ControllerBase
         return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
     }
 
+    /// <summary>Asks TME for today's prices, without saving them.</summary>
+    [HttpGet("tme-prices")]
+    public async Task<ActionResult<List<PartPriceDto>>> ListTmePrices(
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchQueryAsync(
+            new ListTmePricesQuery(),
+            cancellationToken
+        );
+        return result.Match<ActionResult<List<PartPriceDto>>>(
+            prices => prices,
+            errors => errors.ToProblem()
+        );
+    }
+
+    /// <summary>Corrects the average cost of several parts, without touching their stock.</summary>
+    [HttpPut("costs")]
+    public async Task<IActionResult> CorrectCosts(
+        CorrectCostsCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(command, cancellationToken);
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
+
+    /// <summary>Lists what was paid for a part, newest first.</summary>
+    [HttpGet("{id:guid}/purchases")]
+    public async Task<ActionResult<List<PurchaseDto>>> ListPurchases(
+        Guid id,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchQueryAsync(
+            new ListPurchasesQuery(id),
+            cancellationToken
+        );
+        return result.Match<ActionResult<List<PurchaseDto>>>(
+            purchases => purchases,
+            errors => errors.ToProblem()
+        );
+    }
+
+    /// <summary>Adds pieces to the stock, and their price to the average cost.</summary>
+    [HttpPost("{id:guid}/purchases")]
+    public async Task<ActionResult<PartDto>> Buy(
+        Guid id,
+        PurchaseInput input,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new BuyPartCommand(id, input),
+            cancellationToken
+        );
+        return result.Match<ActionResult<PartDto>>(part => part, errors => errors.ToProblem());
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {

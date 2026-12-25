@@ -93,6 +93,24 @@ A part that you don't have yet is added with its details from TME, if you saved 
 
 The live camera needs HTTPS. Without it, take a photo of the label instead.
 
+### Track what your builds cost
+
+The app keeps one average cost per piece for each part. When you add pieces and say what they cost, it averages their price with the cost of those in stock. An assembly run keeps the cost that each part had when you placed it, so later prices don't change what a build cost.
+
+You can enter a price:
+
+- when you scan a bag. The app suggests TME's price of today for that many pieces, if you saved a TME key. Change it if you paid something else.
+- when you import parts from TME.
+- on the page of a part, under **Add bought pieces**. This also adds the pieces to your stock.
+- on the parts list, under **Prices**, for all parts that you already have. It can fill the empty ones with TME's prices of today. Check them, then save.
+- on the page of a part, as **Average cost per piece**, to correct it.
+
+Without a price, the cost is an estimate, and the app says **about**. It uses the average cost, or else the price of the part's first vendor. For parts imported from TME, that is the price for the smallest amount, which is usually higher than what you paid. Builds from before you had this feature are estimated in the same way.
+
+The **Assembly** page lists what the parts of each run cost, and the cost per finished board once every board is finished or set aside. Boards that were set aside count towards that, because their parts are used up. Pieces that you lost don't count.
+
+The app doesn't convert currencies. While you have pieces in stock, enter new prices for that part in the same currency. Decide whether you enter prices with or without VAT, and always do the same.
+
 ### Import parts from TME
 
 You need your own free TME API key. [TME explains how to get one](https://developers.tme.eu/en/how-to-start). It consists of a token and an application secret.

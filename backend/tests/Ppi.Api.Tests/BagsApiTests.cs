@@ -42,6 +42,7 @@ public sealed class BagsApiTests(ApiFixture api) : IAsyncLifetime
         Assert.Null(scanned.Problem);
         Assert.Equal(100, scanned.Label.Quantity);
         Assert.Equal(0.0123m, scanned.NewPart!.Vendors![0]!.UnitPrice);
+        Assert.Equal(new(0.0123m, "EUR"), scanned.Price);
 
         var added = await ReceiveAsync(new(Label, null, scanned.NewPart, 100, "Drawer 3"));
         Assert.Equal(100, added.QuantityInStock);
@@ -51,6 +52,9 @@ public sealed class BagsApiTests(ApiFixture api) : IAsyncLifetime
         var again = await ReadAsync(next);
         Assert.Equal(added.Id, again.Existing!.Id);
         Assert.Null(again.NewPart);
+        Assert.Equal(new(0.0123m, "EUR"), again.Price);
+        var reel = await ReadAsync(next.Replace("QTY:100", "QTY:5000"));
+        Assert.Equal(new(0.0071m, "EUR"), reel.Price);
         Assert.Empty(again.ReceivedBefore);
         var more = await ReceiveAsync(new(next, added.Id, null, 40, "Drawer 4"));
         Assert.Equal((added.Id, 140, "Drawer 4"), (more.Id, more.QuantityInStock, more.Location));
@@ -72,6 +76,46 @@ public sealed class BagsApiTests(ApiFixture api) : IAsyncLifetime
         // The part's bags go with it.
         (await _client.DeleteAsync($"/api/parts/{part.Id}", Cancel)).EnsureSuccessStatusCode();
         Assert.Empty((await ReadAsync(Label)).ReceivedBefore);
+    }
+
+    [Fact]
+    public async Task Averages_the_price_of_each_bag()
+    {
+        ReceiveBagCommand command = new(Label, null, null, 100, null);
+        var part = await ReceiveAsync(command with { UnitPrice = 0.02m, Currency = "eur" });
+        Assert.Equal(
+            (0.02m, "EUR", false),
+            (part.AverageCost, part.CostCurrency, part.CostIsEstimated)
+        );
+
+        part = await ReceiveAsync(
+            command with
+            {
+                Quantity = 300,
+                Again = true,
+                UnitPrice = 0.01m,
+                Currency = "EUR",
+            }
+        );
+        Assert.Equal((0.0125m, false), (part.AverageCost, part.CostIsEstimated));
+
+        // Nobody said what this one cost, so it counts at the average.
+        api.Tme.Failure = HttpStatusCode.InternalServerError;
+        Assert.Null((await ReadAsync(Label)).Price);
+        part = await ReceiveAsync(command with { Again = true });
+        Assert.Equal(
+            (500, 0.0125m, true),
+            (part.QuantityInStock, part.AverageCost, part.CostIsEstimated)
+        );
+
+        var purchases = await _client.GetFromJsonAsync<List<PurchaseDto>>(
+            $"/api/parts/{part.Id}/purchases",
+            Cancel
+        );
+        Assert.Equal(
+            [(300, 0.01m), (100, 0.02m)],
+            purchases!.Select(p => (p.Quantity, p.UnitPrice))
+        );
     }
 
     [Fact]

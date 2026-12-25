@@ -16,6 +16,9 @@ const timer: Part = {
   notes: null,
   quantityInStock: 12,
   needsCount: false,
+  averageCost: null,
+  costCurrency: null,
+  costIsEstimated: false,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
   vendors: [
@@ -32,7 +35,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 function serve(answers: Record<string, () => Response>) {
   fetchMock.mockImplementation(async (url, init) => {
     const key = `${init?.method ?? 'GET'} ${String(url).split('?')[0]}`
-    const answer = answers[key] ?? { 'GET /api/vendors': () => json([]), 'GET /api/parts/similar': () => json([]) }[key]
+    const answer = answers[key] ?? { 'GET /api/vendors': () => json([]), 'GET /api/parts/similar': () => json([]), 'GET /api/parts/1/purchases': () => json([]) }[key]
     if (!answer) throw new Error(`Unexpected request: ${key}`)
     return answer()
   })
@@ -130,9 +133,62 @@ test('edits a part, keeping what was not changed', async () => {
   await page.find('form').trigger('submit')
   await flushPromises()
 
-  const { id, needsCount, createdAt, updatedAt, substitutes, vendors, ...unchanged } = timer
+  const { id, needsCount, costIsEstimated, createdAt, updatedAt, substitutes, vendors, ...unchanged } = timer
   const { vendorId, ...mouser } = vendors[0]!
   expect(sentBody('PUT')).toEqual({ ...unchanged, quantityInStock: 7, vendors: [mouser] })
+})
+
+test('adds bought pieces, and shows the new stock and average cost', async () => {
+  const purchases: object[] = []
+  serve({
+    'GET /api/parts/1': () => json(timer),
+    'GET /api/parts/1/purchases': () => json(purchases),
+    'POST /api/parts/1/purchases': () => {
+      purchases.push({ id: 'a', quantity: 8, unitPrice: 0.3, currency: 'EUR', addedAt: '2026-01-02T00:00:00Z' })
+      return json({ ...timer, quantityInStock: 20, averageCost: 0.378, costCurrency: 'EUR', costIsEstimated: true })
+    },
+  })
+  const { page, field } = await open('/parts/1')
+  expect(page.find('#cost-help').text()).toContain("estimated from the vendor's price: 0.43 EUR")
+
+  await field('Location').setValue('Drawer 9')
+  await field('Pieces').setValue(8)
+  await field('Price per piece').setValue('0.3')
+  await page.find('form.purchase').trigger('submit')
+  await flushPromises()
+
+  expect(sentBody('POST')).toEqual({ quantity: 8, unitPrice: 0.3, currency: 'EUR' })
+  expect(field('Quantity in stock').element.value).toBe('20')
+  expect(field('Average cost per piece').element.value).toBe('0.378')
+  expect(field('Location').element.value).toBe('Drawer 9')
+  expect(page.find('#cost-help').text()).toContain('Partly estimated')
+  expect(page.find('[aria-label="Bought before"]').text()).toContain('8 × 0.30 EUR')
+})
+
+test('fills empty prices from TME, and saves only what changed', async () => {
+  const own = { ...timer, id: '2', name: 'Resistor', averageCost: 0.02, costCurrency: 'PLN' }
+  serve({
+    'GET /api/parts': () => json([own, timer]),
+    'GET /api/parts/tme-prices': () => json([
+      { partId: '1', amount: 0.31, currency: 'EUR' },
+      { partId: '2', amount: 9, currency: 'EUR' },
+    ]),
+    'PUT /api/parts/costs': () => new Response(null, { status: 204 }),
+  })
+  const { page, button } = await open('/parts/prices')
+  const price = (name: string) => page.find<HTMLInputElement>(`[aria-label="Cost of one ${name}"]`)
+  // Parts without a price come first.
+  expect(page.findAll('tbody a').map((link) => link.text())).toEqual(['NE555 timer', 'Resistor'])
+  expect(page.find('tbody tr').text()).toContain('about 0.43 EUR')
+
+  await button('Fill empty prices from TME').trigger('click')
+  await flushPromises()
+  expect(price('NE555 timer').element.value).toBe('0.31')
+  expect(price('Resistor').element.value).toBe('0.02')
+
+  await page.find('form').trigger('submit')
+  await flushPromises()
+  expect(sentBody('PUT')).toEqual({ costs: [{ partId: '1', amount: 0.31, currency: 'EUR' }] })
 })
 
 test('shows why a part could not be saved and keeps the form', async () => {

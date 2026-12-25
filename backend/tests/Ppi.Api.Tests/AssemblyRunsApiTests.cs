@@ -57,6 +57,72 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Keeps_what_the_placed_parts_cost()
+    {
+        var (part, _, run) = await StartAsync(stock: 10, boards: 2);
+        var (top, bottom) = (run.Steps[0], run.Steps[1]);
+        run = await SendAsync(HttpMethod.Post, run.Id, "place", Placements((bottom, 1)));
+        Assert.Empty(run.Cost.Totals);
+        Assert.Equal(1, run.Cost.StepsWithoutPrice);
+
+        // A vendor's price is only an estimate. The stock of 9 counts at 0.50, and the 9 new pieces at 0.10.
+        var priced = await _client.PutAsJsonAsync(
+            $"/api/parts/{part.Id}",
+            new PartInput
+            {
+                Name = part.Name,
+                QuantityInStock = 9,
+                Vendors =
+                [
+                    new()
+                    {
+                        VendorName = "Mouser",
+                        UnitPrice = 0.5m,
+                        Currency = "EUR",
+                    },
+                ],
+            },
+            Cancel
+        );
+        priced.EnsureSuccessStatusCode();
+        run = await SendAsync(HttpMethod.Post, run.Id, "place", Placements((top, 1)));
+        Assert.Equal([new(1m, "EUR")], run.Cost.Totals);
+        Assert.True(run.Cost.IsEstimated);
+        await SendAsync(HttpMethod.Post, run.Id, "unplace", Placements((top, 1)));
+
+        var bought = await _client.PostAsJsonAsync(
+            $"/api/parts/{part.Id}/purchases",
+            new PurchaseInput(9, 0.1m, "EUR"),
+            Cancel
+        );
+        Assert.Equal(0.3m, (await bought.Content.ReadFromJsonAsync<PartDto>(Cancel))!.AverageCost);
+        await SendAsync(HttpMethod.Post, run.Id, "place", Placements((top, 1)));
+
+        // Later prices don't change what the run cost.
+        await _client.PostAsJsonAsync(
+            $"/api/parts/{part.Id}/purchases",
+            new PurchaseInput(100, 9m, "EUR"),
+            Cancel
+        );
+        run = await GetAsync<AssemblyRunDto>($"/api/assembly-runs/{run.Id}");
+        Assert.Equal([new(0.6m, "EUR")], run.Cost.Totals);
+        Assert.Equal([new(0.6m, "EUR")], run.Boards[0].Cost.Totals);
+        Assert.Empty(run.Boards[1].Cost.Totals);
+        var listed = (await GetAsync<List<AssemblyRunSummaryDto>>("/api/assembly-runs")).Single(r =>
+            r.Id == run.Id
+        );
+        Assert.Equal([new(0.6m, "EUR")], listed.Cost.Totals);
+        Assert.Equal((true, 1), (listed.Cost.IsEstimated, listed.Cost.StepsWithoutPrice));
+
+        var wrong = await _client.PostAsJsonAsync(
+            $"/api/parts/{part.Id}/purchases",
+            new PurchaseInput(1, 1m, "PLN"),
+            Cancel
+        );
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+    }
+
+    [Fact]
     public async Task Saves_a_new_mount_order()
     {
         var (_, _, run) = await StartAsync(stock: 1, boards: 1);

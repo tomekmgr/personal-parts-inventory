@@ -6,6 +6,7 @@ namespace Ppi.Domain;
 public sealed class Part
 {
     private readonly List<PartVendor> _vendors = [];
+    private readonly List<Purchase> _purchases = [];
 
     // For EF Core.
     private Part() { }
@@ -25,9 +26,31 @@ public sealed class Part
     /// Saving the part's details clears it.
     /// </summary>
     public bool NeedsCount { get; private set; }
+
+    /// <summary>
+    /// What one piece in stock cost on average, as far as the user said. It stays when the stock runs out.
+    /// Null if the user never entered a price.
+    /// </summary>
+    public decimal? AverageCost { get; private set; }
+    public string? CostCurrency { get; private set; }
+
+    /// <summary>Whether the average also counts pieces whose price the user didn't enter.</summary>
+    public bool CostIsEstimated { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public IReadOnlyCollection<PartVendor> Vendors => _vendors.AsReadOnly();
+    public IReadOnlyCollection<Purchase> Purchases => _purchases.AsReadOnly();
+
+    /// <summary>
+    /// The average cost, or else an estimate from the first vendor that has a price. Null if there is neither.
+    /// Needs the vendors to be loaded.
+    /// </summary>
+    public Cost? Cost =>
+        AverageCost is { } average ? new(average, CostCurrency!, CostIsEstimated)
+        : _vendors.Where(v => v.UnitPrice is not null).MinBy(v => v.Position) is { } vendor
+            ? new(vendor.UnitPrice!.Value, vendor.Currency!, true)
+        : null;
     public Guid? SubstituteGroupId { get; private set; }
     public SubstituteGroup? SubstituteGroup { get; private set; }
 
@@ -93,6 +116,8 @@ public sealed class Part
         Text.CheckLength(errors, package, PartLimits.ShortText, "Part.Package", "package");
         Text.CheckLength(errors, location, PartLimits.ShortText, "Part.Location", "location");
         Text.CheckLength(errors, notes, PartLimits.Notes, "Part.Notes", "notes");
+        var cost = Price.Create(details.AverageCost, details.CostCurrency);
+        errors.AddRange(cost.ErrorsOrEmptyList);
 
         if (errors.Count > 0)
         {
@@ -107,6 +132,7 @@ public sealed class Part
         Location = location;
         Notes = notes;
         QuantityInStock = details.QuantityInStock!.Value;
+        EnterCost(cost.Value);
         NeedsCount = false;
         UpdatedAt = now;
         return Result.Updated;
@@ -125,8 +151,16 @@ public sealed class Part
         return taken;
     }
 
-    internal void PutBack(int quantity, DateTimeOffset now)
+    /// <summary>Puts pieces back in stock.</summary>
+    /// <param name="cost">What they cost when they were taken, if known.</param>
+    internal void PutBack(int quantity, Cost? cost, DateTimeOffset now)
     {
+        // Without an average, the estimate still holds. Another currency can't be averaged.
+        if (AverageCost is not null && cost is not null && cost.Currency == CostCurrency)
+        {
+            BlendCost(quantity, cost);
+        }
+
         QuantityInStock = (int)Math.Min((long)QuantityInStock + quantity, int.MaxValue);
         UpdatedAt = now;
     }
@@ -150,12 +184,61 @@ public sealed class Part
         return Result.Updated;
     }
 
-    /// <summary>Adds the pieces of a bag, and records where the part is kept now.</summary>
-    internal ErrorOr<Updated> Receive(int? quantity, string? location, DateTimeOffset now)
+    /// <summary>Adds pieces that the user bought, and averages their price with the cost of the others.</summary>
+    public ErrorOr<Updated> Buy(
+        int? quantity,
+        decimal? unitPrice,
+        string? currency,
+        DateTimeOffset now
+    )
+    {
+        var price = CheckPrice(unitPrice, currency);
+        List<Error> errors = [.. price.ErrorsOrEmptyList];
+        if (unitPrice is null)
+        {
+            errors.Add(PartErrors.PriceRequired);
+        }
+
+        CheckAdded(errors, quantity);
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        AddPieces(quantity!.Value, price.Value, now);
+        return Result.Updated;
+    }
+
+    /// <summary>
+    /// Adds the pieces of a bag, and records where the part is kept now.
+    /// Without a price, their cost is an estimate.
+    /// </summary>
+    internal ErrorOr<Updated> Receive(
+        int? quantity,
+        string? location,
+        decimal? unitPrice,
+        string? currency,
+        DateTimeOffset now
+    )
     {
         var cleanLocation = Text.Clean(location);
+        var price = CheckPrice(unitPrice, currency);
 
-        List<Error> errors = [];
+        List<Error> errors = [.. price.ErrorsOrEmptyList];
+        CheckAdded(errors, quantity);
+        Text.CheckLength(errors, cleanLocation, PartLimits.ShortText, "Part.Location", "location");
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        AddPieces(quantity!.Value, price.Value, now);
+        Location = cleanLocation;
+        return Result.Updated;
+    }
+
+    private void CheckAdded(List<Error> errors, int? quantity)
+    {
         if (quantity is null or < 1)
         {
             errors.Add(ReceivedBagErrors.QuantityRequired);
@@ -164,17 +247,101 @@ public sealed class Part
         {
             errors.Add(ReceivedBagErrors.TooMany);
         }
+    }
 
-        Text.CheckLength(errors, cleanLocation, PartLimits.ShortText, "Part.Location", "location");
-        if (errors.Count > 0)
+    private ErrorOr<Price?> CheckPrice(decimal? unitPrice, string? currency)
+    {
+        var price = Price.Create(unitPrice, currency);
+        return
+            !price.IsError
+            && price.Value is { } entered
+            && QuantityInStock > 0
+            && AverageCost is not null
+            && CostCurrency != entered.Currency
+            ? PartErrors.CostCurrencyDiffers(CostCurrency!)
+            : price;
+    }
+
+    private void AddPieces(int quantity, Price? price, DateTimeOffset now)
+    {
+        if (price is not null)
         {
-            return errors;
+            _purchases.Add(Purchase.Create(Id, quantity, price, now));
+            BlendCost(quantity, new(price.Amount, price.Currency, false));
+        }
+        else if (AverageCost is not null)
+        {
+            CostIsEstimated = true;
         }
 
-        QuantityInStock += quantity!.Value;
-        Location = cleanLocation;
+        QuantityInStock += quantity;
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Averages the cost of pieces that are about to be added with the cost of those in stock.
+    /// If nothing comparable is known about those in stock, they are taken to have cost the same.
+    /// </summary>
+    private void BlendCost(int quantity, Cost added)
+    {
+        if (quantity == 0)
+        {
+            return;
+        }
+
+        if (QuantityInStock == 0)
+        {
+            SetCost(added);
+        }
+        else if (Cost is not { } current || current.Currency != added.Currency)
+        {
+            SetCost(added with { IsEstimated = true });
+        }
+        else
+        {
+            var total = current.Amount * QuantityInStock + added.Amount * quantity;
+            SetCost(
+                new(
+                    Price.Round(total / ((decimal)QuantityInStock + quantity)),
+                    added.Currency,
+                    current.IsEstimated || added.IsEstimated
+                )
+            );
+        }
+    }
+
+    /// <summary>Corrects what one piece in stock cost, or clears it if there is no amount.</summary>
+    public ErrorOr<Updated> CorrectCost(decimal? amount, string? currency, DateTimeOffset now)
+    {
+        var cost = Price.Create(amount, currency);
+        if (cost.IsError)
+        {
+            return cost.Errors;
+        }
+
+        EnterCost(cost.Value);
         UpdatedAt = now;
         return Result.Updated;
+    }
+
+    /// <summary>Saves the average that the user entered. If it is the same as before, it stays an estimate.</summary>
+    private void EnterCost(Price? entered)
+    {
+        if (entered is null)
+        {
+            SetCost(null);
+        }
+        else if (AverageCost != entered.Amount || CostCurrency != entered.Currency)
+        {
+            SetCost(new(entered.Amount, entered.Currency, false));
+        }
+    }
+
+    private void SetCost(Cost? cost)
+    {
+        AverageCost = cost?.Amount;
+        CostCurrency = cost?.Currency;
+        CostIsEstimated = cost?.IsEstimated ?? false;
     }
 
     /// <summary>

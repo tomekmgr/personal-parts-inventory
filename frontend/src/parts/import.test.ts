@@ -15,6 +15,8 @@ const part = (number: string, sku = number): PartInput => ({
   location: null,
   notes: null,
   quantityInStock: null as unknown as number,
+  averageCost: null,
+  costCurrency: null,
   vendors: [{ vendorName: 'TME', sku, url: null, unitPrice: 0.0123, currency: 'EUR' }],
 })
 
@@ -81,11 +83,12 @@ test('imports the selected parts with the quantity and location', async () => {
   expect(page.text()).toContain('Import 2 parts')
 
   await labelled('Location of A1').setValue(' Drawer 3 ')
+  await labelled('Price paid for one A1, in EUR').setValue('0.01')
   await labelled('Import B2').setValue(false)
   await save()
 
   expect(sent('/api/parts/import')).toEqual({
-    parts: [{ ...part('A1'), quantityInStock: 100, location: 'Drawer 3' }],
+    parts: [{ ...part('A1'), quantityInStock: 100, location: 'Drawer 3', averageCost: 0.01, costCurrency: 'EUR' }],
   })
   expect(router.currentRoute.value.path).toBe('/parts')
 })

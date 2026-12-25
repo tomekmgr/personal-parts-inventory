@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { getTmeKey, importParts, lookUpParts, messagesOf, type PartInput } from '../api'
+import { priceText } from '../cost'
 import { readPartList } from './partList'
 
 interface Row {
@@ -12,6 +13,8 @@ interface Row {
   selected: boolean
   quantity: number | ''
   location: string
+  /** What one piece cost. Empty to estimate it from TME's price. */
+  paid: number | ''
 }
 
 const router = useRouter()
@@ -34,7 +37,7 @@ function count(amount: number) {
 
 function priceOf(part: PartInput) {
   const vendor = part.vendors[0]
-  return vendor?.unitPrice == null ? '' : `${vendor.unitPrice} ${vendor.currency}`
+  return vendor?.unitPrice == null ? '' : priceText(vendor.unitPrice, vendor.currency!)
 }
 
 async function run(action: 'lookup' | 'import', work: () => Promise<void>) {
@@ -63,6 +66,7 @@ const lookUp = () =>
       selected: true,
       quantity: quantities.get(result.number) ?? 0,
       location: '',
+      paid: '',
     }))
   })
 
@@ -73,6 +77,8 @@ const save = () =>
         ...chosenMatch(row).part,
         quantityInStock: row.quantity === '' ? 0 : row.quantity,
         location: row.location.trim() || null,
+        averageCost: row.paid === '' ? null : row.paid,
+        costCurrency: row.paid === '' ? null : chosenMatch(row).part.vendors[0]!.currency,
       })),
     )
     await router.push('/parts')
@@ -130,7 +136,8 @@ onMounted(async () => {
             <th scope="col">Part</th>
             <th scope="col">Category</th>
             <th scope="col">Package</th>
-            <th scope="col" class="number">Unit price</th>
+            <th scope="col" class="number">TME price</th>
+            <th scope="col">You paid each</th>
             <th scope="col">Location</th>
             <th scope="col">In stock</th>
           </tr>
@@ -159,11 +166,24 @@ onMounted(async () => {
             </td>
             <td data-label="Category">{{ chosenMatch(row).part.category }}</td>
             <td data-label="Package">{{ chosenMatch(row).part.package }}</td>
-            <td data-label="Unit price" class="number">{{ priceOf(chosenMatch(row).part) }}</td>
-            <td v-if="chosenMatch(row).existingPartId" colspan="2">
+            <td data-label="TME price" class="number">{{ priceOf(chosenMatch(row).part) }}</td>
+            <td v-if="chosenMatch(row).existingPartId" colspan="3">
               <RouterLink :to="`/parts/${chosenMatch(row).existingPartId}`">Already in your inventory</RouterLink>
             </td>
             <template v-else>
+              <td>
+                <input
+                  v-if="priceOf(chosenMatch(row).part)"
+                  v-model="row.paid"
+                  type="number"
+                  min="0"
+                  max="999999999"
+                  step="any"
+                  placeholder="Estimate"
+                  :disabled="!row.selected"
+                  :aria-label="`Price paid for one ${row.number}, in ${chosenMatch(row).part.vendors[0]?.currency}`"
+                />
+              </td>
               <td>
                 <input
                   v-model="row.location"
@@ -189,6 +209,10 @@ onMounted(async () => {
           </tr>
         </tbody>
       </table>
+      <p class="muted">
+        Leave the price that you paid empty if you don't know it. The cost of your builds then uses TME's price for the
+        smallest amount, which is usually higher.
+      </p>
       <div class="buttons end">
         <button type="submit" class="primary" :disabled="busy !== null || !toImport.length">
           {{ busy === 'import' ? 'Importing…' : `Import ${count(toImport.length)}` }}

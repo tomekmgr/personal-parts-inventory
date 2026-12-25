@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { createPart, getPart, listVendors, messagesOf, updatePart, type Part, type PartInput } from '../api'
+import { listedPrice, priceText } from '../cost'
+import PartPurchases from './PartPurchases.vue'
 import PartSubstitutes from './PartSubstitutes.vue'
 
 const props = defineProps<{ id?: string }>()
@@ -28,6 +30,8 @@ const form = reactive({
   location: '',
   notes: '',
   quantityInStock: 0 as NumberField,
+  averageCost: null as NumberField,
+  costCurrency: '',
   vendors: [] as VendorRow[],
 })
 
@@ -39,6 +43,29 @@ const knownVendors = ref<string[]>([])
 const errorBox = useTemplateRef('errorBox')
 const vendorInputs = useTemplateRef<HTMLInputElement[]>('vendorInputs')
 let nextKey = 0
+
+/** What the app calculates with while the cost is empty. */
+const estimate = computed(() =>
+  listedPrice(form.vendors.map((v) => ({ unitPrice: number(v.unitPrice), currency: v.currency.toUpperCase() }))),
+)
+const costHelp = computed(() => {
+  if (number(form.averageCost) === null) {
+    return estimate.value
+      ? `Empty, so estimated from the vendor's price: ${priceText(estimate.value.unitPrice!, estimate.value.currency!)}.`
+      : 'Used for the cost of your builds.'
+  }
+  return saved.value?.costIsEstimated && saved.value.averageCost === form.averageCost
+    ? 'Partly estimated, because some pieces were added without a price. Change it if you know better.'
+    : ''
+})
+
+/** Shows what buying changed. The other fields keep what the user typed. */
+function showStock(part: Part) {
+  saved.value = part
+  form.quantityInStock = part.quantityInStock
+  form.averageCost = part.averageCost
+  form.costCurrency = part.costCurrency ?? ''
+}
 
 async function addVendor() {
   // Most people buy in one currency, so carry over the last one used.
@@ -61,6 +88,8 @@ function toInput(): PartInput {
     location: text(form.location),
     notes: text(form.notes),
     quantityInStock: number(form.quantityInStock) ?? 0,
+    averageCost: number(form.averageCost),
+    costCurrency: number(form.averageCost) === null ? null : text(form.costCurrency),
     vendors: form.vendors.map((v) => ({
       vendorName: v.vendorName,
       sku: text(v.sku),
@@ -103,7 +132,6 @@ onMounted(async () => {
       package: part.package ?? '',
       location: part.location ?? '',
       notes: part.notes ?? '',
-      quantityInStock: part.quantityInStock,
       vendors: part.vendors.map((v) => ({
         key: nextKey++,
         vendorName: v.vendorName,
@@ -113,7 +141,7 @@ onMounted(async () => {
         currency: v.currency ?? '',
       })),
     })
-    saved.value = part
+    showStock(part)
     ready.value = true
   } catch (error) {
     errors.value = messagesOf(error)
@@ -148,6 +176,30 @@ onMounted(async () => {
       <label>Category <input v-model="form.category" maxlength="100" placeholder="Resistor" /></label>
       <label>Package <input v-model="form.package" maxlength="100" placeholder="0805" /></label>
       <label>Location <input v-model="form.location" maxlength="100" placeholder="Drawer 3" /></label>
+      <label class="new-row">
+        Average cost per piece
+        <input
+          v-model="form.averageCost"
+          type="number"
+          min="0"
+          max="999999999"
+          step="any"
+          :aria-describedby="costHelp ? 'cost-help' : undefined"
+        />
+      </label>
+      <label>
+        Cost currency
+        <input
+          v-model="form.costCurrency"
+          :required="number(form.averageCost) !== null"
+          class="currency"
+          maxlength="3"
+          pattern="[A-Za-z]{3}"
+          title="A three-letter code, such as EUR"
+          placeholder="EUR"
+        />
+      </label>
+      <p v-if="costHelp" id="cost-help" class="muted">{{ costHelp }}</p>
       <label class="full">Notes <textarea v-model="form.notes" maxlength="4000" rows="3"></textarea></label>
     </div>
 
@@ -197,5 +249,8 @@ onMounted(async () => {
     </div>
   </form>
 
-  <PartSubstitutes v-if="saved" :part="saved" />
+  <template v-if="saved">
+    <PartPurchases :part="saved" @bought="showStock" />
+    <PartSubstitutes :part="saved" />
+  </template>
 </template>

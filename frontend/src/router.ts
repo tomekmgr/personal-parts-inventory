@@ -6,6 +6,7 @@ import DashboardPage from './dashboard/DashboardPage.vue'
 import ImportPage from './parts/ImportPage.vue'
 import PartFormPage from './parts/PartFormPage.vue'
 import PartsPage from './parts/PartsPage.vue'
+import PricesPage from './parts/PricesPage.vue'
 import ProjectFormPage from './projects/ProjectFormPage.vue'
 import ProjectsPage from './projects/ProjectsPage.vue'
 import ScanPage from './scan/ScanPage.vue'
@@ -19,6 +20,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/parts', component: PartsPage },
       { path: '/parts/new', component: PartFormPage },
       { path: '/parts/import', component: ImportPage },
+      { path: '/parts/prices', component: PricesPage },
       { path: '/parts/:id', component: PartFormPage, props: true },
       { path: '/scan', component: ScanPage },
       { path: '/projects', component: ProjectsPage },

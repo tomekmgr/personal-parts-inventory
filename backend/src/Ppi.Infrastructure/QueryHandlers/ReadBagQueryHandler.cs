@@ -31,20 +31,35 @@ public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
 
         if (await FindPartAsync(label.Sku, label.ManufacturerPartNumber, ct) is { } existing)
         {
-            return new ScannedBagDto(label, existing, null, receivedBefore, null);
+            var prices = await source.FindPricesAsync(label.Sku, ct);
+            return new ScannedBagDto(
+                label,
+                existing,
+                null,
+                receivedBefore,
+                // The price is only a suggestion, so the user doesn't need to know why there is none.
+                prices.IsError
+                    ? null
+                    : PriceOf(prices.Value, label),
+                null
+            );
         }
 
         // The label can write a number differently from TME's catalog, so look for what TME calls it too.
-        var (newPart, problem) = await AskTmeAsync(label, ct);
+        var (newPart, newPrices, problem) = await AskTmeAsync(label, ct);
         existing = await FindPartAsync(label.Sku, newPart.ManufacturerPartNumber!, ct);
         return new ScannedBagDto(
             label,
             existing,
             existing is null ? newPart : null,
             receivedBefore,
+            PriceOf(newPrices, label),
             existing is null ? problem : null
         );
     }
+
+    private static BagPriceDto? PriceOf(SourcePrices? prices, BagLabel label) =>
+        prices?.For(label.Quantity ?? 1) is { } amount ? new(amount, prices.Currency) : null;
 
     /// <summary>Finds a part by the TME symbol first, because different makers can use the same part number.</summary>
     private async Task<PartDto?> FindPartAsync(string sku, string number, CancellationToken ct)
@@ -75,7 +90,7 @@ public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
         return part is null ? null : PartDto.From(part);
     }
 
-    private async Task<(PartInput Part, string? Problem)> AskTmeAsync(
+    private async Task<(PartInput Part, SourcePrices? Prices, string? Problem)> AskTmeAsync(
         BagLabel label,
         CancellationToken ct
     )
@@ -89,17 +104,15 @@ public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
         var found = await source.FindAsync(numbers, ct);
         if (found.IsError)
         {
-            return (label.ToPart(), found.FirstError.Description);
+            return (label.ToPart(), null, found.FirstError.Description);
         }
 
         // Several products can have the same part number, such as cut tape and a full reel.
-        var part = found
-            .Value.Select(f => f.Part)
-            .FirstOrDefault(p =>
-                string.Equals(p.Vendors?[0]?.Sku, label.Sku, StringComparison.OrdinalIgnoreCase)
-            );
-        return part is null
-            ? (label.ToPart(), $"TME's catalog doesn't have {label.Sku}.")
-            : (part, null);
+        var match = found.Value.FirstOrDefault(f =>
+            string.Equals(f.Part.Vendors?[0]?.Sku, label.Sku, StringComparison.OrdinalIgnoreCase)
+        );
+        return match is null
+            ? (label.ToPart(), null, $"TME's catalog doesn't have {label.Sku}.")
+            : (match.Part, match.Prices, null);
     }
 }

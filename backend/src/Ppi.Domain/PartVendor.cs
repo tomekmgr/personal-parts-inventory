@@ -42,7 +42,7 @@ public sealed class PartVendor
             Sku = Text.Clean(sku),
             Url = Text.Clean(url),
             UnitPrice = unitPrice,
-            Currency = Text.Clean(currency)?.ToUpperInvariant(),
+            Currency = Price.CleanCurrency(currency),
             Position = position,
         };
 
@@ -62,26 +62,7 @@ public sealed class PartVendor
             errors.Add(PartVendorErrors.UrlNotWeb);
         }
 
-        if (unitPrice is < 0 or > PartLimits.UnitPrice)
-        {
-            errors.Add(PartVendorErrors.UnitPriceOutOfRange);
-        }
-
-        if (partVendor.Currency is null)
-        {
-            if (unitPrice is not null)
-            {
-                errors.Add(PartVendorErrors.CurrencyRequired);
-            }
-        }
-        else if (
-            partVendor.Currency.Length != 3
-            || !partVendor.Currency.All(char.IsAsciiLetterUpper)
-        )
-        {
-            errors.Add(PartVendorErrors.CurrencyInvalid);
-        }
-
+        Price.Check(errors, unitPrice, partVendor.Currency);
         return errors.Count > 0 ? errors : partVendor;
     }
 }
