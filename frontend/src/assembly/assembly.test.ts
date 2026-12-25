@@ -344,6 +344,41 @@ test('dragging a step saves the new order once, and Escape cancels it', async ()
   wrapper.unmount()
 })
 
+test('closes a run when everything is saved, and stays if a change fails', async () => {
+  const run = newRun()
+  serve(run)
+  const answer = fetchMock.getMockImplementation()!
+  let release = (_: Response) => {}
+  fetchMock.mockImplementation((url, init) => {
+    if (init?.method) return new Promise((resolve) => (release = resolve))
+    if (url === '/api/assembly-runs')
+      return Promise.resolve(
+        json([{ id: 'r', projectId: 'p', projectName: 'Station', createdAt: '', boards: 2, finished: 0, setAside: 0, cost: noCost, expectedCost: noCost }]),
+      )
+    return answer(url, init)
+  })
+  const { wrapper, click } = await open('/assembly/r')
+  expect(wrapper.find('.saved').text()).toContain('Every change is saved')
+
+  await pressSpace()
+  expect(wrapper.find('.saved').text()).toBe('Saving…')
+  await click('Save and close')
+  release(json({ title: 'Broken' }, 500))
+  await flushPromises()
+  expect(wrapper.find('.saved').text()).toBe("The last change wasn't saved.")
+
+  await pressSpace()
+  await click('Save and close')
+  expect(wrapper.find('.current').exists()).toBe(true)
+  release(json(run))
+  await flushPromises()
+  expect(wrapper.find('.notice').text()).toBe('Station is saved. 0 of 2 finished. Choose Continue to go on where you stopped.')
+  await wrapper.findAll('a').find((link) => link.text() === 'Continue')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.find('.current').exists()).toBe(true)
+  wrapper.unmount()
+})
+
 test('undo takes back a lost part, a whole board and a new order', async () => {
   const run = newRun()
   serve(run)
@@ -361,7 +396,7 @@ test('undo takes back a lost part, a whole board and a new order', async () => {
   for (let i = 0; i < 4; i++) await click('Undo')
   expect(JSON.stringify(run)).toBe(before)
   expect(current()).toBe('Board 1: 1 × Part U1')
-  expect(wrapper.findAll('.page-head button').at(-1)!.attributes('disabled')).toBeDefined()
+  expect(wrapper.findAll('.page-head button')[0]!.attributes('disabled')).toBeDefined()
   wrapper.unmount()
 })
 

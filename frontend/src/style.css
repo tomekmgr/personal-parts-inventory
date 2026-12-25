@@ -160,6 +160,9 @@ button:disabled {
   align-items: flex-start;
   gap: 1rem;
 }
+.page-head .saved {
+  margin: -1rem 0 1.25rem;
+}
 .errors {
   margin-bottom: 1.25rem;
   padding: 0.75rem 1rem;
@@ -299,6 +302,9 @@ textarea {
 }
 .parts .out {
   color: var(--danger);
+}
+.parts .actions .button {
+  margin-right: 0.4rem;
 }
 .parts .actions {
   padding-block: 0.3rem;
@@ -892,6 +898,9 @@ dialog::backdrop {
   }
   .page-head h1 {
     width: 100%;
+    margin: 0;
+  }
+  .page-head .saved {
     margin: 0;
   }
   .top .brand {

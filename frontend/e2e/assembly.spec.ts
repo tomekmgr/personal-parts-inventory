@@ -52,7 +52,8 @@ test('builds boards from an iBOM file and takes the parts out of stock', async (
   expect(await stock()).toBe(6)
 
   // The run is still there later.
-  await page.goto('/assembly')
+  await page.getByRole('button', { name: 'Save and close' }).click()
+  await expect(page.getByText(`${project.name} is saved.`)).toBeVisible()
   const row = page.getByRole('row').filter({ hasText: project.name })
   await expect(row).toContainText('0 of 2 finished, 1 set aside')
   await expect(row).toContainText('1.00 EUR')

@@ -187,7 +187,7 @@ An assembly run guides you through building a number of boards, and takes the pa
 2. In the app, open **Assembly**, choose **New run**, and select the project, the number of boards and the iBOM file. The boards come off the project's plan.
 3. The board shows where the current part goes. Press Space each time you have placed a part. One step is all pieces of that part on this side of the board.
 4. When the top side is done, test the boards and mark them under **Test**. Boards that you set aside get no more parts.
-5. Go on with **Bottom side**, now or another day.
+5. Go on with **Bottom side**, now or another day. Every change is saved right away. **Save and close** takes you back to the list of runs, where **Continue** opens the run where you stopped.
 
 The suggested order is fine-pitch chips first, and through-hole parts last, in the bottom session. Drag the steps to change it. On a phone, drag by the dots in front of a step. You can also click any part on the board or in the list to place it next. To build the same board again, choose **Build again** on a run. It keeps the sessions, the order and the board, so you only enter the number of boards.
 
