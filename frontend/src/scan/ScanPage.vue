@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { messagesOf, readBag, receiveBag, type Part, type ScannedBag } from '../api'
+import { ApiError, messagesOf, readBag, receiveBag, type Part, type ScannedBag } from '../api'
 import { listedPrice } from '../cost'
 import { locationIn, locationPath } from '../locations/address'
 
@@ -15,6 +15,10 @@ const camera = ref<'off' | 'starting' | 'on'>('off')
 const cameraProblem = ref('')
 const busy = ref<'photo' | 'read' | 'save' | null>(null)
 const errors = ref<string[]>([])
+/** What the page shows while it looks up a code, instead of the camera. */
+const searching = ref('')
+/** The code whose lookup failed for a reason that may pass, such as a lost connection. */
+const failedCode = ref('')
 const bag = ref<ScannedBag | null>(null)
 const quantity = ref<number | ''>('')
 const used = ref<number | ''>('')
@@ -38,6 +42,7 @@ let handled = { text: '', seenAt: 0 }
 let stream: MediaStream | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
 let closed = false
+let lookup: AbortController | undefined
 
 async function startCamera() {
   stopCamera()
@@ -114,6 +119,7 @@ async function readFile(event: Event) {
   if (!photo) return
   busy.value = 'photo'
   errors.value = []
+  failedCode.value = ''
   let code: string | undefined
   try {
     const { readPhoto } = await import('./qr')
@@ -132,15 +138,20 @@ async function read(code: string) {
   text = code
   busy.value = 'read'
   errors.value = []
+  failedCode.value = ''
   navigator.vibrate?.(60)
   const place = locationIn(code)
   if (place) {
+    searching.value = `Opening ${place}…`
     await router.push(locationPath(place))
     return
   }
+  const number = partNumberIn(code)
+  searching.value = number ? `Looking up ${number}…` : 'Looking up the code…'
+  const current = (lookup = new AbortController())
   try {
-    const scanned = await readBag(code)
-    if (closed) return
+    const scanned = await readBag(code, current.signal)
+    if (closed || current.signal.aborted) return
     bag.value = scanned
     quantity.value = scanned.label.quantity ?? ''
     used.value = ''
@@ -153,10 +164,24 @@ async function read(code: string) {
     heading.value?.focus()
   } catch (error) {
     leaveBag()
+    if (closed || current.signal.aborted) return
+    // The camera ignores a code that it just read, so offer to look it up again. A wrong code stays wrong.
+    if (!(error instanceof ApiError && error.status === 400)) failedCode.value = code
+    // Bring the camera back together with the message.
+    busy.value = null
     await fail(messagesOf(error))
   } finally {
-    busy.value = null
+    if (lookup === current) busy.value = null
   }
+}
+
+/** The part number on a bag's label, to show what is being looked up. The server reads the label properly. */
+const partNumberIn = (code: string) => /(?:^|\s)MPN:(\S+)/.exec(code)?.[1] ?? /(?:^|\s)PN:(\S+)/.exec(code)?.[1]
+
+function stopSearching() {
+  lookup?.abort()
+  leaveBag()
+  busy.value = null
 }
 
 async function save() {
@@ -206,6 +231,7 @@ const pieces = (amount: number) => `${amount.toLocaleString()} ${amount === 1 ? 
 onMounted(startCamera)
 onBeforeUnmount(() => {
   closed = true
+  lookup?.abort()
   stopCamera()
 })
 </script>
@@ -215,6 +241,16 @@ onBeforeUnmount(() => {
 
   <div v-if="errors.length" ref="errorBox" class="errors" role="alert" tabindex="-1">
     <p v-for="message in errors" :key="message">{{ message }}</p>
+    <button v-if="failedCode" type="button" :disabled="busy !== null" @click="read(failedCode)">Try again</button>
+  </div>
+
+  <div v-if="busy === 'read'" class="current scanned">
+    <h2 role="status">{{ searching }}</h2>
+    <progress aria-label="Looking up"></progress>
+    <p class="muted">The code is read. You can lower your phone.</p>
+    <div class="buttons">
+      <button type="button" @click="stopSearching">Cancel</button>
+    </div>
   </div>
 
   <form v-if="bag && known" class="current scanned" @submit.prevent="save">
@@ -301,15 +337,14 @@ onBeforeUnmount(() => {
     </div>
   </form>
 
-  <!-- Kept in the page while a bag is shown, so that the camera doesn't have to start again. -->
-  <div v-show="!bag">
+  <!-- Kept in the page while a bag is looked up or shown, so that the camera doesn't have to start again. -->
+  <div v-show="!bag && busy !== 'read'">
     <p v-if="cameraProblem" class="notice" role="status">{{ cameraProblem }}</p>
     <div v-show="camera === 'on'" class="camera">
       <video ref="video" muted playsinline aria-label="Camera picture"></video>
     </div>
     <p class="muted" role="status">
-      <template v-if="busy === 'read'">Finding the part…</template>
-      <template v-else-if="busy === 'photo'">Reading the photo…</template>
+      <template v-if="busy === 'photo'">Reading the photo…</template>
       <template v-else-if="camera === 'on'">Point the camera at a location label, or at the big QR code on a TME bag.</template>
       <template v-else-if="camera === 'starting'">Starting the camera…</template>
     </p>

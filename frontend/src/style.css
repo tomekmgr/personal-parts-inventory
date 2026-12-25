@@ -566,6 +566,12 @@ textarea {
 .scanned h2 {
   font-size: 1.35rem;
 }
+.scanned progress {
+  display: block;
+  width: 100%;
+  margin: 1rem 0;
+  accent-color: var(--mask);
+}
 .scanned .fields {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: 1rem;
