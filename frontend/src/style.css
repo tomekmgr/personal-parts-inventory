@@ -590,6 +590,24 @@ textarea {
   margin: 0;
 }
 
+.import .group > * {
+  padding-top: 1.5rem;
+  color: inherit;
+  font-size: 1rem;
+  text-align: left;
+}
+.import .group .muted {
+  font-weight: 400;
+}
+.import .doubt {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.9rem;
+}
+.vat input {
+  max-width: 7rem;
+}
+
 .prices .price {
   display: grid;
   grid-template-columns: minmax(6rem, 9rem) 5rem;

@@ -41,8 +41,8 @@ public sealed class ReceiveBagCommandHandler(
         var label = read.Value;
         if (
             !command.Again
-            && label.OrderNumber is { } order
-            && await bags.ExistsAsync(order, label.Sku, ct)
+            && label.OrderNumber is { } orderLine
+            && await bags.ExistsAsync(orderLine, label.Order!, label.Sku, ct)
         )
         {
             return ScanErrors.AlreadyReceived;
@@ -50,7 +50,12 @@ public sealed class ReceiveBagCommandHandler(
 
         var found = command.PartId is { } id
             ? await FindAsync(id, ct)
-            : await AddAsync(command.NewPart ?? label.ToPart(), ct);
+            : await parts.FindOrAddAsync(
+                command.NewPart ?? label.ToPart(),
+                vendors,
+                clock.GetUtcNow(),
+                ct
+            );
         if (found.IsError)
         {
             return found.Errors;
@@ -79,35 +84,4 @@ public sealed class ReceiveBagCommandHandler(
 
     private async Task<ErrorOr<Part>> FindAsync(Guid id, CancellationToken ct) =>
         await parts.FindAsync(id, ct) is { } part ? part : PartErrors.NotFound;
-
-    private async Task<ErrorOr<Part>> AddAsync(PartInput input, CancellationToken ct)
-    {
-        // The part can have been added since the scan, for example on another device.
-        if (
-            Part.NormalizeNumber(input.ManufacturerPartNumber) is { } number
-            && (await parts.FindByManufacturerPartNumbersAsync([number], ct)) is [var existing, ..]
-        )
-        {
-            return await FindAsync(existing.Id, ct);
-        }
-
-        var created = Part.Create(
-            (input with { QuantityInStock = 0 }).ToDetails(),
-            clock.GetUtcNow()
-        );
-        if (created.IsError)
-        {
-            return created.Errors;
-        }
-
-        var part = created.Value;
-        var errors = await part.ReplaceVendorsAsync(input.Vendors, vendors, ct);
-        if (errors.Count > 0)
-        {
-            return errors;
-        }
-
-        parts.Add(part);
-        return part;
-    }
 }

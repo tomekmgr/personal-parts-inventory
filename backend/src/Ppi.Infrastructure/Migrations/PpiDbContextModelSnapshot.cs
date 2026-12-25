@@ -402,6 +402,10 @@ namespace Ppi.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("InvoiceLine")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("OrderNumber")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -421,6 +425,9 @@ namespace Ppi.Infrastructure.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("InvoiceLine")
+                        .IsUnique();
 
                     b.HasIndex("PartId");
 

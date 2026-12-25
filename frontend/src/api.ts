@@ -79,8 +79,8 @@ export interface ScannedBag {
   existing: Part | null
   /** What to add to the inventory if there is no such part. Otherwise null. */
   newPart: NewPart | null
-  /** Bags of the same order line that are already in stock, newest first. */
-  receivedBefore: { quantity: number; receivedAt: string }[]
+  /** What is already in stock of the same order line, from scanned bags or an imported invoice. Newest first. */
+  receivedBefore: { quantity: number; receivedAt: string; fromInvoice: boolean }[]
   /** What TME asks for one piece today if you buy as many as the bag holds. */
   price: { amount: number; currency: string } | null
   /** Why TME couldn't be asked about a new part. */
@@ -100,6 +100,45 @@ export interface BagToReceive {
   currency: string | null
   /** Add it even if a bag of the same order line is already in stock. */
   again: boolean
+}
+
+/** One item of a TME invoice, as the server needs it to find the part. */
+export interface InvoiceItem {
+  invoiceNumber: string
+  itemNumber: string
+  orderNumber: string
+  sku: string
+  manufacturerPartNumber: string
+  manufacturer: string
+  description: string
+}
+
+/** What the inventory knows about each requested item, in the same order. */
+export interface ReadInvoices {
+  items: {
+    existing: Part | null
+    /** What to add to the inventory if there is no such part. Otherwise null. */
+    newPart: NewPart | null
+    /** This item was imported before. */
+    addedBefore: boolean
+    /** How many pieces of the same order were added by scanning their bags. */
+    scanned: number
+  }[]
+  /** Why TME couldn't be asked about new parts. */
+  problem: string | null
+}
+
+export interface InvoiceItemToAdd {
+  item: InvoiceItem
+  /** Null to add the new part. */
+  partId: string | null
+  newPart: NewPart | null
+  quantity: number
+  /** Null to leave the part where it is. */
+  location: string | null
+  /** The price of one piece. Null to estimate it. */
+  unitPrice: number | null
+  currency: string | null
 }
 
 /** Says whether a TME key is saved. The server never sends the key itself. */
@@ -374,6 +413,9 @@ export const importParts = (parts: PartInput[]) =>
   request<Part[]>('/api/parts/import', send('POST', { parts }))
 export const readBag = (text: string) => request<ScannedBag>('/api/bags/read', send('POST', { text }))
 export const receiveBag = (bag: BagToReceive) => request<Part>('/api/bags', send('POST', bag))
+export const readInvoices = (items: InvoiceItem[]) =>
+  request<ReadInvoices>('/api/invoices/read', send('POST', { items }))
+export const importInvoices = (items: InvoiceItemToAdd[]) => request<Part[]>('/api/invoices', send('POST', { items }))
 export const listProjects = () => request<ProjectSummary[]>('/api/projects')
 export const getProject = (id: string) => request<Project>(`/api/projects/${encodeURIComponent(id)}`)
 export const createProject = (project: ProjectInput) =>

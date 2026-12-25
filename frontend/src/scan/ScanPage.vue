@@ -220,8 +220,14 @@ onBeforeUnmount(() => {
       {{ bag.problem }} The part will only have the details from the label. You can add more later.
     </p>
     <p v-if="repeated" class="notice" role="status">
-      <strong>You already added this bag</strong> on {{ new Date(repeated.receivedAt).toLocaleString() }}, with
-      {{ pieces(repeated.quantity) }}. Add it only if this is another bag from the same order.
+      <template v-if="repeated.fromInvoice">
+        <strong>An invoice already added this part</strong> on {{ new Date(repeated.receivedAt).toLocaleString() }},
+        with {{ pieces(repeated.quantity) }}. Add the bag only if its pieces weren't counted then.
+      </template>
+      <template v-else>
+        <strong>You already added this bag</strong> on {{ new Date(repeated.receivedAt).toLocaleString() }}, with
+        {{ pieces(repeated.quantity) }}. Add it only if this is another bag from the same order.
+      </template>
     </p>
     <div class="fields">
       <label>
