@@ -52,11 +52,40 @@ test('builds boards from an iBOM file and takes the parts out of stock', async (
   expect(await stock()).toBe(6)
 
   // The run is still there later.
-  await page.goto('/assembly')
+  await page.getByRole('button', { name: 'Save and close' }).click()
+  await expect(page.getByText(`${project.name} is saved.`)).toBeVisible()
   const row = page.getByRole('row').filter({ hasText: project.name })
   await expect(row).toContainText('0 of 2 finished, 1 set aside')
   await expect(row).toContainText('1.00 EUR')
 
   await page.request.delete(`/api/projects/${project.id}`)
   await page.request.delete(`/api/parts/${part.id}`)
+})
+
+test('changes the mount order by dragging', async ({ page }) => {
+  const name = `Drag board ${Date.now()}`
+  const lines = ['R1', 'R2', 'R3', 'R4'].map((references) => ({ references, value: `Value ${references}`, quantity: 1 }))
+  const project = await (await page.request.post('/api/projects', { data: { name, lines } })).json()
+  const run = await (
+    await page.request.post('/api/assembly-runs', {
+      data: { projectId: project.id, boards: 1, steps: lines.map((line) => ({ ...line, session: 'Top' })) },
+    })
+  ).json()
+  const rows = page.locator('.steps li')
+
+  await page.goto(`/assembly/${run.id}`)
+  await expect(rows).toHaveCount(4)
+  const last = (await rows.nth(3).boundingBox())!
+  const saved = page.waitForResponse((response) => response.request().method() === 'PUT')
+  await rows.nth(0).locator('.step').hover()
+  await page.mouse.down()
+  await page.mouse.move(last.x + 100, last.y + last.height - 5, { steps: 5 })
+  await page.mouse.up()
+  await saved
+  await expect(rows).toContainText(['R2', 'R3', 'R4', 'R1'])
+  await page.reload()
+  await expect(rows).toContainText(['R2', 'R3', 'R4', 'R1'])
+
+  await page.request.delete(`/api/assembly-runs/${run.id}`)
+  await page.request.delete(`/api/projects/${project.id}`)
 })

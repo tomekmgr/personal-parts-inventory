@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { deleteRun, listRuns, messagesOf, type AssemblyRunSummary } from '../api'
 import { boardCostText, costText } from '../cost'
 
+const router = useRouter()
 const runs = ref<AssemblyRunSummary[] | null>(null)
 const errors = ref<string[]>([])
 const removing = ref<AssemblyRunSummary | null>(null)
@@ -44,6 +46,9 @@ function progress({ boards, finished, setAside }: AssemblyRunSummary) {
   return setAside ? `${done}, ${setAside} set aside` : done
 }
 
+/** The run that the user has just closed. */
+const closed = computed(() => runs.value?.find((run) => run.id === router.options.history.state.closedRun))
+
 const isOpen = (run: AssemblyRunSummary) => run.finished + run.setAside < run.boards
 const dateOf = (run: AssemblyRunSummary) => new Date(run.createdAt).toLocaleDateString()
 
@@ -60,6 +65,11 @@ onMounted(load)
     <p v-for="message in errors" :key="message">{{ message }}</p>
     <button v-if="!runs" type="button" @click="load">Try again</button>
   </div>
+
+  <p v-if="closed" class="notice" role="status">
+    <strong>{{ closed.projectName }} is saved.</strong> {{ progress(closed) }}.
+    <template v-if="isOpen(closed)">Choose Continue to go on where you stopped.</template>
+  </p>
 
   <table v-if="runs?.length" class="parts">
     <thead>
@@ -87,6 +97,13 @@ onMounted(load)
         </td>
         <td data-label="Started">{{ dateOf(run) }}</td>
         <td class="actions">
+          <RouterLink
+            v-if="isOpen(run)"
+            :to="`/assembly/${run.id}`"
+            class="button"
+            :aria-label="`Continue the run of ${run.projectName} from ${dateOf(run)}`"
+            >Continue</RouterLink
+          >
           <RouterLink
             :to="`/assembly/new?from=${run.id}`"
             class="button"

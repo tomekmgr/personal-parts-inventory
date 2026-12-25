@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   adjustStock,
   arrangeSteps,
@@ -21,11 +22,13 @@ import {
 import { boardCostText, costText } from '../cost'
 import { numberOf } from '../parts/partLabel'
 import BoardView from './BoardView.vue'
+import { useDragOrder } from './dragOrder'
 import type { Drawing } from './drawing'
 import { NotAnIbom, readIbom } from './ibom'
 import { listReferences } from './steps'
 
 const props = defineProps<{ id: string }>()
+const router = useRouter()
 
 const run = ref<AssemblyRun | null>(null)
 const errors = ref<string[]>([])
@@ -140,17 +143,34 @@ function selectNext() {
 
 /** Requests run one after another, so that fast key presses each count and see the latest state. */
 let queue = Promise.resolve()
+/** How many changes wait for the server, and whether it refused the last one. */
+const unsaved = ref(0)
+const failed = ref(false)
+const closing = ref(false)
 
 function enqueue(action: () => Promise<void>) {
+  unsaved.value++
   queue = queue.then(async () => {
     try {
       await action()
       errors.value = []
+      failed.value = false
     } catch (error) {
       errors.value = messagesOf(error)
+      failed.value = true
     }
+    unsaved.value--
   })
   return queue
+}
+
+/** Leaves the run once every change is saved. Stays if one fails now, so that the user sees it. */
+async function close() {
+  const waited = unsaved.value > 0
+  closing.value = true
+  await queue
+  closing.value = false
+  if (!waited || !failed.value) await router.push({ path: '/assembly', state: { closedRun: props.id } })
 }
 
 /** Makes a change, and remembers how to take it back. */
@@ -245,6 +265,15 @@ const moveUp = (id: string) =>
     await arrange(all)
   })
 
+/** Puts the steps of the open session in a new order. The other session keeps its own. */
+const reorder = (ids: string[]) =>
+  enqueue(async () => {
+    const all = run.value!.steps
+    const moved = ids.map((id) => all.find((item) => item.id === id)!)
+    await arrange(all.map((item) => (ids.includes(item.id) ? moved.shift()! : item)))
+  })
+const { list, ordered, draggedId, press } = useDragOrder(() => steps.value, reorder)
+
 /** Moves a step to the end of the other session. */
 const switchSession = (id: string) =>
   enqueue(async () => {
@@ -326,14 +355,20 @@ function onKey(event: KeyboardEvent) {
   void place()
 }
 
-const load = () =>
-  enqueue(async () => {
+async function load() {
+  await enqueue(async () => {
     run.value = await getRun(props.id)
     // Goes on where the user stopped.
     if (finished.value && run.value.boards.some((b) => b.status !== 'Untested')) stage.value = 'Bottom'
     selectOpen()
-    drawing.value = await getDrawing(props.id)
   })
+  if (!run.value) return
+  try {
+    drawing.value = await getDrawing(props.id)
+  } catch (error) {
+    errors.value = messagesOf(error)
+  }
+}
 
 onMounted(() => {
   window.addEventListener('keydown', onKey)
@@ -344,10 +379,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <template>
   <div v-if="run" class="page-head">
-    <h1>{{ run.projectName }}, {{ run.boards.length }} {{ run.boards.length === 1 ? 'board' : 'boards' }}</h1>
+    <div>
+      <h1>{{ run.projectName }}, {{ run.boards.length }} {{ run.boards.length === 1 ? 'board' : 'boards' }}</h1>
+      <p class="muted saved">
+        {{ unsaved ? 'Saving…' : failed ? "The last change wasn't saved." : 'Saved. Every change is saved right away.' }}
+      </p>
+    </div>
     <div class="buttons">
-      <RouterLink :to="`/assembly/new?from=${run.id}`" class="button">Build again</RouterLink>
       <button type="button" :disabled="!undos.length" @click="undo">Undo</button>
+      <RouterLink :to="`/assembly/new?from=${run.id}`" class="button">Build again</RouterLink>
+      <button type="button" class="primary" :disabled="closing" @click="close">Save and close</button>
     </div>
   </div>
 
@@ -491,8 +532,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <button type="button" :aria-pressed="walk === 'board'" @click="walk = 'board'">Board by board</button>
             <button type="button" :aria-pressed="walk === 'part'" @click="walk = 'part'">Same part on every board</button>
           </div>
-          <ol class="steps">
-            <li v-for="(item, index) in steps" :key="item.id" :class="{ selected: item === step, done: isDone(item) }">
+          <ol ref="list" class="steps">
+            <li
+              v-for="(item, index) in ordered"
+              :key="item.id"
+              :class="{ selected: item === step, done: isDone(item), dragged: item.id === draggedId }"
+              @pointerdown="press($event, item.id)"
+            >
+              <span class="handle" title="Drag to change the order" aria-hidden="true">⠿</span>
               <button
                 type="button"
                 class="step"

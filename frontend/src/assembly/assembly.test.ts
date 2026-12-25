@@ -255,6 +255,7 @@ beforeEach(() => vi.stubGlobal('fetch', fetchMock))
 afterEach(() => {
   fetchMock.mockReset()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   localStorage.clear()
   document.body.innerHTML = ''
 })
@@ -303,6 +304,81 @@ test('counts every key press, also when they come faster than the answers', asyn
   wrapper.unmount()
 })
 
+test('dragging a step saves the new order once, and Escape cancels it', async () => {
+  const sent = serve(newRun())
+  const { wrapper } = await open('/assembly/r')
+  // jsdom has no layout, so every row is 10 px high.
+  const rows = () => wrapper.findAll('.steps li')
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const top = [...(this.parentElement?.children ?? [])].indexOf(this) * 10
+    return { top, bottom: top + 10 } as DOMRect
+  })
+  const names = () => rows().map((row) => row.find('strong').text())
+  const before = names()
+  const pointer = (type: string, clientY: number) => {
+    const event = new MouseEvent(type, { clientY, bubbles: true })
+    return Object.assign(event, { pointerId: 1, pointerType: 'touch', isPrimary: true })
+  }
+  const drag = async (selector: string, end: () => void) => {
+    rows()[0]!.find(selector).element.dispatchEvent(pointer('pointerdown', 5))
+    window.dispatchEvent(pointer('pointermove', before.length * 10))
+    await flushPromises()
+    const during = names()
+    end()
+    await flushPromises()
+    return during
+  }
+  const drop = () => window.dispatchEvent(pointer('pointerup', before.length * 10))
+  const moved = [...before.slice(1), before[0]]
+
+  expect(await drag('.handle', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))).toEqual(moved)
+  expect(names()).toEqual(before)
+  // A finger scrolls the page anywhere but on the handle.
+  expect(await drag('.step', drop)).toEqual(before)
+  expect(sent).toEqual([])
+
+  await drag('.handle', drop)
+  expect(names()).toEqual(moved)
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatch(/^r\/order /)
+  wrapper.unmount()
+})
+
+test('closes a run when everything is saved, and stays if a change fails', async () => {
+  const run = newRun()
+  serve(run)
+  const answer = fetchMock.getMockImplementation()!
+  let release = (_: Response) => {}
+  fetchMock.mockImplementation((url, init) => {
+    if (init?.method) return new Promise((resolve) => (release = resolve))
+    if (url === '/api/assembly-runs')
+      return Promise.resolve(
+        json([{ id: 'r', projectId: 'p', projectName: 'Station', createdAt: '', boards: 2, finished: 0, setAside: 0, cost: noCost, expectedCost: noCost }]),
+      )
+    return answer(url, init)
+  })
+  const { wrapper, click } = await open('/assembly/r')
+  expect(wrapper.find('.saved').text()).toContain('Every change is saved')
+
+  await pressSpace()
+  expect(wrapper.find('.saved').text()).toBe('Saving…')
+  await click('Save and close')
+  release(json({ title: 'Broken' }, 500))
+  await flushPromises()
+  expect(wrapper.find('.saved').text()).toBe("The last change wasn't saved.")
+
+  await pressSpace()
+  await click('Save and close')
+  expect(wrapper.find('.current').exists()).toBe(true)
+  release(json(run))
+  await flushPromises()
+  expect(wrapper.find('.notice').text()).toBe('Station is saved. 0 of 2 finished. Choose Continue to go on where you stopped.')
+  await wrapper.findAll('a').find((link) => link.text() === 'Continue')!.trigger('click')
+  await flushPromises()
+  expect(wrapper.find('.current').exists()).toBe(true)
+  wrapper.unmount()
+})
+
 test('undo takes back a lost part, a whole board and a new order', async () => {
   const run = newRun()
   serve(run)
@@ -320,7 +396,7 @@ test('undo takes back a lost part, a whole board and a new order', async () => {
   for (let i = 0; i < 4; i++) await click('Undo')
   expect(JSON.stringify(run)).toBe(before)
   expect(current()).toBe('Board 1: 1 × Part U1')
-  expect(wrapper.findAll('.page-head button').at(-1)!.attributes('disabled')).toBeDefined()
+  expect(wrapper.findAll('.page-head button')[0]!.attributes('disabled')).toBeDefined()
   wrapper.unmount()
 })
 
