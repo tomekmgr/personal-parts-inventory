@@ -102,6 +102,7 @@ You can enter a price:
 - when you scan a bag. The app suggests TME's price of today for that many pieces, if you saved a TME key. Change it if you paid something else.
 - when you import parts from TME.
 - on the page of a part, under **Add bought pieces**. This also adds the pieces to your stock.
+- on the parts list, under **Prices**, for all parts that you already have. It can fill the empty ones with TME's prices of today. Check them, then save.
 - on the page of a part, as **Average cost per piece**, to correct it.
 
 Without a price, the cost is an estimate, and the app says **about**. It uses the average cost, or else the price of the part's first vendor. For parts imported from TME, that is the price for the smallest amount, which is usually higher than what you paid. Builds from before you had this feature are estimated in the same way.

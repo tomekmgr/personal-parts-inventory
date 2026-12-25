@@ -568,6 +568,14 @@ textarea {
   margin: 0;
 }
 
+.prices .price {
+  display: grid;
+  grid-template-columns: minmax(6rem, 9rem) 5rem;
+  gap: 0.5rem;
+}
+.prices .price input {
+  margin: 0;
+}
 .lines td > :is(input, select) {
   margin: 0;
 }

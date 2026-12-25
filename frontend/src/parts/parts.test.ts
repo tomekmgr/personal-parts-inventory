@@ -165,6 +165,32 @@ test('adds bought pieces, and shows the new stock and average cost', async () =>
   expect(page.find('[aria-label="Bought before"]').text()).toContain('8 × 0.30 EUR')
 })
 
+test('fills empty prices from TME, and saves only what changed', async () => {
+  const own = { ...timer, id: '2', name: 'Resistor', averageCost: 0.02, costCurrency: 'PLN' }
+  serve({
+    'GET /api/parts': () => json([own, timer]),
+    'GET /api/parts/tme-prices': () => json([
+      { partId: '1', amount: 0.31, currency: 'EUR' },
+      { partId: '2', amount: 9, currency: 'EUR' },
+    ]),
+    'PUT /api/parts/costs': () => new Response(null, { status: 204 }),
+  })
+  const { page, button } = await open('/parts/prices')
+  const price = (name: string) => page.find<HTMLInputElement>(`[aria-label="Cost of one ${name}"]`)
+  // Parts without a price come first.
+  expect(page.findAll('tbody a').map((link) => link.text())).toEqual(['NE555 timer', 'Resistor'])
+  expect(page.find('tbody tr').text()).toContain('about 0.43 EUR')
+
+  await button('Fill empty prices from TME').trigger('click')
+  await flushPromises()
+  expect(price('NE555 timer').element.value).toBe('0.31')
+  expect(price('Resistor').element.value).toBe('0.02')
+
+  await page.find('form').trigger('submit')
+  await flushPromises()
+  expect(sentBody('PUT')).toEqual({ costs: [{ partId: '1', amount: 0.31, currency: 'EUR' }] })
+})
+
 test('shows why a part could not be saved and keeps the form', async () => {
   serve({ 'POST /api/parts': () => json({ errors: { Name: ['Enter a name.'] } }, 400) })
   const { page, field } = await open('/parts/new')

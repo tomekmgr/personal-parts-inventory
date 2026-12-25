@@ -52,6 +52,12 @@ export interface Purchase {
   addedAt: string
 }
 
+export interface PartCost {
+  partId: string
+  amount: number
+  currency: string | null
+}
+
 export type PurchaseInput = Pick<Purchase, 'quantity' | 'unitPrice' | 'currency'>
 
 /** What TME has for one requested number. No matches means that TME doesn't know it. */
@@ -339,6 +345,11 @@ export const adjustStock = (id: string, change: number) =>
   request<void>(`/api/parts/${encodeURIComponent(id)}/stock`, send('POST', { change }))
 export const listPurchases = (id: string) =>
   request<Purchase[]>(`/api/parts/${encodeURIComponent(id)}/purchases`)
+/** Today's price of one piece for the number in stock, for parts that have a TME symbol. Saves nothing. */
+export const listTmePrices = () => request<PartCost[]>('/api/parts/tme-prices')
+/** Corrects the average cost of several parts. Saves all or none. */
+export const correctCosts = (costs: (Omit<PartCost, 'amount'> & { amount: number | null })[]) =>
+  request<void>('/api/parts/costs', send('PUT', { costs }))
 /** Adds pieces to the stock, and their price to the average cost. */
 export const buyPart = (id: string, purchase: PurchaseInput) =>
   request<Part>(`/api/parts/${encodeURIComponent(id)}/purchases`, send('POST', purchase))

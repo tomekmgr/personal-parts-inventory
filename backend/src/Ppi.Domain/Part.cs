@@ -132,15 +132,7 @@ public sealed class Part
         Location = location;
         Notes = notes;
         QuantityInStock = details.QuantityInStock!.Value;
-        if (cost.Value is not { } entered)
-        {
-            SetCost(null);
-        }
-        else if (AverageCost != entered.Amount || CostCurrency != entered.Currency)
-        {
-            SetCost(new(entered.Amount, entered.Currency, false));
-        }
-
+        EnterCost(cost.Value);
         NeedsCount = false;
         UpdatedAt = now;
         return Result.Updated;
@@ -315,6 +307,33 @@ public sealed class Part
                     current.IsEstimated || added.IsEstimated
                 )
             );
+        }
+    }
+
+    /// <summary>Corrects what one piece in stock cost, or clears it if there is no amount.</summary>
+    public ErrorOr<Updated> CorrectCost(decimal? amount, string? currency, DateTimeOffset now)
+    {
+        var cost = Price.Create(amount, currency);
+        if (cost.IsError)
+        {
+            return cost.Errors;
+        }
+
+        EnterCost(cost.Value);
+        UpdatedAt = now;
+        return Result.Updated;
+    }
+
+    /// <summary>Saves the average that the user entered. If it is the same as before, it stays an estimate.</summary>
+    private void EnterCost(Price? entered)
+    {
+        if (entered is null)
+        {
+            SetCost(null);
+        }
+        else if (AverageCost != entered.Amount || CostCurrency != entered.Currency)
+        {
+            SetCost(new(entered.Amount, entered.Currency, false));
         }
     }
 

@@ -19,6 +19,15 @@ public interface IPartSource
     Task<ErrorOr<SourcePrices?>> FindPricesAsync(string symbol, CancellationToken ct);
 
     /// <summary>
+    /// Gets today's prices of many of the vendor's own symbols, by upper-case symbol.
+    /// Symbols without a price are left out.
+    /// </summary>
+    Task<ErrorOr<IReadOnlyDictionary<string, SourcePrices>>> FindPricesAsync(
+        IReadOnlyList<string> symbols,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// Reads the part from the address of one of the vendor's product pages, as numbers for <see cref="FindAsync"/>.
     /// There can be several ways to read it. Empty if the address isn't such a page.
     /// </summary>

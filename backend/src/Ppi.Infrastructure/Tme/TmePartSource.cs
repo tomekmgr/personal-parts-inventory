@@ -72,6 +72,31 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
             ct
         );
 
+    public Task<ErrorOr<IReadOnlyDictionary<string, SourcePrices>>> FindPricesAsync(
+        IReadOnlyList<string> symbols,
+        CancellationToken ct
+    ) =>
+        AskAsync<IReadOnlyDictionary<string, SourcePrices>>(
+            async token =>
+            {
+                // Users can enter symbols too, so only ask for prices of those that TME knows.
+                var found = await FindProductsAsync("symbols[]", symbols, token);
+                var known = found.Select(f => f.Product.Symbol).Distinct().ToList();
+                Dictionary<string, SourcePrices> prices = [];
+                foreach (var (symbol, offer) in await GetPricesAsync(known, token))
+                {
+                    if (ToPrices(offer) is { } knownPrices)
+                    {
+                        prices[symbol.ToUpperInvariant()] = knownPrices;
+                    }
+                }
+
+                return prices;
+            },
+            Timeout.InfiniteTimeSpan,
+            ct
+        );
+
     /// <summary>Signs in and asks TME something, or says why that didn't work.</summary>
     private async Task<ErrorOr<T>> AskAsync<T>(
         Func<CancellationToken, Task<T>> ask,

@@ -148,6 +148,33 @@ public sealed class PartsController(IDispatcher dispatcher) : ControllerBase
         return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
     }
 
+    /// <summary>Asks TME for today's prices, without saving them.</summary>
+    [HttpGet("tme-prices")]
+    public async Task<ActionResult<List<PartPriceDto>>> ListTmePrices(
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchQueryAsync(
+            new ListTmePricesQuery(),
+            cancellationToken
+        );
+        return result.Match<ActionResult<List<PartPriceDto>>>(
+            prices => prices,
+            errors => errors.ToProblem()
+        );
+    }
+
+    /// <summary>Corrects the average cost of several parts, without touching their stock.</summary>
+    [HttpPut("costs")]
+    public async Task<IActionResult> CorrectCosts(
+        CorrectCostsCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(command, cancellationToken);
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
+
     /// <summary>Lists what was paid for a part, newest first.</summary>
     [HttpGet("{id:guid}/purchases")]
     public async Task<ActionResult<List<PurchaseDto>>> ListPurchases(

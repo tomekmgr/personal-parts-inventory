@@ -47,6 +47,60 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Prices_parts_that_are_already_in_the_inventory()
+    {
+        var number = UniqueNumber();
+        PartInput input = new()
+        {
+            Name = number,
+            QuantityInStock = 1000,
+            Vendors = [new() { VendorName = "TME", Sku = $"{number}-TME" }],
+        };
+        var created = await _client.PostAsJsonAsync("/api/parts", input, Cancel);
+        var part = (await created.Content.ReadFromJsonAsync<PartDto>(Cancel))!;
+        // TME doesn't know this one. It must not keep the others from getting a price.
+        await _client.PostAsJsonAsync(
+            "/api/parts",
+            input with
+            {
+                Vendors = [new() { VendorName = "TME", Sku = UniqueNumber() }],
+            },
+            Cancel
+        );
+
+        var prices = await _client.GetFromJsonAsync<List<PartPriceDto>>(
+            "/api/parts/tme-prices",
+            Cancel
+        );
+        Assert.Equal(
+            new PartPriceDto(part.Id, 0.0071m, "EUR"),
+            Assert.Single(prices!, p => p.PartId == part.Id)
+        );
+
+        var saved = await _client.PutAsJsonAsync(
+            "/api/parts/costs",
+            new CorrectCostsCommand([new(part.Id, 0.0071m, "eur")]),
+            Cancel
+        );
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        part = (await _client.GetFromJsonAsync<PartDto>($"/api/parts/{part.Id}", Cancel))!;
+        Assert.Equal(
+            (1000, 0.0071m, "EUR", false),
+            (part.QuantityInStock, part.AverageCost, part.CostCurrency, part.CostIsEstimated)
+        );
+
+        // One wrong price keeps all of them from being saved.
+        var wrong = await _client.PutAsJsonAsync(
+            "/api/parts/costs",
+            new CorrectCostsCommand([new(part.Id, 5m, "EUR"), new(part.Id, -1m, "EUR")]),
+            Cancel
+        );
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        part = (await _client.GetFromJsonAsync<PartDto>($"/api/parts/{part.Id}", Cancel))!;
+        Assert.Equal(0.0071m, part.AverageCost);
+    }
+
+    [Fact]
     public async Task Finds_parts_by_the_vendors_symbol_and_reports_unknown_numbers()
     {
         var number = UniqueNumber();
