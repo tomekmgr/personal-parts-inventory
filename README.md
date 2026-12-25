@@ -162,6 +162,8 @@ The dashboard is the first page of the app.
 - **Cost of parts** is what the parts of one board cost, and of all the boards you plan, at the average you paid. Without that, it uses the vendor's price.
 - **Parts to order** adds up what all your plans need, minus your stock. It also estimates the cost of the order, at the vendor's price if there is one.
 
+To order the missing parts, open **Order at TME** above that list. It has the TME symbol and the number of pieces for each part. Copy it, or download it as a CSV file, and load it in [TME's Quick Buy](https://www.tme.eu/en/Profile/QuickBuy/load.html). There you can check it before it goes into your cart. Parts that have no TME symbol are named below it.
+
 A plan doesn't reserve parts or change your stock. To build something, start an assembly run. It lowers the plan, and takes the parts out of stock as you place them.
 
 ### Build boards

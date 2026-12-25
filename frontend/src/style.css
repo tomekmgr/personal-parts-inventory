@@ -184,6 +184,14 @@ button:disabled {
 .notice > :last-child {
   margin-bottom: 0;
 }
+.tme-order summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.tme-order textarea {
+  max-width: 32rem;
+  margin-bottom: 0.75rem;
+}
 .empty {
   padding: 3rem 1rem;
   border: 1px dashed var(--field-line);

@@ -165,3 +165,40 @@ test('estimates what boards and orders cost', async () => {
   expect(page.find('[data-label="Cost"]').text()).toBe('about 2.00 EUR')
   expect(page.find('.order-cost').text()).toBe('Ordering all of it will cost about 2.00 EUR.')
 })
+
+test('writes a list of what to order for TME, and names the parts that TME cannot find', async () => {
+  const order = (id: string, missing: number, vendors: Part['vendors']) => ({
+    part: { ...capacitor, id, manufacturerPartNumber: `MPN-${id}`, vendors }, needed: missing, missing, cost: cost(), projects: ['Lamp'],
+  })
+  const vendor = (vendorName: string, sku: string | null) => ({ ...capacitor.vendors[0]!, vendorName, sku })
+  const writeText = vi.fn(async (_: string) => {})
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  const page = await open(() => ({
+    projects: [project({ plannedQuantity: 5 })],
+    toOrder: [
+      order('a', 1500, [vendor('Mouser', '77-A'), vendor('tme', 'BC847B,215')]),
+      order('b', 5, [vendor('TME', 'NE555P')]),
+      order('c', 7, [vendor('Mouser', '77-C')]),
+      order('d', 8, [vendor('TME', null)]),
+    ],
+    orderCost: cost(), similar: [],
+  }))
+
+  const box = page.find('.tme-order')
+  expect(box.find('summary').text()).toBe('Order at TME (2 of 4 parts)')
+  expect(box.find('textarea').element.value).toBe('BC847B,215;1500\nNE555P;5')
+  expect(box.findAll('li').map((li) => li.text())).toEqual(['MPN-c, 7 to order', 'MPN-d, 8 to order'])
+
+  await box.find('textarea').setValue('NE555P;10')
+  await box.find('button').trigger('click')
+  await flushPromises()
+  expect(writeText).toHaveBeenCalledWith('NE555P;10')
+  expect(box.find('[role=status]').text()).toBe('Copied.')
+
+  // A page without HTTPS has no clipboard.
+  vi.stubGlobal('navigator', {})
+  await box.find('button').trigger('click')
+  await flushPromises()
+  expect(box.find('[role=status]').text()).toContain('copy it yourself')
+  expect(box.find('textarea').element.selectionEnd).toBe('NE555P;10'.length)
+})
