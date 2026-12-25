@@ -130,7 +130,7 @@ Add what you ordered to the stock, with the prices you paid.
 1. On TME's website, set the language to English. Open the list of invoices in your account, and download it as a CSV file. It can hold several invoices.
 2. On the parts list, choose **Import invoices** and select the file. Delivery costs are left out.
 3. Untick what you don't want to add, and change the number of pieces if you already used some. Items that you imported before don't show up again.
-4. The file's prices include VAT. TME's prices in the rest of the app don't. To count costs without VAT, enter your rate.
+4. The file's prices include VAT. To count costs without it, enter your rate.
 
 Some items start unticked, because their pieces may be in your stock already: you scanned a bag from the same order, or the invoice is older than the part in your inventory. If you scan a bag after you imported its invoice, the app warns you.
 

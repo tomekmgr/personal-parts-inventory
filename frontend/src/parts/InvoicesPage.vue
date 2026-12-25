@@ -186,8 +186,8 @@ const save = () =>
         <input v-model="vat" type="number" min="0" max="100" step="any" placeholder="0" aria-describedby="vat-help" />
       </label>
       <p id="vat-help" class="muted">
-        The prices in the file include VAT. TME's prices in the rest of the app don't. Leave this empty to count what
-        you paid with VAT.
+        The prices in the file include VAT. Enter your rate to count costs without it, or leave this empty to count
+        what you paid.
       </p>
 
       <table class="parts import">
