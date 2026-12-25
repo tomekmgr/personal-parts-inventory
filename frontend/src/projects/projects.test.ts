@@ -215,7 +215,7 @@ test('shows the stock in the picker, and first what could replace the chosen par
           { id: 'a', references: 'C7', value: '10uF', footprint: null, partNumber: null, quantity: 1, part: part('CL10A', 0) },
         ],
       }),
-    'GET /api/parts': () => json([part('CL10A', 0), part('0603X', 41), part('T491', 32)]),
+    'GET /api/parts': () => json({ items: [part('CL10A', 0), part('0603X', 41), part('T491', 32)] }),
     'GET /api/parts/similar': () => json([part('CL10A', 0), part('0603X', 41)]),
   })
   const { page, button, labelled } = await open('/projects/1')
@@ -252,7 +252,7 @@ test('edits a project and chooses a part for a line that had none', async () => 
     'GET /api/projects/1': () => json(project),
     'PUT /api/projects/1': () => json(project),
     'GET /api/parts/similar': () => json([]),
-    'GET /api/parts': () => json([{ ...stocked, id: 'conn', name: 'Connector', manufacturerPartNumber: null }]),
+    'GET /api/parts': () => json({ items: [{ ...stocked, id: 'conn', name: 'Connector', manufacturerPartNumber: null }] }),
   })
   const { page, button, labelled, save } = await open('/projects/1')
 

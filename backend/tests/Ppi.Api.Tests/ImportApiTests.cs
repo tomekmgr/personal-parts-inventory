@@ -219,11 +219,11 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
             "BAD-1: The quantity in stock can't be negative.",
             await MessagesAsync(negative)
         );
-        var saved = await _client.GetFromJsonAsync<List<PartDto>>(
+        var saved = await _client.GetFromJsonAsync<PartsPageDto>(
             $"/api/parts?search={number}",
             Cancel
         );
-        Assert.Empty(saved!);
+        Assert.Empty(saved!.Items);
     }
 
     [Fact]

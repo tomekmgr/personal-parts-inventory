@@ -25,5 +25,9 @@ public sealed record PartPriceDto(Guid PartId, decimal Amount, string Currency);
 /// <summary>Finds parts that seem to have the same parameters, with the largest stock first.</summary>
 public sealed record FindSimilarPartsQuery(string? Name, string? Package) : IQuery<List<PartDto>>;
 
-/// <summary>Finds parts whose text, vendor or SKU contains the search. No search finds every part.</summary>
-public sealed record SearchPartsQuery(string? Search) : IQuery<List<PartDto>>;
+/// <summary>
+/// Finds parts whose text, vendor or SKU contains the search. No search finds every part.
+/// Pages start at 1, and a page after the last one gives the last one. No page size gives all parts at once.
+/// </summary>
+public sealed record SearchPartsQuery(string? Search, int Page = 1, int? PageSize = null)
+    : IQuery<PartsPageDto>;

@@ -1,16 +1,28 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { deletePart, listParts, messagesOf, type Part } from '../api'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { deletePart, listPartsPage, messagesOf, type Part, type PartsPage } from '../api'
 import StockCount from './StockCount.vue'
 import VendorLinks from './VendorLinks.vue'
 
-const parts = ref<Part[] | null>(null)
-const search = ref('')
+/** Both come from the address, so that going back to the list shows the same parts again. */
+const props = defineProps<{ search: string; page: number }>()
+const router = useRouter()
+
+const pageSizes = [20, 50, 100]
+const pageSizeKey = 'parts-page-size'
+const savedPageSize = Number(localStorage.getItem(pageSizeKey))
+const pageSize = ref(pageSizes.includes(savedPageSize) ? savedPageSize : pageSizes[0]!)
+
+const shown = ref<PartsPage | null>(null)
+const pages = computed(() => Math.ceil((shown.value?.total ?? 0) / pageSize.value))
+const typed = ref(props.search)
 const shownSearch = ref('')
 const errors = ref<string[]>([])
 const removing = ref<Part | null>(null)
 const busy = ref(false)
 const dialog = ref<HTMLDialogElement>()
+const searchBox = useTemplateRef('searchBox')
 
 let latest: AbortController | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -18,16 +30,41 @@ let timer: ReturnType<typeof setTimeout> | undefined
 async function load() {
   latest?.abort()
   const current = (latest = new AbortController())
-  const term = search.value.trim()
+  const term = props.search
   try {
-    const found = await listParts(term, current.signal)
+    const found = await listPartsPage(term, props.page, pageSize.value, current.signal)
     if (current.signal.aborted) return
-    parts.value = found
+    const turned = shown.value !== null && shown.value.page !== found.page
+    shown.value = found
     shownSearch.value = term
     errors.value = []
+    if (!turned) return
+    // The buttons are below the list, and the next page starts at the top.
+    await nextTick()
+    searchBox.value?.scrollIntoView({ block: 'nearest' })
   } catch (error) {
     if (!current.signal.aborted) errors.value = messagesOf(error)
   }
+}
+
+const addressOf = (search: string, page: number) => ({
+  path: '/parts',
+  query: { ...(search && { search }), ...(page > 1 && { page }) },
+})
+
+const turnTo = (page: number) => router.push(addressOf(props.search, page))
+
+async function resize(size: number) {
+  const first = ((shown.value?.page ?? 1) - 1) * pageSize.value
+  localStorage.setItem(pageSizeKey, String(size))
+  pageSize.value = size
+  // Stay at the part that is first now.
+  await router.replace(addressOf(props.search, Math.floor(first / size) + 1))
+}
+
+function applySearch() {
+  const term = typed.value.trim()
+  if (term !== props.search) void router.replace(addressOf(term, 1))
 }
 
 function askToRemove(part: Part) {
@@ -51,10 +88,17 @@ async function remove() {
   }
 }
 
-watch(search, () => {
+watch(typed, () => {
   clearTimeout(timer)
-  timer = setTimeout(load, 200)
+  timer = setTimeout(applySearch, 200)
 })
+watch(
+  () => props.search,
+  (search) => {
+    if (typed.value.trim() !== search) typed.value = search
+  },
+)
+watch([() => props.search, () => props.page, pageSize], load)
 onMounted(load)
 onBeforeUnmount(() => {
   clearTimeout(timer)
@@ -75,17 +119,17 @@ onBeforeUnmount(() => {
 
   <div v-if="errors.length" class="errors" role="alert">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="!parts" type="button" @click="load">Try again</button>
+    <button v-if="!shown" type="button" @click="load">Try again</button>
   </div>
 
-  <template v-if="parts">
-    <div v-if="parts.length || shownSearch || search" class="search">
+  <template v-if="shown">
+    <div v-if="shown.total || shownSearch || typed" ref="searchBox" class="search">
       <label for="search">Search parts</label>
-      <input id="search" v-model="search" type="search" placeholder="Name, part number, vendor, location" />
-      <span class="muted" role="status">{{ parts.length }} {{ parts.length === 1 ? 'part' : 'parts' }}</span>
+      <input id="search" v-model="typed" type="search" placeholder="Name, part number, vendor, location" />
+      <span class="muted" role="status">{{ shown.total.toLocaleString() }} {{ shown.total === 1 ? 'part' : 'parts' }}</span>
     </div>
 
-    <table v-if="parts.length" class="parts">
+    <table v-if="shown.items.length" class="parts">
       <thead>
         <tr>
           <th scope="col">Part</th>
@@ -98,7 +142,7 @@ onBeforeUnmount(() => {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="part in parts" :key="part.id">
+        <tr v-for="part in shown.items" :key="part.id">
           <td class="part">
             <RouterLink :to="`/parts/${part.id}`">{{ part.name }}</RouterLink>
             <span v-if="part.manufacturerPartNumber || part.manufacturer" class="muted">
@@ -126,6 +170,20 @@ onBeforeUnmount(() => {
     <div v-else class="empty">
       <p>No parts yet. Add the first one, or import a list of part numbers.</p>
     </div>
+
+    <nav v-if="shown.total > pageSizes[0]!" class="pager" aria-label="Pages">
+      <label>
+        Parts per page
+        <select :value="pageSize" @change="resize(Number(($event.target as HTMLSelectElement).value))">
+          <option v-for="size in pageSizes" :key="size" :value="size">{{ size }}</option>
+        </select>
+      </label>
+      <div v-if="pages > 1" class="buttons">
+        <button type="button" :disabled="shown.page === 1" @click="turnTo(shown.page - 1)">Previous</button>
+        <span>Page {{ shown.page }} of {{ pages }}</span>
+        <button type="button" :disabled="shown.page >= pages" @click="turnTo(shown.page + 1)">Next</button>
+      </div>
+    </nav>
   </template>
   <p v-else-if="!errors.length" class="muted">Loading parts…</p>
 

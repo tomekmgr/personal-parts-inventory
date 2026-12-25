@@ -30,7 +30,7 @@ function serve(lookup: () => Response, imported: () => Response = () => json([])
     if (url === '/api/parts/lookup') return lookup()
     if (url === '/api/parts/import') return imported()
     if (url === '/api/settings/tme-key') return json({ isSet: true, tokenEnd: null, updatedAt: null })
-    return json([])
+    return json({ items: [], page: 1, total: 0 })
   })
 }
 

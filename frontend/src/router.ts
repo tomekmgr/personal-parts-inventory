@@ -17,7 +17,14 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     history,
     routes: [
       { path: '/', component: DashboardPage },
-      { path: '/parts', component: PartsPage },
+      {
+        path: '/parts',
+        component: PartsPage,
+        props: ({ query }) => ({
+          search: String(query.search ?? ''),
+          page: Math.max(Math.trunc(Number(query.page)) || 1, 1),
+        }),
+      },
       { path: '/parts/new', component: PartFormPage },
       { path: '/parts/import', component: ImportPage },
       { path: '/parts/prices', component: PricesPage },

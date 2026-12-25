@@ -30,6 +30,7 @@ const timer: Part = {
 
 const fetchMock = vi.fn<typeof fetch>()
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+const list = (items: Part[], page = 1, total = items.length) => json({ items, page, total })
 
 /** Answers requests by "METHOD /path", ignoring the query. */
 function serve(answers: Record<string, () => Response>) {
@@ -59,16 +60,18 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
   // jsdom has no modal dialogs.
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
+  Element.prototype.scrollIntoView ??= () => {}
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false }
 })
 afterEach(() => {
   fetchMock.mockReset()
   vi.unstubAllGlobals()
   document.body.innerHTML = ''
+  localStorage.clear()
 })
 
 test('lists parts with their stock and vendors', async () => {
-  serve({ 'GET /api/parts': () => json([timer]) })
+  serve({ 'GET /api/parts': () => list([timer]) })
   const { page } = await open('/parts')
 
   const row = page.find('tbody tr')
@@ -79,7 +82,7 @@ test('lists parts with their stock and vendors', async () => {
 })
 
 test('invites the user to add a part when there are none', async () => {
-  serve({ 'GET /api/parts': () => json([]) })
+  serve({ 'GET /api/parts': () => list([]) })
   const { page } = await open('/parts')
 
   expect(page.text()).toContain('No parts yet')
@@ -93,8 +96,47 @@ test('says when the server is unreachable', async () => {
   expect(page.find('[role=alert]').text()).toContain("Can't reach the server")
 })
 
+test('turns pages, keeps the place when the page size changes, and starts a search at page 1', async () => {
+  serve({
+    'GET /api/parts': () => {
+      const asked = lastList()
+      return list([timer], Number(asked.page), asked.search ? 1 : 130)
+    },
+  })
+  const lastList = () =>
+    Object.fromEntries(new URL(String(fetchMock.mock.lastCall![0]), 'http://x').searchParams)
+  const { page, router, button } = await open('/parts?page=2')
+  expect(lastList()).toEqual({ search: '', page: '2', pageSize: '20' })
+  expect(page.find('[role=status]').text()).toBe('130 parts')
+  expect(page.find('.pager').text()).toContain('Page 2 of 7')
+
+  await button('Next').trigger('click')
+  await flushPromises()
+  await button('Next').trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.fullPath).toBe('/parts?page=4')
+
+  // Page 4 of 20 starts at part 61, which is on page 2 of 50.
+  await page.find('.pager select').setValue(50)
+  await flushPromises()
+  expect(lastList()).toEqual({ search: '', page: '2', pageSize: '50' })
+
+  vi.useFakeTimers()
+  await page.find('#search').setValue('ne555')
+  vi.runAllTimers()
+  vi.useRealTimers()
+  await flushPromises()
+  expect(lastList()).toEqual({ search: 'ne555', page: '1', pageSize: '50' })
+  expect(page.find('.pager').exists()).toBe(false)
+
+  // The page size is remembered.
+  page.unmount()
+  await open('/parts')
+  expect(lastList()).toEqual({ search: '', page: '1', pageSize: '50' })
+})
+
 test('adds a part with two vendors', async () => {
-  serve({ 'POST /api/parts': () => json(timer, 201), 'GET /api/parts': () => json([timer]) })
+  serve({ 'POST /api/parts': () => json(timer, 201), 'GET /api/parts': () => list([timer]) })
   const { page, router, field, button } = await open('/parts/new')
 
   await field('Name').setValue('NE555 timer')
@@ -124,7 +166,7 @@ test('edits a part, keeping what was not changed', async () => {
   serve({
     'GET /api/parts/1': () => json(timer),
     'PUT /api/parts/1': () => json(timer),
-    'GET /api/parts': () => json([timer]),
+    'GET /api/parts': () => list([timer]),
   })
   const { page, field } = await open('/parts/1')
 
@@ -207,7 +249,7 @@ test('shows why a part could not be saved and keeps the form', async () => {
 test('removes a part only after confirming', async () => {
   let parts = [timer]
   serve({
-    'GET /api/parts': () => json(parts),
+    'GET /api/parts': () => list(parts),
     'DELETE /api/parts/1': () => {
       parts = []
       return new Response(null, { status: 204 })
@@ -254,7 +296,7 @@ test('offers only other parts as a new substitute', async () => {
   const other = (id: string) => ({ ...timer, id, manufacturerPartNumber: `LM${id}` })
   serve({
     'GET /api/parts/1': () => json({ ...timer, substitutes: [other('2')] }),
-    'GET /api/parts': () => json([timer, other('2'), other('3')]),
+    'GET /api/parts': () => list([timer, other('2'), other('3')]),
   })
   const { page, button } = await open('/parts/1')
 

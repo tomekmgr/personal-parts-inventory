@@ -114,6 +114,14 @@ export interface Vendor {
   name: string
 }
 
+export interface PartsPage {
+  items: Part[]
+  /** The page that the items are from. It is the last one if a later page was asked for. */
+  page: number
+  /** How many parts there are on all pages together. */
+  total: number
+}
+
 /** What a project shows of a part in the inventory. */
 export type ProjectPart = Pick<
   Part,
@@ -324,8 +332,15 @@ function send(method: 'POST' | 'PUT', body: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
 }
 
-export const listParts = (search: string, signal?: AbortSignal) =>
-  request<Part[]>(`/api/parts?${new URLSearchParams({ search })}`, { signal })
+/** Finds every part whose text contains the search. An empty search finds all parts. */
+export const listParts = async (search: string, signal?: AbortSignal) =>
+  (await request<PartsPage>(`/api/parts?${new URLSearchParams({ search })}`, { signal })).items
+/** Like listParts, one page at a time. The first page is 1. */
+export const listPartsPage = (search: string, page: number, pageSize: number, signal?: AbortSignal) =>
+  request<PartsPage>(
+    `/api/parts?${new URLSearchParams({ search, page: String(page), pageSize: String(pageSize) })}`,
+    { signal },
+  )
 export const getPart = (id: string) => request<Part>(`/api/parts/${encodeURIComponent(id)}`)
 /** Finds parts whose name lists the same parameters. The part itself is one of them, if it is in the inventory. */
 export const findSimilar = (part: { name: string; package: string | null }) =>

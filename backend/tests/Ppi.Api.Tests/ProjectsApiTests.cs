@@ -223,7 +223,9 @@ public sealed class ProjectsApiTests(ApiFixture api)
     }
 
     private async Task<List<PartDto>> SearchPartsAsync(string search) =>
-        (await _client.GetFromJsonAsync<List<PartDto>>($"/api/parts?search={search}", Cancel))!;
+        (
+            await _client.GetFromJsonAsync<PartsPageDto>($"/api/parts?search={search}", Cancel)
+        )!.Items;
 
     private static async Task<List<string>> MessagesAsync(HttpResponseMessage response)
     {
