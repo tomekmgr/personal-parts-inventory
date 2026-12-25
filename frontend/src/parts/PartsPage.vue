@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { deletePart, listPartsPage, messagesOf, type Part, type PartsPage } from '../api'
+import { locationPath } from '../locations/address'
 import StockCount from './StockCount.vue'
 import VendorLinks from './VendorLinks.vue'
 
@@ -111,7 +112,8 @@ onBeforeUnmount(() => {
     <h1>Parts</h1>
     <div class="buttons">
       <RouterLink to="/parts/prices" class="button">Prices</RouterLink>
-      <RouterLink to="/scan" class="button">Scan bags</RouterLink>
+      <RouterLink to="/locations" class="button">Locations</RouterLink>
+      <RouterLink to="/scan" class="button">Scan</RouterLink>
       <RouterLink to="/parts/invoices" class="button">Import invoices</RouterLink>
       <RouterLink to="/parts/import" class="button">Import from TME</RouterLink>
       <RouterLink to="/parts/new" class="button primary">Add part</RouterLink>
@@ -153,7 +155,9 @@ onBeforeUnmount(() => {
           </td>
           <td data-label="Category">{{ part.category }}</td>
           <td data-label="Package">{{ part.package }}</td>
-          <td data-label="Location">{{ part.location }}</td>
+          <td data-label="Location">
+            <RouterLink v-if="part.location" :to="locationPath(part.location)">{{ part.location }}</RouterLink>
+          </td>
           <td data-label="Vendors"><VendorLinks :part="part" /></td>
           <td data-label="In stock" class="number" :class="{ out: part.quantityInStock === 0 }">
             <StockCount :part="part" />

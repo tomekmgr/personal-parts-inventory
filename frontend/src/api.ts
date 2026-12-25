@@ -153,6 +153,18 @@ export interface Vendor {
   name: string
 }
 
+/** A place where parts are kept, such as a drawer. */
+export interface Location {
+  name: string
+  /** How many different parts are kept there. */
+  parts: number
+}
+
+export interface LocationContents {
+  name: string
+  parts: Part[]
+}
+
 export interface PartsPage {
   items: Part[]
   /** The page that the items are from. It is the last one if a later page was asked for. */
@@ -416,6 +428,9 @@ export const listTmePrices = () => request<PartCost[]>('/api/parts/tme-prices')
 /** Corrects the average cost of several parts. Saves all or none. */
 export const correctCosts = (costs: (Omit<PartCost, 'amount'> & { amount: number | null })[]) =>
   request<void>('/api/parts/costs', send('PUT', { costs }))
+/** Sets the stock of several parts to what the user counted. Saves all or none. */
+export const countParts = (counts: { partId: string; quantity: number }[]) =>
+  request<void>('/api/parts/counts', send('PUT', { counts }))
 /** Adds pieces to the stock, and their price to the average cost. */
 export const buyPart = (id: string, purchase: PurchaseInput) =>
   request<Part>(`/api/parts/${encodeURIComponent(id)}/purchases`, send('POST', purchase))
@@ -465,6 +480,9 @@ export const saveDrawing = (id: string, drawing: Drawing) =>
 export const deleteRun = (id: string) => request<void>(runPath(id), { method: 'DELETE' })
 export const matchBom = (lines: { partNumber: string | null; links: string[] }[]) =>
   request<BomMatches>('/api/projects/match', send('POST', { lines }))
+export const listLocations = () => request<Location[]>('/api/locations')
+export const getLocation = (name: string) =>
+  request<LocationContents>(`/api/locations/contents?${new URLSearchParams({ name })}`)
 export const listVendors = () => request<Vendor[]>('/api/vendors')
 export const getTmeKey = () => request<TmeKey>('/api/settings/tme-key')
 export const saveTmeKey = (token: string, secret: string) =>

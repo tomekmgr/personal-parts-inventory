@@ -581,6 +581,81 @@ textarea {
   outline-offset: 2px;
 }
 
+.locations li {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+.locations a {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.locations input {
+  flex: none;
+  margin: 0;
+}
+.locations .muted {
+  flex: none;
+}
+.contents li {
+  flex-wrap: nowrap;
+}
+.contents li > span {
+  overflow-wrap: anywhere;
+}
+.contents label {
+  flex: none;
+  width: 7rem;
+}
+.print-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+/* In millimetres, because labels are for paper. They look the same in light and dark mode. */
+.labels {
+  display: flex;
+  flex-wrap: wrap;
+}
+.label {
+  display: flex;
+  align-items: center;
+  gap: 1mm;
+  overflow: hidden;
+  border: 0.2mm dashed #999;
+  background: #fff;
+  color: #000;
+  font-weight: 650;
+  line-height: 1.15;
+  break-inside: avoid;
+}
+.label img {
+  flex: none;
+  height: 100%;
+}
+.label span {
+  max-height: 100%;
+  padding-right: 1.5mm;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.small .label {
+  width: 50mm;
+  height: 18mm;
+  font-size: 3.5mm;
+}
+.medium .label {
+  width: 70mm;
+  height: 28mm;
+  font-size: 5mm;
+}
+.large .label {
+  width: 95mm;
+  height: 45mm;
+  font-size: 7mm;
+}
+
 .import .part strong,
 .import .part > .muted {
   display: block;
@@ -773,6 +848,14 @@ dialog::backdrop {
   .top {
     flex-direction: column;
   }
+  .page-head {
+    flex-wrap: wrap;
+    margin-bottom: 1.25rem;
+  }
+  .page-head h1 {
+    width: 100%;
+    margin: 0;
+  }
   .top .brand {
     padding-bottom: 0;
   }
@@ -830,5 +913,21 @@ dialog::backdrop {
   }
   .parts .actions button {
     margin-left: -0.9rem;
+  }
+}
+
+@media print {
+  .top,
+  footer,
+  .no-print {
+    display: none;
+  }
+  :root,
+  body {
+    background: none;
+  }
+  main {
+    max-width: none;
+    padding: 0;
   }
 }

@@ -7,7 +7,7 @@ public static class ScanErrors
     public static Error NotABagLabel { get; } =
         Error.Validation(
             "Scan.NotABagLabel",
-            "This code isn't from a TME bag. Scan the big QR code with the part number."
+            "This code isn't from a TME bag or a location label. On a bag, scan the big QR code with the part number."
         );
 
     public static Error AlreadyReceived { get; } =

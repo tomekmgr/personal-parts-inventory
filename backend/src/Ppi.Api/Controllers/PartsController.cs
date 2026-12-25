@@ -150,6 +150,17 @@ public sealed class PartsController(IDispatcher dispatcher) : ControllerBase
         return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
     }
 
+    /// <summary>Sets the stock of several parts to what the user counted.</summary>
+    [HttpPut("counts")]
+    public async Task<IActionResult> Count(
+        CountPartsCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(command, cancellationToken);
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
+
     /// <summary>Asks TME for today's prices, without saving them.</summary>
     [HttpGet("tme-prices")]
     public async Task<ActionResult<List<PartPriceDto>>> ListTmePrices(

@@ -4,7 +4,7 @@ An app to keep track of your electronic components: what you have, how many, whe
 
 You run it on your own computer or home server with Docker. Your data stays in a Postgres database next to the app.
 
-**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number, import your TME invoices, or scan the QR codes on TME bags with your phone. Create projects from a KiCad bill of materials. See how many of each project you can build, and what to order for the number you plan. Count similar parts as substitutes, such as the same capacitor from another maker. Build the boards step by step while the stock goes down.
+**What works today:** add, edit, search and remove parts, with a quantity in stock and any number of vendors per part (SKU, link, unit price). Import a list of parts from [TME](https://www.tme.eu) by part number, import your TME invoices, or scan the QR codes on TME bags with your phone. Print QR labels for your drawers, and scan them to see and recount what's inside. Create projects from a KiCad bill of materials. See how many of each project you can build, and what to order for the number you plan. Count similar parts as substitutes, such as the same capacitor from another maker. Build the boards step by step while the stock goes down.
 
 ## Run it
 
@@ -90,6 +90,19 @@ TME prints a big QR code on each bag, with the part number and the quantity.
 A part that you don't have yet is added with its details from TME, if you saved a TME key in **Settings**. Without a key, it only gets what the label says. If you scan a bag that you already added, the app warns you first.
 
 The live camera needs HTTPS. Without it, take a photo of the label instead.
+
+### Label your drawers
+
+Print a QR code for each place where you keep parts, and scan it to see or count what's inside.
+
+1. Give your parts a **Location**, such as `Drawer 3`. Parts with the same location are kept together, and upper and lower case don't matter.
+2. On the parts list, choose **Locations**. Select the labels, choose a size, and print them at 100% scale on paper or on a sticker sheet. The dashed lines show where to cut.
+3. Scan a label on the app's **Scan** page, or with your phone's own camera app. The app lists the parts in that place.
+4. To recount, enter how many pieces there are, and choose **Save count**. Parts that you leave empty keep their stock.
+
+Open the app at the address that you use on your phone when you print the labels, because the QR code contains it. Labels with another address, such as `localhost`, still work on the **Scan** page.
+
+The QR code also contains the name of the location. If you rename a location, print a new label.
 
 ### Track what your builds cost
 
