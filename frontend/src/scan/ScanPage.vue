@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router'
 import { messagesOf, readBag, receiveBag, type Part, type ScannedBag } from '../api'
 import { listedPrice } from '../cost'
+import { locationIn, locationPath } from '../locations/address'
+
+const router = useRouter()
 
 const video = useTemplateRef<HTMLVideoElement>('video')
 const heading = useTemplateRef<HTMLElement>('heading')
@@ -129,6 +133,11 @@ async function read(code: string) {
   busy.value = 'read'
   errors.value = []
   navigator.vibrate?.(60)
+  const place = locationIn(code)
+  if (place) {
+    await router.push(locationPath(place))
+    return
+  }
   try {
     const scanned = await readBag(code)
     if (closed) return
@@ -202,7 +211,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <h1>Scan bags</h1>
+  <h1>Scan</h1>
 
   <div v-if="errors.length" ref="errorBox" class="errors" role="alert" tabindex="-1">
     <p v-for="message in errors" :key="message">{{ message }}</p>
@@ -301,7 +310,7 @@ onBeforeUnmount(() => {
     <p class="muted" role="status">
       <template v-if="busy === 'read'">Finding the part…</template>
       <template v-else-if="busy === 'photo'">Reading the photo…</template>
-      <template v-else-if="camera === 'on'">Point the camera at the big QR code on a TME bag.</template>
+      <template v-else-if="camera === 'on'">Point the camera at a location label, or at the big QR code on a TME bag.</template>
       <template v-else-if="camera === 'starting'">Starting the camera…</template>
     </p>
     <div class="buttons">

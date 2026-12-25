@@ -23,7 +23,7 @@ public sealed class Part
 
     /// <summary>
     /// Whether more pieces were used than the stock said, so the user should count them.
-    /// Saving the part's details clears it.
+    /// Counting it or saving its details clears it.
     /// </summary>
     public bool NeedsCount { get; private set; }
 
@@ -190,6 +190,25 @@ public sealed class Part
         }
 
         QuantityInStock = (int)Math.Min(quantity, int.MaxValue);
+        UpdatedAt = now;
+        return Result.Updated;
+    }
+
+    /// <summary>Sets the stock to the number of pieces that the user counted.</summary>
+    public ErrorOr<Updated> Count(int? quantity, DateTimeOffset now)
+    {
+        if (quantity is null)
+        {
+            return PartErrors.QuantityRequired;
+        }
+
+        if (quantity < 0)
+        {
+            return PartErrors.QuantityNegative;
+        }
+
+        QuantityInStock = quantity.Value;
+        NeedsCount = false;
         UpdatedAt = now;
         return Result.Updated;
     }

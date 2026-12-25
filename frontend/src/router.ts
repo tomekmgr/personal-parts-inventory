@@ -3,6 +3,8 @@ import AssemblyPage from './assembly/AssemblyPage.vue'
 import NewRunPage from './assembly/NewRunPage.vue'
 import RunPage from './assembly/RunPage.vue'
 import DashboardPage from './dashboard/DashboardPage.vue'
+import LocationPage from './locations/LocationPage.vue'
+import LocationsPage from './locations/LocationsPage.vue'
 import ImportPage from './parts/ImportPage.vue'
 import InvoicesPage from './parts/InvoicesPage.vue'
 import PartFormPage from './parts/PartFormPage.vue'
@@ -31,6 +33,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/parts/invoices', component: InvoicesPage },
       { path: '/parts/prices', component: PricesPage },
       { path: '/parts/:id', component: PartFormPage, props: true },
+      { path: '/locations', component: LocationsPage },
+      // Printed on labels, so don't change this address.
+      { path: '/location', component: LocationPage, props: ({ query }) => ({ name: String(query.name ?? '') }) },
       { path: '/scan', component: ScanPage },
       { path: '/projects', component: ProjectsPage },
       { path: '/projects/new', component: ProjectFormPage },

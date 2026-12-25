@@ -46,6 +46,19 @@ public sealed class PartTests
     }
 
     [Fact]
+    public void Count_sets_the_stock()
+    {
+        var part = CreatePart();
+        var later = Now.AddDays(1);
+
+        Assert.False(part.Count(0, later).IsError);
+        Assert.Equal((0, later), (part.QuantityInStock, part.UpdatedAt));
+        Assert.Equal("Part.QuantityNegative", part.Count(-1, later).FirstError.Code);
+        Assert.Equal("Part.QuantityRequired", part.Count(null, later).FirstError.Code);
+        Assert.Equal(0, part.QuantityInStock);
+    }
+
+    [Fact]
     public void Update_replaces_every_detail()
     {
         var part = Part.Create(new("NE555 timer", 12, Location: "Drawer 3"), Now).Value;
