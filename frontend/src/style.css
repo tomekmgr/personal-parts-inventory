@@ -298,6 +298,28 @@ textarea {
   white-space: nowrap;
 }
 
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.pager label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.pager select {
+  width: auto;
+  margin: 0;
+}
+.pager span {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .dashboard .number strong {
   font-size: 1.35rem;
   line-height: 1.2;

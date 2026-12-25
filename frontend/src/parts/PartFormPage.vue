@@ -7,6 +7,10 @@ import PartSubstitutes from './PartSubstitutes.vue'
 const props = defineProps<{ id?: string }>()
 const router = useRouter()
 
+// Go back to the same page and search of the list, if the user came from there.
+const cameFrom = String(router.options.history.state.back ?? '')
+const list = cameFrom.startsWith('/parts?') ? cameFrom : '/parts'
+
 /** A cleared number input gives an empty string, so numbers are read when saving. */
 type NumberField = number | '' | null
 
@@ -76,7 +80,7 @@ async function save() {
   errors.value = []
   try {
     await (props.id ? updatePart(props.id, toInput()) : createPart(toInput()))
-    await router.push('/parts')
+    await router.push(list)
   } catch (error) {
     errors.value = messagesOf(error)
     await nextTick()
@@ -128,7 +132,7 @@ onMounted(async () => {
     <p v-for="message in errors" :key="message">{{ message }}</p>
   </div>
   <p v-if="!ready && !errors.length" class="muted">Loading part…</p>
-  <RouterLink v-if="!ready && errors.length" to="/parts" class="button">Back to parts</RouterLink>
+  <RouterLink v-if="!ready && errors.length" :to="list" class="button">Back to parts</RouterLink>
 
   <form v-if="ready" @submit.prevent="save">
     <div class="fields">
@@ -193,7 +197,7 @@ onMounted(async () => {
 
     <div class="buttons end">
       <button type="submit" class="primary" :disabled="saving">{{ saving ? 'Saving…' : 'Save part' }}</button>
-      <RouterLink to="/parts" class="button">Cancel</RouterLink>
+      <RouterLink :to="list" class="button">Cancel</RouterLink>
     </div>
   </form>
 

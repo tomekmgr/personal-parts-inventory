@@ -29,6 +29,7 @@ test('scan a bag from a photo, and get a warning the second time', async ({ page
   await page.getByRole('button', { name: "Don't add" }).click()
 
   await page.goto('/parts')
+  await page.getByLabel('Search parts').fill(number)
   await page.getByRole('button', { name: `Remove ${number}` }).click()
   await page.getByRole('button', { name: 'Remove part' }).click()
   await expect(page.getByRole('link', { name: number })).toBeHidden()

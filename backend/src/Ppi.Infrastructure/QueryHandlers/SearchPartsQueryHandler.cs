@@ -8,9 +8,9 @@ using Ppi.Infrastructure.Repositories;
 namespace Ppi.Infrastructure.QueryHandlers;
 
 public sealed class SearchPartsQueryHandler(PpiDbContext db)
-    : IQueryHandler<SearchPartsQuery, List<PartDto>>
+    : IQueryHandler<SearchPartsQuery, PartsPageDto>
 {
-    public async Task<ErrorOr<List<PartDto>>> HandleAsync(
+    public async Task<ErrorOr<PartsPageDto>> HandleAsync(
         SearchPartsQuery query,
         CancellationToken ct
     )
@@ -38,8 +38,20 @@ public sealed class SearchPartsQueryHandler(PpiDbContext db)
             );
         }
 
-        var found = await parts.OrderBy(p => p.Name).ThenBy(p => p.Id).ToListAsync(ct);
-        return found.ConvertAll(PartDto.From);
+        // The id keeps parts with the same name in the same order on every page.
+        parts = parts.OrderBy(p => p.Name).ThenBy(p => p.Id);
+        if (query.PageSize is not { } pageSize)
+        {
+            var all = await parts.ToListAsync(ct);
+            return new PartsPageDto(all.ConvertAll(PartDto.From), 1, all.Count);
+        }
+
+        pageSize = Math.Max(pageSize, 1);
+        var total = await parts.CountAsync(ct);
+        var lastPage = Math.Max((total - 1) / pageSize + 1, 1);
+        var page = Math.Clamp(query.Page, 1, lastPage);
+        var found = await parts.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        return new PartsPageDto(found.ConvertAll(PartDto.From), page, total);
     }
 
     private static string EscapeLike(string value) =>

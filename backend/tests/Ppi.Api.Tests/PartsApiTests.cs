@@ -166,6 +166,39 @@ public sealed class PartsApiTests(ApiFixture api)
         Assert.Empty(await SearchAsync($"{tag}\\"));
     }
 
+    [Fact]
+    public async Task Search_gives_one_page_at_a_time()
+    {
+        var tag = Guid.NewGuid().ToString("N");
+        // The same name on every part, so that only the id decides the order.
+        for (var i = 0; i < 5; i++)
+            await CreateAsync(
+                new
+                {
+                    name = tag,
+                    quantityInStock = 1,
+                    vendors = new[] { new { vendorName = "Mouser" }, new { vendorName = "TME" } },
+                }
+            );
+        var all = (await SearchAsync(tag)).Select(p => p.Id).ToList();
+
+        var pages = new List<PartsPageDto>();
+        foreach (var page in new[] { 1, 2, 3, 99, 0 })
+            pages.Add(
+                (
+                    await _client.GetFromJsonAsync<PartsPageDto>(
+                        $"/api/parts?search={tag}&page={page}&pageSize=2",
+                        Cancel
+                    )
+                )!
+            );
+
+        Assert.Equal(all, pages.Take(3).SelectMany(p => p.Items).Select(p => p.Id));
+        Assert.Equal([1, 2, 3, 3, 1], pages.Select(p => p.Page));
+        Assert.All(pages, p => Assert.Equal(5, p.Total));
+        Assert.All(pages.SelectMany(p => p.Items), p => Assert.Equal(2, p.Vendors.Count));
+    }
+
     [Theory]
     [InlineData("""{"quantityInStock":1}""", "Enter a name.")]
     [InlineData("""{"name":"   ","quantityInStock":1}""", "Enter a name.")]
@@ -268,9 +301,9 @@ public sealed class PartsApiTests(ApiFixture api)
 
     private async Task<List<PartDto>> SearchAsync(string search) =>
         (
-            await _client.GetFromJsonAsync<List<PartDto>>(
+            await _client.GetFromJsonAsync<PartsPageDto>(
                 $"/api/parts?search={Uri.EscapeDataString(search)}",
                 Cancel
             )
-        )!;
+        )!.Items;
 }

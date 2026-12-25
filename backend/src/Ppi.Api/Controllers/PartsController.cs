@@ -10,17 +10,19 @@ namespace Ppi.Api.Controllers;
 public sealed class PartsController(IDispatcher dispatcher) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<List<PartDto>>> Search(
+    public async Task<ActionResult<PartsPageDto>> Search(
         string? search,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        int page = 1,
+        int? pageSize = null
     )
     {
         var result = await dispatcher.DispatchQueryAsync(
-            new SearchPartsQuery(search),
+            new SearchPartsQuery(search, page, pageSize),
             cancellationToken
         );
-        return result.Match<ActionResult<List<PartDto>>>(
-            parts => parts,
+        return result.Match<ActionResult<PartsPageDto>>(
+            found => found,
             errors => errors.ToProblem()
         );
     }
