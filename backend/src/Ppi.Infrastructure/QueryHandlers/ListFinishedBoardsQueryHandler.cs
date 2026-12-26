@@ -13,7 +13,10 @@ public sealed class ListFinishedBoardsQueryHandler(PpiDbContext db)
         CancellationToken ct
     )
     {
-        var boards = await db.FinishedBoards.AsNoTracking().ToListAsync(ct);
+        var boards = await db
+            .FinishedBoards.AsNoTracking()
+            .Where(b => b.SaleId == null)
+            .ToListAsync(ct);
         var names = await db.Projects.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
         return boards
             .OrderBy(b => b.FinishedOn)

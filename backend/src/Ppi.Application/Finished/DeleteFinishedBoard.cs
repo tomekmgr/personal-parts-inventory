@@ -23,6 +23,12 @@ public sealed class DeleteFinishedBoardCommandHandler(
             return FinishedBoardErrors.NotFound;
         }
 
+        // The sale needs it to know what was sold and what it cost.
+        if (board.SaleId is not null)
+        {
+            return FinishedBoardErrors.Sold;
+        }
+
         boards.Remove(board);
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Deleted;

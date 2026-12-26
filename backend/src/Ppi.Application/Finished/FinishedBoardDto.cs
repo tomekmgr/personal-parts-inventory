@@ -5,7 +5,9 @@ using Ppi.Domain;
 
 namespace Ppi.Application.Finished;
 
-/// <summary>Lists the finished boards that are or were in stock, the oldest of each project first.</summary>
+/// <summary>
+/// Lists the finished boards that are in stock or left it without a sale, the oldest of each project first.
+/// </summary>
 public sealed record ListFinishedBoardsQuery : IQuery<List<FinishedBoardDto>>;
 
 /// <param name="ProjectId">Null if the project was deleted.</param>
@@ -41,7 +43,7 @@ public sealed record FinishedBoardDto(
                 board.CostIsEstimated,
                 board.WithoutPrice
             ),
-            board.IsInStock ? null : new(board.LeftOn!.Value, board.LeftFor!.Value, board.LeaveNote)
+            board.LeftOn is { } date ? new(date, board.LeftFor!.Value, board.LeaveNote) : null
         );
 }
 

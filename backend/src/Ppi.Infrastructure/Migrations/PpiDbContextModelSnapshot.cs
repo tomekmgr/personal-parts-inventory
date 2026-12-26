@@ -292,12 +292,17 @@ namespace Ppi.Infrastructure.Migrations
                     b.Property<Guid?>("RunId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("SaleId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("WithoutPrice")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ProjectId");
+
+                    b.HasIndex("SaleId");
 
                     b.HasIndex("RunId", "BoardNumber")
                         .IsUnique();
@@ -644,6 +649,48 @@ namespace Ppi.Infrastructure.Migrations
                     b.ToTable("ReceivedBags");
                 });
 
+            modelBuilder.Entity("Ppi.Domain.Sale", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<decimal>("Fee")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProjectName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly>("SoldOn")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId");
+
+                    b.HasIndex("SoldOn");
+
+                    b.ToTable("Sales");
+                });
+
             modelBuilder.Entity("Ppi.Domain.SubstituteGroup", b =>
                 {
                     b.Property<Guid>("Id")
@@ -774,6 +821,11 @@ namespace Ppi.Infrastructure.Migrations
                         .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Ppi.Domain.Sale", null)
+                        .WithMany("Boards")
+                        .HasForeignKey("SaleId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.OwnsMany("Ppi.Domain.FinishedBoardCost", "Costs", b1 =>
                         {
                             b1.Property<Guid>("BoardId")
@@ -867,6 +919,14 @@ namespace Ppi.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Ppi.Domain.Sale", b =>
+                {
+                    b.HasOne("Ppi.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
             modelBuilder.Entity("Ppi.Domain.AssemblyPhase", b =>
                 {
                     b.Navigation("Checks");
@@ -898,6 +958,11 @@ namespace Ppi.Infrastructure.Migrations
                     b.Navigation("FixedCosts");
 
                     b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.Sale", b =>
+                {
+                    b.Navigation("Boards");
                 });
 
             modelBuilder.Entity("Ppi.Domain.SubstituteGroup", b =>

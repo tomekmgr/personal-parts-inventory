@@ -8,6 +8,7 @@
       <RouterLink to="/projects">Projects</RouterLink>
       <RouterLink to="/assembly">Assembly</RouterLink>
       <RouterLink to="/finished">Finished</RouterLink>
+      <RouterLink to="/sales">Sales</RouterLink>
       <RouterLink to="/spending">Spending</RouterLink>
       <RouterLink to="/settings">Settings</RouterLink>
     </nav>

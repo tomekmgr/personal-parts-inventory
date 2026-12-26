@@ -14,6 +14,7 @@ import {
 } from '../api'
 import { addCosts, costText, dateText, today, usualCurrency } from '../cost'
 import VatNote from '../settings/VatNote.vue'
+import { stockByProject } from './stock'
 
 const reasons: Record<LeaveReason, string> = { GivenAway: 'Given away', OwnUse: 'Own use', Broken: 'Broken' }
 
@@ -39,20 +40,11 @@ const removeDialog = useTemplateRef('removeDialog')
 const left = computed(() =>
   (boards.value ?? []).filter((board) => board.left).sort((a, b) => b.left!.date.localeCompare(a.left!.date)),
 )
-/** What is in stock, by project. Projects that were deleted are told apart by their name. */
-const groups = computed(() => {
-  const byProject = new Map<string, FinishedBoard[]>()
-  for (const board of boards.value ?? []) {
-    if (board.left) continue
-    const key = board.projectId ?? board.projectName
-    byProject.set(key, [...(byProject.get(key) ?? []), board])
-  }
-  return [...byProject]
-    .map(([key, items]) => ({ key, items, project: items[0]!, cost: addCosts(items.map((item) => item.cost)) }))
-    .sort((a, b) => a.project.projectName.localeCompare(b.project.projectName))
-})
+const groups = computed(() =>
+  stockByProject(boards.value ?? []).map((stock) => ({ ...stock, cost: addCosts(stock.boards.map((board) => board.cost)) })),
+)
 const total = computed(() => addCosts(groups.value.map((group) => group.cost)))
-const inStock = computed(() => groups.value.reduce((sum, group) => sum + group.items.length, 0))
+const inStock = computed(() => groups.value.reduce((sum, group) => sum + group.boards.length, 0))
 
 const count = (amount: number) => `${amount.toLocaleString()} ${amount === 1 ? 'board' : 'boards'}`
 const nameOf = (board: FinishedBoard) => (board.boardNumber ? `Board ${board.boardNumber}` : 'Added by hand')
@@ -168,11 +160,14 @@ onMounted(async () => {
     </p>
     <details v-for="group in groups" :key="group.key" class="stocked" :open="groups.length === 1">
       <summary>
-        {{ group.project.projectName }}
+        {{ group.projectName }}
         <span class="muted">
-          {{ count(group.items.length) }}<template v-if="group.cost.totals.length">, {{ costText(group.cost) }}</template>
+          {{ count(group.boards.length) }}<template v-if="group.cost.totals.length">, {{ costText(group.cost) }}</template>
         </span>
       </summary>
+      <p>
+        <RouterLink :to="{ path: '/sales', query: { project: group.key } }" class="button">Sell {{ group.projectName }}</RouterLink>
+      </p>
       <table class="parts">
         <thead>
           <tr>
@@ -183,7 +178,7 @@ onMounted(async () => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="board in group.items" :key="board.id">
+          <tr v-for="board in group.boards" :key="board.id">
             <td class="part">
               <RouterLink v-if="board.runId" :to="`/assembly/${board.runId}`">{{ nameOf(board) }}</RouterLink>
               <template v-else>{{ nameOf(board) }}</template>

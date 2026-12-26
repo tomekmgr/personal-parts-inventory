@@ -16,6 +16,7 @@ public sealed class PpiDbContext(DbContextOptions<PpiDbContext> options) : DbCon
     public DbSet<AssemblyStep> AssemblySteps => Set<AssemblyStep>();
     public DbSet<AssemblyDrawing> AssemblyDrawings => Set<AssemblyDrawing>();
     public DbSet<FinishedBoard> FinishedBoards => Set<FinishedBoard>();
+    public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<PartVendor> PartVendors => Set<PartVendor>();
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<Expense> Expenses => Set<Expense>();

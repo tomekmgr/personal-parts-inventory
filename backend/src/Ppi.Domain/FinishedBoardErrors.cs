@@ -13,6 +13,12 @@ public static class FinishedBoardErrors
     public static Error NotInStock { get; } =
         Error.Conflict("FinishedBoard.NotInStock", "This board isn't in stock any more.");
 
+    public static Error Sold { get; } =
+        Error.Conflict(
+            "FinishedBoard.Sold",
+            "This board was sold. Remove the sale first, which puts it back in stock."
+        );
+
     public static Error QuantityOutOfRange { get; } =
         Error.Validation(
             "FinishedBoard.QuantityOutOfRange",
