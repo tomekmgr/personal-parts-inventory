@@ -205,6 +205,16 @@ The app matches the iBOM file to the project by reference, such as `C1`. For par
 
 The dashboard keeps the parts that open runs still need out of what you can build.
 
+### Keep finished boards in stock
+
+When the last phase of a board is done, the board goes to the **Finished** page by itself, with what it cost at that moment. That is the parts used and the fixed costs of the project, and later price changes don't touch it. If you take back a step of the board, it leaves the stock again.
+
+- **Take out** a board that you gave away, use yourself or broke. It stays in a list below, and **Put back** returns it.
+- For runs that you finished before the app kept finished boards, choose **Add to stock** on the Assembly page.
+- For boards that you didn't build in the app, use the form at the bottom of the Finished page.
+
+Finished boards stay when you delete their run or project. Boards that you set aside never go to stock.
+
 ### Your TME key
 
 The key is stored unencrypted in the app's database, so your backups contain it too. The app never shows it again after you save it.

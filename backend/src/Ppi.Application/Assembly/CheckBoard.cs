@@ -1,5 +1,6 @@
 using ErrorOr;
 using Ppi.Application.Abstractions;
+using Ppi.Application.Finished;
 using Ppi.Domain;
 using Ppi.Domain.Repositories;
 
@@ -12,6 +13,7 @@ public sealed record CheckBoardCommand(Guid RunId, Guid PhaseId, int Board, bool
 
 public sealed class CheckBoardCommandHandler(
     IAssemblyRunRepository runs,
+    FinishedStock finished,
     IUnitOfWork unitOfWork,
     TimeProvider clock
 ) : ICommandHandler<CheckBoardCommand, AssemblyRunDto>
@@ -26,12 +28,14 @@ public sealed class CheckBoardCommandHandler(
             return AssemblyErrors.RunNotFound;
         }
 
+        var finishedBefore = run.FinishedBoards();
         var changed = run.Check(command.PhaseId, command.Board, command.Passed, clock.GetUtcNow());
         if (changed.IsError)
         {
             return changed.Errors;
         }
 
+        await finished.UpdateAsync(run, finishedBefore, ct);
         await unitOfWork.SaveChangesAsync(ct);
         return AssemblyRunDto.From(run);
     }

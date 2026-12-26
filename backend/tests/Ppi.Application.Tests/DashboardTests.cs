@@ -75,9 +75,15 @@ public sealed class DashboardTests
         var mixed = CreateProject(planned: 0, (part, 1));
         mixed.SetPrices(30m, "PLN", [new("Case", 1m, "EUR")], Now);
 
-        var dashboard = DashboardDto.From([project, mixed], [part], []);
+        var dashboard = DashboardDto.From(
+            [project, mixed],
+            [part],
+            [],
+            new Dictionary<Guid, int> { [project.Id] = 2 }
+        );
 
         var shown = dashboard.Projects.Single(p => p.Id == project.Id);
+        Assert.Equal([2, 0], dashboard.Projects.Select(p => p.Finished));
         Assert.Equal([new(8m, "PLN")], shown.PartsCost.Totals);
         Assert.Equal([new(5.5m, "PLN")], shown.FixedCost.Totals);
         Assert.Equal([new(13.5m, "PLN")], shown.BoardCost.Totals);

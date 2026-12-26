@@ -65,6 +65,8 @@ const isChecked = (which: Phase | undefined) => which?.kind === 'Test' || (which
 const isPhaseDone = (which: Phase | undefined, number: number) =>
   isChecked(which) ? resultOf(which, number) === true : !openSteps(number, which).length
 const boardsDone = (which: Phase | undefined) => active.value.filter((number) => isPhaseDone(which, number)).length
+/** On how many boards every phase is done. */
+const finishedBoards = computed(() => run.value?.boards.filter((item) => item.isFinished).length ?? 0)
 const finished = computed(() => boardsDone(phase.value) === active.value.length)
 
 /** The board is shown where it helps: on its sides, and where a step has parts that are on it. */
@@ -434,6 +436,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <h1>{{ run.projectName }}, {{ run.boards.length }} {{ run.boards.length === 1 ? 'board' : 'boards' }}</h1>
       <p class="muted saved">
         {{ unsaved ? 'Saving…' : failed ? "The last change wasn't saved." : 'Saved. Every change is saved right away.' }}
+        <template v-if="finishedBoards">
+          {{ finishedBoards }} of {{ run.boards.length }} <RouterLink to="/finished">finished</RouterLink>.
+        </template>
       </p>
     </div>
     <div class="buttons">

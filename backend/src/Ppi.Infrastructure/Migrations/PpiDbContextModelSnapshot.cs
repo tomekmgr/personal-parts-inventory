@@ -217,6 +217,58 @@ namespace Ppi.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ppi.Domain.FinishedBoard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("BoardNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("CostIsEstimated")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly>("FinishedOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LeaveNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("LeftFor")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateOnly?>("LeftOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProjectName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("WithoutPrice")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId");
+
+                    b.HasIndex("RunId", "BoardNumber")
+                        .IsUnique();
+
+                    b.ToTable("FinishedBoards");
+                });
+
             modelBuilder.Entity("Ppi.Domain.FixedCost", b =>
                 {
                     b.Property<Guid>("Id")
@@ -651,6 +703,42 @@ namespace Ppi.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Part");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.FinishedBoard", b =>
+                {
+                    b.HasOne("Ppi.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Ppi.Domain.AssemblyRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.OwnsMany("Ppi.Domain.FinishedBoardCost", "Costs", b1 =>
+                        {
+                            b1.Property<Guid>("BoardId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Currency")
+                                .HasMaxLength(3)
+                                .HasColumnType("character varying(3)");
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(18, 6)
+                                .HasColumnType("numeric(18,6)");
+
+                            b1.HasKey("BoardId", "Currency");
+
+                            b1.ToTable("FinishedBoardCosts", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("BoardId");
+                        });
+
+                    b.Navigation("Costs");
                 });
 
             modelBuilder.Entity("Ppi.Domain.FixedCost", b =>

@@ -64,6 +64,7 @@ public static class ServiceExtensions
         services.AddScoped<IPartRepository, PartRepository>();
         services.AddScoped<IProjectRepository, ProjectRepository>();
         services.AddScoped<IAssemblyRunRepository, AssemblyRunRepository>();
+        services.AddScoped<IFinishedBoardRepository, FinishedBoardRepository>();
         services.AddScoped<IApiKeyRepository, ApiKeyRepository>();
         services.AddScoped<IPriceSettingsRepository, PriceSettingsRepository>();
         services.AddScoped<IVendorRepository, VendorRepository>();

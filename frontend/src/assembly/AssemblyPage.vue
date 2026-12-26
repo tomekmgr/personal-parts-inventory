@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { deleteRun, listRuns, messagesOf, type AssemblyRunSummary } from '../api'
+import { deleteRun, listRuns, messagesOf, stockFinishedBoards, type AssemblyRunSummary } from '../api'
 import { boardCostText, costText } from '../cost'
 
 const router = useRouter()
@@ -41,6 +41,18 @@ async function remove() {
   }
 }
 
+async function stock(run: AssemblyRunSummary) {
+  busy.value = true
+  try {
+    await stockFinishedBoards(run.id)
+    await load()
+  } catch (error) {
+    errors.value = messagesOf(error)
+  } finally {
+    busy.value = false
+  }
+}
+
 function progress({ boards, finished, setAside }: AssemblyRunSummary) {
   const done = `${finished} of ${boards} finished`
   return setAside ? `${done}, ${setAside} set aside` : done
@@ -69,6 +81,7 @@ onMounted(load)
   <p v-if="closed" class="notice" role="status">
     <strong>{{ closed.projectName }} is saved.</strong> {{ progress(closed) }}.
     <template v-if="isOpen(closed)">Choose Continue to go on where you stopped.</template>
+    <template v-if="closed.finished > closed.notInStock"> See your <RouterLink to="/finished">finished boards</RouterLink>.</template>
   </p>
 
   <table v-if="runs?.length" class="parts">
@@ -86,7 +99,12 @@ onMounted(load)
         <td class="part">
           <RouterLink :to="`/assembly/${run.id}`">{{ run.projectName }}</RouterLink>
         </td>
-        <td data-label="Boards">{{ progress(run) }}</td>
+        <td data-label="Boards">
+          {{ progress(run) }}
+          <span v-if="run.notInStock" class="more">
+            {{ run.notInStock }} not in the stock of <RouterLink to="/finished">finished boards</RouterLink>
+          </span>
+        </td>
         <td data-label="Cost of parts">
           <template v-if="run.expectedCost.totals.length">
             {{ costText(run.expectedCost) }}{{ isOpen(run) ? ' expected' : '' }}
@@ -97,6 +115,15 @@ onMounted(load)
         </td>
         <td data-label="Started">{{ dateOf(run) }}</td>
         <td class="actions">
+          <button
+            v-if="run.notInStock"
+            type="button"
+            :disabled="busy"
+            :aria-label="`Add the finished boards of ${run.projectName} from ${dateOf(run)} to stock`"
+            @click="stock(run)"
+          >
+            Add to stock
+          </button>
           <RouterLink
             v-if="isOpen(run)"
             :to="`/assembly/${run.id}`"
@@ -130,8 +157,8 @@ onMounted(load)
   <dialog ref="dialog" aria-labelledby="remove-title" @close="removing = null">
     <h2 id="remove-title">Remove this run of {{ removing?.projectName }}?</h2>
     <p>
-      Parts that you placed stay out of stock. Parts that you didn't place are no longer kept for it. You can't undo
-      this.
+      Parts that you placed stay out of stock. Parts that you didn't place are no longer kept for it. Finished
+      boards stay in stock. You can't undo this.
     </p>
     <div class="buttons">
       <button type="button" class="danger" :disabled="busy" @click="remove">Remove run</button>

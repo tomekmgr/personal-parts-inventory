@@ -156,6 +156,10 @@ public sealed class AssemblyRun
     /// <summary>Whether every phase is done on a board.</summary>
     public bool IsFinished(int board) => _phases.All(p => IsDone(p, board));
 
+    /// <summary>The numbers of the boards on which every phase is done.</summary>
+    public IReadOnlyList<int> FinishedBoards() =>
+        [.. _boards.Select(b => b.Number).Where(IsFinished).Order()];
+
     /// <summary>
     /// A test is done when the board passed it. Other phases are done when their parts are placed. Without
     /// parts, there is nothing to do on a side of the board, and the user marks any other work as done.

@@ -2,6 +2,7 @@ using ErrorOr;
 using Microsoft.AspNetCore.Mvc;
 using Ppi.Application.Assembly;
 using Ppi.Application.Dispatcher;
+using Ppi.Application.Finished;
 
 namespace Ppi.Api.Controllers;
 
@@ -120,6 +121,17 @@ public sealed class AssemblyRunsController(IDispatcher dispatcher) : ControllerB
                 cancellationToken
             )
         );
+
+    /// <summary>Puts all finished boards of the run in stock that aren't there yet.</summary>
+    [HttpPost("{id:guid}/finished-boards")]
+    public async Task<IActionResult> StockFinished(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new StockFinishedBoardsCommand(id),
+            cancellationToken
+        );
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
 
     /// <summary>Gets the picture of the board. It never changes with the progress of the run.</summary>
     [HttpGet("{id:guid}/drawing")]

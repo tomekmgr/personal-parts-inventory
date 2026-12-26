@@ -21,10 +21,12 @@ public sealed record DashboardDto(
     /// <param name="projects">The projects with their lines, in the order to show them.</param>
     /// <param name="parts">The whole inventory, or at least the parts that the projects and runs use.</param>
     /// <param name="runs">The assembly runs of these projects.</param>
+    /// <param name="finished">How many finished boards of each project are in stock.</param>
     public static DashboardDto From(
         IReadOnlyCollection<Project> projects,
         IReadOnlyCollection<Part> parts,
-        IReadOnlyCollection<AssemblyRun> runs
+        IReadOnlyCollection<AssemblyRun> runs,
+        IReadOnlyDictionary<Guid, int>? finished = null
     )
     {
         var byId = parts.ToDictionary(p => p.Id);
@@ -81,7 +83,14 @@ public sealed record DashboardDto(
         var shortParts = toOrder.Select(part => byId[part.Part.Id].PoolId).ToHashSet();
 
         var shown = projects
-            .Select(p => DashboardProjectDto.From(p, needs[p.Id], shortParts))
+            .Select(p =>
+                DashboardProjectDto.From(
+                    p,
+                    needs[p.Id],
+                    shortParts,
+                    finished?.GetValueOrDefault(p.Id) ?? 0
+                )
+            )
             .ToList();
         var missing = toOrder
             .Select(part => part.Part.Id)
@@ -143,6 +152,7 @@ public sealed record DashboardDto(
         ];
 }
 
+/// <param name="Finished">How many finished boards are in stock.</param>
 /// <param name="Buildable">
 /// How many more boards the stock is enough for, if no other plan uses it. Lines without a part
 /// aren't counted. Null if no line has a part.
@@ -171,6 +181,7 @@ public sealed record DashboardProjectDto(
     int PlannedQuantity,
     int Lines,
     int LinesWithoutPart,
+    int Finished,
     long? Buildable,
     IReadOnlyList<string> LimitedBy,
     IReadOnlyList<MissingPartDto> Missing,
@@ -187,7 +198,8 @@ public sealed record DashboardProjectDto(
     internal static DashboardProjectDto From(
         Project project,
         IReadOnlyList<PartNeed> needs,
-        IReadOnlySet<Guid> shortForAllPlans
+        IReadOnlySet<Guid> shortForAllPlans,
+        int finished
     )
     {
         long? buildable = needs.Count == 0 ? null : needs.Min(n => n.Buildable);
@@ -202,6 +214,7 @@ public sealed record DashboardProjectDto(
             project.PlannedQuantity,
             project.Lines.Count,
             project.Lines.Count(l => l.PartId is null),
+            finished,
             buildable,
             [.. needs.Where(n => n.Buildable == buildable).Select(n => n.Part.Name)],
             [

@@ -1,5 +1,6 @@
 using ErrorOr;
 using Ppi.Application.Abstractions;
+using Ppi.Application.Finished;
 using Ppi.Domain;
 using Ppi.Domain.Repositories;
 
@@ -15,6 +16,7 @@ public sealed record PlacePartsCommand(
 
 public sealed class PlacePartsCommandHandler(
     IAssemblyRunRepository runs,
+    FinishedStock finished,
     IUnitOfWork unitOfWork,
     TimeProvider clock
 ) : ICommandHandler<PlacePartsCommand, AssemblyRunDto>
@@ -29,6 +31,7 @@ public sealed class PlacePartsCommandHandler(
             return AssemblyErrors.RunNotFound;
         }
 
+        var finishedBefore = run.FinishedBoards();
         var now = clock.GetUtcNow();
         foreach (var (stepId, board) in command.Placements)
         {
@@ -41,6 +44,7 @@ public sealed class PlacePartsCommandHandler(
             }
         }
 
+        await finished.UpdateAsync(run, finishedBefore, ct);
         await unitOfWork.SaveChangesAsync(ct);
         return AssemblyRunDto.From(run);
     }

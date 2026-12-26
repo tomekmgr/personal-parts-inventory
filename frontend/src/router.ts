@@ -3,6 +3,7 @@ import AssemblyPage from './assembly/AssemblyPage.vue'
 import NewRunPage from './assembly/NewRunPage.vue'
 import RunPage from './assembly/RunPage.vue'
 import DashboardPage from './dashboard/DashboardPage.vue'
+import FinishedPage from './finished/FinishedPage.vue'
 import LocationPage from './locations/LocationPage.vue'
 import LocationsPage from './locations/LocationsPage.vue'
 import ImportPage from './parts/ImportPage.vue'
@@ -43,6 +44,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/assembly', component: AssemblyPage },
       { path: '/assembly/new', component: NewRunPage },
       { path: '/assembly/:id', component: RunPage, props: true },
+      { path: '/finished', component: FinishedPage },
       { path: '/settings', component: SettingsPage },
       { path: '/:path(.*)*', redirect: '/' },
     ],
