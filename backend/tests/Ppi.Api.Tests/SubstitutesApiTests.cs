@@ -119,11 +119,12 @@ public sealed class SubstitutesApiTests(ApiFixture api)
             {
                 ProjectId = project.Id,
                 Boards = 2,
+                Phases = [new("Top side", PhaseKind.Top)],
                 Steps =
                 [
                     new()
                     {
-                        Session = AssemblySession.Top,
+                        Phase = 0,
                         PartId = needed.Id,
                         Quantity = 2,
                     },

@@ -10,10 +10,7 @@ public sealed class AssemblyBoard
 
     /// <summary>Counts from 1.</summary>
     public int Number { get; private set; }
-    public BoardStatus Status { get; private set; }
 
     internal static AssemblyBoard Create(Guid runId, int number) =>
         new() { RunId = runId, Number = number };
-
-    internal void Mark(BoardStatus status) => Status = status;
 }

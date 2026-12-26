@@ -7,19 +7,32 @@ public sealed class AssemblyRunTests
     private readonly Project _project = Project.Create("Weather station", null, Now).Value;
     private readonly Part _capacitor = Part.Create(new("Capacitor", 5), Now).Value;
 
+    private static readonly AssemblyPhaseDetails[] Phases =
+    [
+        new("Top side", PhaseKind.Top),
+        new("Test 1", PhaseKind.Test),
+        new("Bottom side", PhaseKind.Bottom),
+        new("Test 2", PhaseKind.Test),
+        new("Package", PhaseKind.Other),
+    ];
+
     private AssemblyRun Start(int boards = 3) =>
         AssemblyRun
             .Start(
                 _project,
                 boards,
+                Phases,
                 [
-                    new(AssemblySession.Top, 2, _capacitor, "C1, C2"),
-                    new(AssemblySession.Bottom, 1, _capacitor, "C3"),
-                    new(AssemblySession.Bottom, 1, References: "J1"),
+                    new(0, 2, _capacitor, "C1, C2"),
+                    new(2, 1, _capacitor, "C3"),
+                    new(2, 1, References: "J1"),
                 ],
                 Now
             )
             .Value;
+
+    private static Guid PhaseOf(AssemblyRun run, string name) =>
+        run.Phases.Single(p => p.Name == name).Id;
 
     private static Guid StepOf(AssemblyRun run, string references) =>
         run.Steps.Single(s => s.References == references).Id;
@@ -43,18 +56,29 @@ public sealed class AssemblyRunTests
     {
         _project.Plan(5, Now);
 
-        var empty = AssemblyRun.Start(_project, 0, [], Now);
-        var wrong = AssemblyRun.Start(_project, 1, [new(null, 0)], Now);
+        var empty = AssemblyRun.Start(_project, 0, [], [], Now);
+        var wrong = AssemblyRun.Start(
+            _project,
+            1,
+            Phases,
+            [new(null, 0), new(1, 1, _capacitor)],
+            Now
+        );
 
         Assert.Equal(
-            [AssemblyErrors.BoardsOutOfRange, AssemblyErrors.StepsOutOfRange],
+            [
+                AssemblyErrors.BoardsOutOfRange,
+                AssemblyErrors.PhasesOutOfRange,
+                AssemblyErrors.StepsOutOfRange,
+            ],
             empty.Errors
         );
         Assert.Equal(
             [
                 ProjectErrors.LineEmpty,
-                AssemblyErrors.SessionUnknown,
+                AssemblyErrors.PhaseUnknown,
                 ProjectErrors.LineQuantityOutOfRange,
+                AssemblyErrors.PhaseTakesNoSteps,
             ],
             wrong.Errors
         );
@@ -105,11 +129,11 @@ public sealed class AssemblyRunTests
         var run = Start();
         run.Place(StepOf(run, "C1, C2"), 2, Now);
 
-        run.MarkBoard(2, BoardStatus.SetAside);
+        run.Check(PhaseOf(run, "Test 1"), 2, false, Now);
 
         Assert.Equal(AssemblyErrors.BoardSetAside, run.Place(StepOf(run, "C3"), 2, Now).FirstError);
         Assert.Equal(6, run.RemainingParts()[_capacitor.Id]);
-        run.MarkBoard(2, BoardStatus.Works);
+        run.Check(PhaseOf(run, "Test 1"), 2, true, Now);
         Assert.False(run.Place(StepOf(run, "C3"), 2, Now).IsError);
     }
 
@@ -119,24 +143,26 @@ public sealed class AssemblyRunTests
         var run = Start();
         var (first, second, third) = (StepOf(run, "C1, C2"), StepOf(run, "C3"), StepOf(run, "J1"));
 
-        var wrong = run.Arrange([
-            (first, AssemblySession.Top),
-            (first, AssemblySession.Top),
-            (third, AssemblySession.Top),
-        ]);
-        var right = run.Arrange([
-            (third, AssemblySession.Top),
-            (first, AssemblySession.Bottom),
-            (second, AssemblySession.Bottom),
-        ]);
+        var (top, bottom) = (PhaseOf(run, "Top side"), PhaseOf(run, "Bottom side"));
+
+        var wrong = run.Arrange([(first, top), (first, top), (third, top)]);
+        var right = run.Arrange([(third, top), (first, bottom), (second, bottom)]);
 
         Assert.Equal(AssemblyErrors.StepsDontMatch, wrong.FirstError);
+        Assert.Equal(
+            AssemblyErrors.PhaseTakesNoSteps,
+            run.Arrange([(first, PhaseOf(run, "Test 1"))]).FirstError
+        );
+        Assert.Equal(
+            AssemblyErrors.PhaseUnknown,
+            run.Arrange([(first, Guid.NewGuid())]).FirstError
+        );
         Assert.False(right.IsError);
         Assert.Equal(
             ["J1", "C1, C2", "C3"],
             run.Steps.OrderBy(s => s.Position).Select(s => s.References)
         );
-        Assert.Equal(AssemblySession.Top, run.Steps.Single(s => s.Id == third).Session);
+        Assert.Equal(top, run.Steps.Single(s => s.Id == third).PhaseId);
     }
 
     [Fact]
@@ -146,7 +172,104 @@ public sealed class AssemblyRunTests
 
         Assert.Equal(AssemblyErrors.StepNotFound, run.Place(Guid.NewGuid(), 1, Now).FirstError);
         Assert.Equal(AssemblyErrors.BoardNotFound, run.Place(StepOf(run, "C3"), 4, Now).FirstError);
-        Assert.Equal(AssemblyErrors.BoardNotFound, run.MarkBoard(0, BoardStatus.Works).FirstError);
+        Assert.Equal(
+            AssemblyErrors.BoardNotFound,
+            run.Check(PhaseOf(run, "Test 1"), 0, true, Now).FirstError
+        );
+    }
+
+    [Fact]
+    public void A_board_is_finished_when_every_phase_is_done()
+    {
+        var run = Start();
+        run.Check(PhaseOf(run, "Package"), 1, true, Now);
+        run.Check(PhaseOf(run, "Test 1"), 1, true, Now);
+        run.Check(PhaseOf(run, "Test 2"), 1, true, Now);
+        run.Place(StepOf(run, "C1, C2"), 1, Now);
+        run.Place(StepOf(run, "C3"), 1, Now);
+        Assert.False(run.IsFinished(1));
+
+        run.Place(StepOf(run, "J1"), 1, Now);
+        Assert.True(run.IsFinished(1));
+        Assert.False(run.IsFinished(2));
+
+        run.Check(PhaseOf(run, "Package"), 1, null, Now);
+        Assert.False(run.IsFinished(1));
+    }
+
+    [Fact]
+    public void A_side_without_parts_has_nothing_to_do()
+    {
+        var run = AssemblyRun
+            .Start(
+                _project,
+                1,
+                [new("Top side", PhaseKind.Top), new("Bottom side", PhaseKind.Bottom)],
+                [new(0, 1, _capacitor)],
+                Now
+            )
+            .Value;
+
+        run.Place(run.Steps.Single().Id, 1, Now);
+
+        Assert.True(run.IsFinished(1));
+    }
+
+    [Fact]
+    public void Each_test_keeps_its_own_result()
+    {
+        var run = Start();
+        run.Check(PhaseOf(run, "Test 1"), 1, true, Now);
+        run.Check(PhaseOf(run, "Test 2"), 1, false, Now);
+
+        Assert.True(run.IsSetAside(1));
+        // Another test can't bring the board back.
+        Assert.Equal(
+            AssemblyErrors.BoardSetAside,
+            run.Check(PhaseOf(run, "Test 1"), 1, true, Now).FirstError
+        );
+        run.Check(PhaseOf(run, "Test 2"), 1, true, Now);
+        Assert.False(run.IsSetAside(1));
+    }
+
+    [Fact]
+    public void Only_tests_fail_and_mounting_is_not_marked()
+    {
+        var run = Start();
+
+        Assert.Equal(
+            AssemblyErrors.OnlyTestsFail,
+            run.Check(PhaseOf(run, "Package"), 1, false, Now).FirstError
+        );
+        Assert.Equal(
+            AssemblyErrors.PhaseHasNoCheck,
+            run.Check(PhaseOf(run, "Top side"), 1, true, Now).FirstError
+        );
+        Assert.Equal(
+            AssemblyErrors.PhaseNotFound,
+            run.Check(Guid.NewGuid(), 1, true, Now).FirstError
+        );
+    }
+
+    [Fact]
+    public void Phases_need_a_kind_and_their_own_names()
+    {
+        AssemblyStepDetails[] steps = [new(0, 1, _capacitor)];
+
+        var empty = AssemblyRun.Start(_project, 1, [new(" ", null)], steps, Now);
+        var same = AssemblyRun.Start(
+            _project,
+            1,
+            [new("Side", PhaseKind.Top), new("side", PhaseKind.Bottom)],
+            steps,
+            Now
+        );
+
+        Assert.Equal(
+            [AssemblyErrors.PhaseNameRequired, AssemblyErrors.PhaseKindUnknown],
+            empty.Errors
+        );
+        Assert.Equal([AssemblyErrors.PhaseNameRepeated], same.Errors);
     }
 
     [Fact]

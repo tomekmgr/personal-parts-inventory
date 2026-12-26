@@ -8,7 +8,7 @@ import { boardCostText, costText } from '../cost'
 import { createAppRouter } from '../router'
 import type { Drawing } from './drawing'
 import { NotAnIbom, readIbom } from './ibom'
-import { listReferences, planSteps } from './steps'
+import { listReferences, newPhases, planSteps, type PlannedPhase } from './steps'
 
 /** A footprint with its pads in a row. */
 const footprint = (ref: string, layer: 'F' | 'B', pads: number, { pitch = 2, size = [3, 1.5], type = 'smd' } = {}) => ({
@@ -81,11 +81,12 @@ const station = project(
   line('U1', 'chip'),
   line('U2', null),
 )
-const summary = (steps: { session: string; references: string | null; quantity: number }[]) =>
-  steps.map((step) => `${step.session} ${step.quantity} ${step.references}`)
+const phases = newPhases()
+const summary = (steps: { phase: number; references: string | null; quantity: number }[], of: { kind: string }[] = phases) =>
+  steps.map((step) => `${of[step.phase]!.kind} ${step.quantity} ${step.references}`)
 
-const step = (id: string, session: 'Top' | 'Bottom', changes: Partial<AssemblyStep> = {}): AssemblyStep => ({
-  id, session, name: `Part ${id}`, references: id, value: null, quantity: 1, placedOn: [],
+const step = (id: string, phaseId: string, changes: Partial<AssemblyStep> = {}): AssemblyStep => ({
+  id, phaseId, name: `Part ${id}`, references: id, value: null, quantity: 1, placedOn: [],
   part: { id: `part ${id}`, manufacturerPartNumber: null, package: '0603', location: 'Drawer 1', quantityInStock: 10, needsCount: false, substitutes: [] },
   ...changes,
 })
@@ -137,7 +138,7 @@ test('splits references and ranges', () => {
 })
 
 test('suggests fine-pitch chips first and through-hole parts last', () => {
-  const plan = planSteps(station, readIbom(ibomFile).footprints)
+  const plan = planSteps(station, phases, readIbom(ibomFile).footprints)
 
   expect(summary(plan.steps)).toEqual([
     'Top 1 U1', 'Top 1 U2', 'Top 2 C1, C2', 'Bottom 1 C3', 'Top 1 D1', 'Bottom 1 J1',
@@ -147,10 +148,13 @@ test('suggests fine-pitch chips first and through-hole parts last', () => {
 })
 
 test('gives every piece a step, also those that are not on the board', () => {
-  const plan = planSteps(project(line('C1,C8', 'capacitor'), line(null, 'cable', 2)), readIbom(ibomFile).footprints)
+  const plan = planSteps(project(line('C1,C8', 'capacitor'), line(null, 'cable', 2)), phases, readIbom(ibomFile).footprints)
 
   expect(summary(plan.steps)).toEqual(['Top 1 C1', 'Bottom 2 null', 'Bottom 1 C8'])
-  expect(plan.notOnBoard).toEqual(['C8'])
+  expect(plan.notOnBoard).toEqual([
+    { lineId: 'line C1,C8', name: 'C8 capacitor', quantity: 1, phase: 'Bottom' },
+    { lineId: 'line null', name: 'cable', quantity: 2, phase: 'Bottom' },
+  ])
 })
 
 test('keeps the order of the last run, with or without a new file', () => {
@@ -159,10 +163,10 @@ test('keeps the order of the last run, with or without a new file', () => {
   ]
   const order = ['Top 1 D1', 'Top 2 C1, C2', 'Top 1 U1', 'Top 1 J1', 'Bottom 1 U2', 'Bottom 1 C3']
 
-  expect(summary(planSteps(station, null, previous).steps)).toEqual(order)
+  expect(summary(planSteps(station, phases, null, previous).steps)).toEqual(order)
   // R9 is new in the project, so it goes after what is known.
   const changed = project(line('R9', 'resistor'), ...station.lines)
-  expect(summary(planSteps(changed, readIbom(ibomFile).footprints, previous).steps)).toEqual([...order, 'Bottom 1 R9'])
+  expect(summary(planSteps(changed, phases, readIbom(ibomFile).footprints, previous).steps)).toEqual([...order, 'Bottom 1 R9'])
 })
 
 test('keeps steps of the same part apart if the last run had them apart', () => {
@@ -174,13 +178,39 @@ test('keeps steps of the same part apart if the last run had them apart', () => 
     { ...step('R2', 'Bottom'), part },
   ]
   const lines = [resistor, line('J1', 'header')]
-  expect(summary(planSteps(project(...lines), null, previous).steps)).toEqual(['Bottom 1 R1', 'Bottom 1 J1', 'Bottom 1 R2'])
+  expect(summary(planSteps(project(...lines), phases, null, previous).steps)).toEqual(['Bottom 1 R1', 'Bottom 1 J1', 'Bottom 1 R2'])
 
   // A piece without a place joins the first step of its part.
   const more = { ...resistor, quantity: 3 }
-  expect(summary(planSteps(project(more, lines[1]!), null, previous).steps)).toEqual([
+  expect(summary(planSteps(project(more, lines[1]!), phases, null, previous).steps)).toEqual([
     'Bottom 2 R1', 'Bottom 1 J1', 'Bottom 1 R2',
   ])
+})
+
+test('puts parts into the phases of the user', () => {
+  const own: PlannedPhase[] = [
+    { key: 'a', name: 'Bottom', kind: 'Bottom' },
+    { key: 'b', name: 'Check', kind: 'Test' },
+    { key: 'c', name: 'Top', kind: 'Top' },
+    { key: 'd', name: 'Pack', kind: 'Other' },
+  ]
+  const boxed = project(line('C1,C3', 'capacitor'), line(null, 'box', 1), line(null, 'cable', 1))
+  const board = readIbom(ibomFile).footprints
+  expect(summary(planSteps(boxed, own, board).steps, own)).toEqual(['Top 1 C1', 'Bottom 1 C3', 'Other 1 null', 'Other 1 null'])
+
+  // The user solders the cable with the top side, and the next run remembers that.
+  boxed.lines[2]!.id = 'cable'
+  const { steps } = planSteps(boxed, own, board, [], { cable: 'c' })
+  expect(steps.filter((item) => own[item.phase]!.kind === 'Top').map((item) => item.partId)).toEqual(['capacitor', 'cable'])
+  const last = steps.map((item, index): AssemblyStep => ({
+    ...step(`${index}`, own[item.phase]!.key), references: item.references, part: { ...step('', '').part!, id: item.partId! },
+  }))
+  expect(planSteps(boxed, own, null, last).steps).toEqual(steps)
+
+  // Without a top phase, its parts go to the first one that isn't a test.
+  const less = own.filter((phase) => phase.kind !== 'Top')
+  expect(summary(planSteps(boxed, less, board, last).steps, less)).toContain('Bottom 1 C1')
+  expect(planSteps(boxed, [own[1]!], board).steps).toEqual([])
 })
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -215,11 +245,17 @@ function serve(run: AssemblyRun, drawing: Drawing | null = null) {
       return new Response(null, { status: 204 })
     }
     if (body?.steps)
-      run.steps = body.steps.map((item: { id: string; session: 'Top' }) => ({
+      run.steps = body.steps.map((item: { id: string; phaseId: string }) => ({
         ...run.steps.find((other) => other.id === item.id)!,
-        session: item.session,
+        phaseId: item.phaseId,
       }))
-    if (body?.status) run.boards.find((item) => String(item.number) === action)!.status = body.status
+    if (body && 'passed' in body) {
+      const phase = run.phases.find((item) => String(url).includes(`/phases/${item.id}/`))!
+      phase.checks = phase.checks.filter((check) => check.board !== Number(action))
+      if (body.passed !== null) phase.checks.push({ board: Number(action), passed: body.passed })
+      for (const board of run.boards)
+        board.isSetAside = run.phases.some((item) => item.checks.some((check) => check.board === board.number && !check.passed))
+    }
     return json(run)
   })
   return sent
@@ -229,7 +265,8 @@ const noCost: Cost = { totals: [], isEstimated: false, withoutPrice: 0 }
 const newRun = (): AssemblyRun => ({
   cost: noCost, expectedCost: noCost,
   id: 'r', projectId: 'p', projectName: 'Station', createdAt: '2026-01-02T03:04:05Z',
-  boards: [1, 2].map((number) => ({ number, status: 'Untested', cost: noCost })),
+  boards: [1, 2].map((number) => ({ number, isSetAside: false, cost: noCost })),
+  phases: phases.map(({ key, name, kind }) => ({ id: key, name, kind, checks: [] })),
   steps: [step('U1', 'Top'), step('C1', 'Top', { quantity: 2 }), step('J1', 'Bottom')],
 })
 
@@ -271,7 +308,7 @@ test('Space places the part and goes on, board by board', async () => {
   }
   expect(seen).toEqual(['Board 1: 1 × Part U1', 'Board 1: 2 × Part C1', 'Board 2: 1 × Part U1', 'Board 2: 2 × Part C1'])
   await pressSpace()
-  expect(wrapper.text()).toContain('The top side is done on every board.')
+  expect(wrapper.text()).toContain('Top side is done on every board.')
   wrapper.unmount()
 })
 
@@ -390,8 +427,9 @@ test('undo takes back a lost part, a whole board and a new order', async () => {
   await click('The rest of board 1')
   expect(run.steps.map((item) => item.placedOn)).toEqual([[1], [1], []])
   await click('Move Part C1 up')
-  await click('Move Part U1 to the bottom side')
-  expect(run.steps.map((item) => `${item.session} ${item.id}`)).toEqual(['Top C1', 'Bottom J1', 'Bottom U1'])
+  await wrapper.find('select[aria-label="Move Part U1 to another phase"]').setValue('Bottom')
+  await flushPromises()
+  expect(run.steps.map((item) => `${item.phaseId} ${item.id}`)).toEqual(['Top C1', 'Bottom J1', 'Bottom U1'])
 
   for (let i = 0; i < 4; i++) await click('Undo')
   expect(JSON.stringify(run)).toBe(before)
@@ -400,12 +438,12 @@ test('undo takes back a lost part, a whole board and a new order', async () => {
   wrapper.unmount()
 })
 
-test('warns before the session when parts are short, and skips boards set aside', async () => {
+test('warns before the phase when parts are short, and skips boards set aside', async () => {
   const run = newRun()
   run.steps[1]!.part!.quantityInStock = 3
   serve(run)
   const { wrapper, click, current } = await open('/assembly/r')
-  expect(wrapper.find('.errors').text()).toBe('Not enough Part C1 for this session: 4 needed, 3 in stock.')
+  expect(wrapper.find('.errors').text()).toBe('Not enough Part C1 for this phase: 4 needed, 3 in stock.')
 
   await click('Test')
   await click('Set aside')
@@ -499,13 +537,13 @@ test('lists the expected cost of a new run', async () => {
 test('builds again with the flow of a chosen run', async () => {
   const flow = (id: string, order: string[], boards: number): AssemblyRun => ({
     ...newRun(), id,
-    boards: Array.from({ length: boards }, (_, index) => ({ number: index + 1, status: 'Works', cost: noCost })),
+    boards: Array.from({ length: boards }, (_, index) => ({ number: index + 1, isSetAside: false, cost: noCost })),
     steps: order.map((references) => step(references, references === 'D1' ? 'Bottom' : 'Top')),
   })
   const order = ['J1', 'C1, C2, C3', 'U2', 'D1', 'U1']
   const runs = [flow('new', [...order].reverse(), 9), flow('old', order, 4)]
   const drawing = readIbom(ibomFile).drawing!
-  let started: { boards: number; steps: { session: string; references: string; quantity: number }[] } | undefined
+  let started: { boards: number; phases: { kind: string }[]; steps: { phase: number; references: string; quantity: number }[] } | undefined
   let saved: unknown
   fetchMock.mockImplementation(async (url, init) => {
     if (init?.method === 'PUT') {
@@ -529,13 +567,13 @@ test('builds again with the flow of a chosen run', async () => {
 
   expect(wrapper.find<HTMLSelectElement>('select').element.value).toBe('p')
   expect(wrapper.find<HTMLInputElement>('#boards').element.value).toBe('4')
-  expect(wrapper.find('.notice').text()).toContain('Uses the sessions, mount order and board picture')
+  expect(wrapper.find('.notice').text()).toContain('Uses the phases, mount order and board picture')
   await wrapper.find('#boards').setValue('6')
   await wrapper.find('form').trigger('submit')
   await flushPromises()
 
   expect(started!.boards).toBe(6)
-  expect(summary(started!.steps)).toEqual(['Top 1 J1', 'Top 3 C1, C2, C3', 'Top 1 U2', 'Bottom 1 D1', 'Top 1 U1'])
+  expect(summary(started!.steps, started!.phases)).toEqual(['Top 1 J1', 'Top 3 C1, C2, C3', 'Top 1 U2', 'Bottom 1 D1', 'Top 1 U1'])
   expect(saved).toEqual(['/api/assembly-runs/r/drawing', JSON.stringify(drawing)])
   wrapper.unmount()
 })
@@ -602,13 +640,13 @@ test('starts a run from an iBOM file', async () => {
   expect(wrapper.find('.errors').text()).toContain("ibom.html isn't an iBOM file")
   await choose(ibomFile)
   await vi.waitFor(() => expect(wrapper.find('.notice').exists()).toBe(true))
-  expect(wrapper.find('.notice').text()).toContain('4 steps for the top side, 2 for the bottom.')
+  expect(wrapper.find('.notice').text()).toContain('6 steps on each board.')
   expect(wrapper.find('.notice').text()).toContain('left out: R9.')
   expect(wrapper.find('.notice').text()).toContain('1 part not chosen')
 
   await wrapper.find('form').trigger('submit')
   await flushPromises()
-  expect(started).toMatchObject({ projectId: 'p', boards: 3, steps: { length: 6 } })
+  expect(started).toMatchObject({ projectId: 'p', boards: 3, phases: phases.map(({ name, kind }) => ({ name, kind })), steps: { length: 6 } })
   expect(drawing).toEqual(['/api/assembly-runs/r/drawing', JSON.parse(JSON.stringify(readIbom(ibomFile).drawing))])
   expect(router.currentRoute.value.path).toBe('/assembly/r')
   wrapper.unmount()
@@ -637,5 +675,99 @@ test('takes a substitute for a step, and undoes that', async () => {
 
   await click('Undo')
   expect(sent[1]).toBe('r/steps/U1/part {"partId":"part U1"}')
+  wrapper.unmount()
+})
+
+test('works through phases of the user, with two tests and packaging', async () => {
+  const run = newRun()
+  run.phases = [
+    { id: 'Top', name: 'Top side', kind: 'Top', checks: [] },
+    { id: 'T1', name: 'Test 1', kind: 'Test', checks: [] },
+    { id: 'Bottom', name: 'Bottom side', kind: 'Bottom', checks: [] },
+    { id: 'T2', name: 'Test 2', kind: 'Test', checks: [] },
+    { id: 'Pack', name: 'Packaging', kind: 'Other', checks: [] },
+  ]
+  for (const item of run.steps) if (item.phaseId === 'Top') item.placedOn = [1, 2]
+  const sent = serve(run)
+  const { wrapper, click } = await open('/assembly/r')
+
+  // Opens where the work stopped, which is the first test.
+  const open1 = () => wrapper.find('.stages [aria-pressed=true]').text()
+  expect(open1()).toBe('Test 1 0 of 2 checked')
+  await click('Works')
+  expect(sent).toEqual(['r/phases/T1/boards/1 {"passed":true}'])
+  await click('Test 2')
+  expect(wrapper.find('.tests').text()).toContain('Not done yet: Bottom side')
+  await click('Set aside')
+  await click('Test 1')
+  // A failed second test can't be undone in the first one.
+  expect(wrapper.findAll('.tests li')[0]!.findAll('button').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+
+  // Without parts, the work is marked as done, and a second click takes that back.
+  await click('Packaging')
+  const done = wrapper.findAll('.tests li')[1]!.find('button')
+  expect(done.text()).toBe('Done')
+  await done.trigger('click')
+  await flushPromises()
+  expect(open1()).toBe('Packaging 1 of 1 done')
+  await done.trigger('click')
+  await flushPromises()
+  expect(sent.at(-1)).toBe('r/phases/Pack/boards/2 {"passed":null}')
+
+  // With parts, it places them like any other phase, without the picture of the board.
+  await click('Bottom side')
+  await wrapper.find('select[aria-label="Move Part J1 to another phase"]').setValue('Pack')
+  await flushPromises()
+  await click('Packaging')
+  expect(wrapper.find('.current h2').text()).toBe('1 × Part J1')
+  expect(wrapper.find('.bench #ibom').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+test('lets the user set the phases of a new run', async () => {
+  let started: { phases: { name: string; kind: string }[]; steps: { phase: number; partId: string }[] } | undefined
+  const boxed = project(line('C1,C2', 'capacitor'), line(null, 'box', 1))
+  fetchMock.mockImplementation(async (url, init) => {
+    if (init?.method === 'PUT') return new Response(null, { status: 204 })
+    if (init?.method === 'POST') {
+      started = JSON.parse(init.body as string)
+      return json(newRun(), 201)
+    }
+    if (String(url).endsWith('/drawing')) return json({ data: null })
+    if (url === '/api/projects') return json([{ id: 'p', name: 'Station' }])
+    if (url === '/api/assembly-runs') return json([])
+    return json(url === '/api/projects/p' ? boxed : newRun())
+  })
+  const { wrapper, click } = await open('/assembly/new')
+  await wrapper.find('select').setValue('p')
+  await flushPromises()
+  const file = wrapper.find<HTMLInputElement>('#ibom')
+  Object.defineProperty(file.element, 'files', { value: [new File([ibomFile], 'ibom.html')] })
+  await file.trigger('change')
+  await vi.waitFor(() => expect(wrapper.find('.phases').exists()).toBe(true))
+  const start = () => wrapper.findAll('button').find((button) => button.text() === 'Start run')!
+
+  await click('Test')
+  await click('Packaging')
+  await click('Remove Bottom side')
+  const names = () => wrapper.findAll<HTMLInputElement>('.phases input').map((input) => input.element.value)
+  expect(names()).toEqual(['Top side', 'Test', 'Test 2', 'Packaging'])
+  await click('Move Packaging up')
+  await wrapper.findAll('.phases input')[3]!.setValue('test')
+  expect(wrapper.text()).toContain('Two phases have the same name.')
+  expect(start().attributes('disabled')).toBeDefined()
+  await wrapper.findAll('.phases input')[3]!.setValue('Final test')
+
+  // The box starts in the last phase that isn't a test.
+  const place = wrapper.find<HTMLSelectElement>('.off-board select')
+  expect(place.findAll('option').map((option) => option.text())).toEqual(['Top side', 'Packaging'])
+  expect(place.element.selectedOptions[0]!.text).toBe('Packaging')
+  await wrapper.find('form').trigger('submit')
+  await flushPromises()
+  expect(started!.phases).toEqual([
+    { name: 'Top side', kind: 'Top' }, { name: 'Test', kind: 'Test' },
+    { name: 'Packaging', kind: 'Other' }, { name: 'Final test', kind: 'Test' },
+  ])
+  expect(started!.steps.map(({ phase, partId }) => [phase, partId])).toEqual([[0, 'capacitor'], [2, 'box']])
   wrapper.unmount()
 })

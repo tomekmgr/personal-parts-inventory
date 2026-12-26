@@ -120,7 +120,7 @@ public sealed class DashboardTests
     {
         var project = CreateProject(planned: 5, (_capacitor, 2));
         var run = AssemblyRun
-            .Start(project, 3, [new(AssemblySession.Top, 2, _capacitor)], Now)
+            .Start(project, 3, [new("Top side", PhaseKind.Top)], [new(0, 2, _capacitor)], Now)
             .Value;
         run.Place(run.Steps.Single().Id, 1, Now);
 
@@ -147,7 +147,9 @@ public sealed class DashboardTests
         _capacitor.AddSubstitute(substitute);
         var first = CreateProject(planned: 10, (_capacitor, 2));
         var second = CreateProject(planned: 10, (_capacitor, 1), (substitute, 2));
-        var run = AssemblyRun.Start(first, 1, [new(AssemblySession.Top, 1, substitute)], Now).Value;
+        var run = AssemblyRun
+            .Start(first, 1, [new("Top side", PhaseKind.Top)], [new(0, 1, substitute)], Now)
+            .Value;
 
         var dashboard = DashboardDto.From([first, second], [_capacitor, substitute], [run]);
 

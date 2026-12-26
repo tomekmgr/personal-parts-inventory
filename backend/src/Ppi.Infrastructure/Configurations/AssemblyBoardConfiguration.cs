@@ -11,7 +11,6 @@ internal sealed class AssemblyBoardConfiguration : IEntityTypeConfiguration<Asse
         builder.ToTable("AssemblyBoards");
         builder.HasKey(b => new { b.RunId, b.Number });
         builder.Property(b => b.Number).ValueGeneratedNever();
-        builder.Property(b => b.Status).HasConversion<string>().HasMaxLength(20);
 
         builder
             .HasOne<AssemblyRun>()

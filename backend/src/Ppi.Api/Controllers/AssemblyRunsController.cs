@@ -105,16 +105,18 @@ public sealed class AssemblyRunsController(IDispatcher dispatcher) : ControllerB
             )
         );
 
-    [HttpPut("{id:guid}/boards/{number:int}")]
-    public async Task<ActionResult<AssemblyRunDto>> MarkBoard(
+    /// <summary>Records the result of a test on a board, or that the work of a phase is done on it.</summary>
+    [HttpPut("{id:guid}/phases/{phaseId:guid}/boards/{number:int}")]
+    public async Task<ActionResult<AssemblyRunDto>> Check(
         Guid id,
+        Guid phaseId,
         int number,
-        BoardStatusInput input,
+        CheckInput input,
         CancellationToken cancellationToken
     ) =>
         ToResponse(
             await dispatcher.DispatchCommandAsync(
-                new MarkBoardCommand(id, number, input.Status),
+                new CheckBoardCommand(id, phaseId, number, input.Passed),
                 cancellationToken
             )
         );

@@ -7,6 +7,7 @@ namespace Ppi.Domain;
 /// </summary>
 public sealed class AssemblyRun
 {
+    private readonly List<AssemblyPhase> _phases = [];
     private readonly List<AssemblyStep> _steps = [];
     private readonly List<AssemblyBoard> _boards = [];
 
@@ -17,16 +18,18 @@ public sealed class AssemblyRun
     public Guid ProjectId { get; private set; }
     public Project Project { get; private set; } = null!;
     public DateTimeOffset CreatedAt { get; private set; }
+    public IReadOnlyCollection<AssemblyPhase> Phases => _phases.AsReadOnly();
     public IReadOnlyCollection<AssemblyStep> Steps => _steps.AsReadOnly();
     public IReadOnlyCollection<AssemblyBoard> Boards => _boards.AsReadOnly();
 
     /// <summary>
-    /// Starts a run with the steps in mount order, or returns every rule that is broken.
+    /// Starts a run with the phases in their order and the steps in mount order, or returns every rule that is broken.
     /// The boards come off the project's plan, because the run now asks for their parts.
     /// </summary>
     public static ErrorOr<AssemblyRun> Start(
         Project project,
         int? boards,
+        IReadOnlyCollection<AssemblyPhaseDetails> phases,
         IReadOnlyCollection<AssemblyStepDetails> steps,
         DateTimeOffset now
     )
@@ -35,6 +38,11 @@ public sealed class AssemblyRun
         if (boards is null or < 1 or > AssemblyLimits.Boards)
         {
             errors.Add(AssemblyErrors.BoardsOutOfRange);
+        }
+
+        if (phases.Count is < 1 or > AssemblyLimits.Phases)
+        {
+            errors.Add(AssemblyErrors.PhasesOutOfRange);
         }
 
         if (steps.Count is < 1 or > AssemblyLimits.Steps)
@@ -54,9 +62,35 @@ public sealed class AssemblyRun
             Project = project,
             CreatedAt = now,
         };
+        foreach (var details in phases)
+        {
+            var phase = AssemblyPhase.Create(run.Id, details, run._phases.Count);
+            if (phase.IsError)
+            {
+                errors.AddRange(phase.Errors);
+            }
+            else
+            {
+                run._phases.Add(phase.Value);
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        if (
+            run._phases.DistinctBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Count()
+            < run._phases.Count
+        )
+        {
+            errors.Add(AssemblyErrors.PhaseNameRepeated);
+        }
+
         foreach (var details in steps)
         {
-            var step = AssemblyStep.Create(run.Id, details, run._steps.Count);
+            var step = AssemblyStep.Create(run.Id, details, run._phases, run._steps.Count);
             if (step.IsError)
             {
                 errors.AddRange(step.Errors);
@@ -88,13 +122,12 @@ public sealed class AssemblyRun
             return found.Errors;
         }
 
-        var (step, target) = found.Value;
-        if (target.Status == BoardStatus.SetAside)
+        if (IsSetAside(board))
         {
             return AssemblyErrors.BoardSetAside;
         }
 
-        step.Place(board, now);
+        found.Value.Place(board, now);
         return Result.Updated;
     }
 
@@ -107,7 +140,7 @@ public sealed class AssemblyRun
             return found.Errors;
         }
 
-        found.Value.Step.Unplace(board, now);
+        found.Value.Unplace(board, now);
         return Result.Updated;
     }
 
@@ -117,28 +150,64 @@ public sealed class AssemblyRun
             ? step.UsePart(part)
             : AssemblyErrors.StepNotFound;
 
-    public ErrorOr<Updated> MarkBoard(int board, BoardStatus? status)
+    /// <summary>Whether a test failed. The board gets no more parts.</summary>
+    public bool IsSetAside(int board) => _phases.Any(p => p.HasFailed(board));
+
+    /// <summary>Whether every phase is done on a board.</summary>
+    public bool IsFinished(int board) => _phases.All(p => IsDone(p, board));
+
+    /// <summary>
+    /// A test is done when the board passed it. Other phases are done when their parts are placed. Without
+    /// parts, there is nothing to do on a side of the board, and the user marks any other work as done.
+    /// </summary>
+    private bool IsDone(AssemblyPhase phase, int board)
     {
-        if (status is not { } known || !Enum.IsDefined(known))
+        if (phase.Kind == PhaseKind.Test)
         {
-            return AssemblyErrors.BoardStatusUnknown;
+            return phase.HasPassed(board);
         }
 
-        if (_boards.Find(b => b.Number == board) is not { } target)
+        var steps = _steps.Where(s => s.PhaseId == phase.Id).ToList();
+        return steps.Count > 0
+            ? steps.TrueForAll(s => s.IsPlacedOn(board))
+            : phase.Kind != PhaseKind.Other || phase.HasPassed(board);
+    }
+
+    /// <summary>Records the result of a test, or that the work of a phase without parts is done.</summary>
+    /// <param name="passed">False sets the board aside. Null removes the result.</param>
+    public ErrorOr<Updated> Check(Guid phaseId, int board, bool? passed, DateTimeOffset now)
+    {
+        if (_phases.Find(p => p.Id == phaseId) is not { } phase)
+        {
+            return AssemblyErrors.PhaseNotFound;
+        }
+
+        if (_boards.TrueForAll(b => b.Number != board))
         {
             return AssemblyErrors.BoardNotFound;
         }
 
-        target.Mark(known);
-        return Result.Updated;
+        // The test that set it aside can still pass, after a repair.
+        if (passed is not null && _phases.Any(p => p != phase && p.HasFailed(board)))
+        {
+            return AssemblyErrors.BoardSetAside;
+        }
+
+        return phase.Check(board, passed, now);
     }
 
-    /// <summary>Changes the mount order, and the session of each step. The list must hold every step.</summary>
-    public ErrorOr<Updated> Arrange(IReadOnlyList<(Guid StepId, AssemblySession? Session)> order)
+    /// <summary>Changes the mount order, and the phase of each step. The list must hold every step.</summary>
+    public ErrorOr<Updated> Arrange(IReadOnlyList<(Guid StepId, Guid PhaseId)> order)
     {
-        if (order.Any(o => o.Session is not { } session || !Enum.IsDefined(session)))
+        var phases = _phases.ToDictionary(p => p.Id, p => p.Kind);
+        if (order.Any(o => !phases.ContainsKey(o.PhaseId)))
         {
-            return AssemblyErrors.SessionUnknown;
+            return AssemblyErrors.PhaseUnknown;
+        }
+
+        if (order.Any(o => phases[o.PhaseId] == PhaseKind.Test))
+        {
+            return AssemblyErrors.PhaseTakesNoSteps;
         }
 
         if (
@@ -152,7 +221,7 @@ public sealed class AssemblyRun
         var steps = _steps.ToDictionary(s => s.Id);
         for (var i = 0; i < order.Count; i++)
         {
-            steps[order[i].StepId].Move(order[i].Session!.Value, i);
+            steps[order[i].StepId].Move(order[i].PhaseId, i);
         }
 
         return Result.Updated;
@@ -161,10 +230,7 @@ public sealed class AssemblyRun
     /// <summary>How many pieces of each part the run still has to place. Boards set aside don't count.</summary>
     public Dictionary<Guid, long> RemainingParts()
     {
-        var active = _boards
-            .Where(b => b.Status != BoardStatus.SetAside)
-            .Select(b => b.Number)
-            .ToHashSet();
+        var active = _boards.Select(b => b.Number).Where(n => !IsSetAside(n)).ToHashSet();
         return _steps
             .Where(s => s.PartId is not null)
             .GroupBy(s => s.PartId!.Value)
@@ -178,15 +244,13 @@ public sealed class AssemblyRun
             );
     }
 
-    private ErrorOr<(AssemblyStep Step, AssemblyBoard Board)> Find(Guid stepId, int board)
+    private ErrorOr<AssemblyStep> Find(Guid stepId, int board)
     {
         if (_steps.Find(s => s.Id == stepId) is not { } step)
         {
             return AssemblyErrors.StepNotFound;
         }
 
-        return _boards.Find(b => b.Number == board) is { } target
-            ? (step, target)
-            : AssemblyErrors.BoardNotFound;
+        return _boards.Exists(b => b.Number == board) ? step : AssemblyErrors.BoardNotFound;
     }
 }

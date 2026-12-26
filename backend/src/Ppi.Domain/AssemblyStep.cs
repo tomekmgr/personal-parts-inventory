@@ -3,7 +3,7 @@ using ErrorOr;
 namespace Ppi.Domain;
 
 /// <summary>
-/// All pieces of one part that go on a board in the same session. It keeps its own copy of what
+/// All pieces of one part that go on a board in the same phase. It keeps its own copy of what
 /// the project said when the run started, so that changing the project doesn't change the run.
 /// </summary>
 public sealed class AssemblyStep
@@ -15,7 +15,7 @@ public sealed class AssemblyStep
 
     public Guid Id { get; private set; }
     public Guid RunId { get; private set; }
-    public AssemblySession Session { get; private set; }
+    public Guid PhaseId { get; private set; }
 
     /// <summary>The place in the mount order.</summary>
     public int Position { get; private set; }
@@ -38,6 +38,7 @@ public sealed class AssemblyStep
     internal static ErrorOr<AssemblyStep> Create(
         Guid runId,
         AssemblyStepDetails details,
+        IReadOnlyList<AssemblyPhase> phases,
         int position
     )
     {
@@ -51,9 +52,15 @@ public sealed class AssemblyStep
             errors.Add(ProjectErrors.LineEmpty);
         }
 
-        if (details.Session is not { } session || !Enum.IsDefined(session))
+        var phase =
+            details.Phase is { } index && index >= 0 && index < phases.Count ? phases[index] : null;
+        if (phase is null)
         {
-            errors.Add(AssemblyErrors.SessionUnknown);
+            errors.Add(AssemblyErrors.PhaseUnknown);
+        }
+        else if (phase.Kind == PhaseKind.Test)
+        {
+            errors.Add(AssemblyErrors.PhaseTakesNoSteps);
         }
 
         if (details.Quantity is null or < 1 or > ProjectLimits.Quantity)
@@ -78,7 +85,7 @@ public sealed class AssemblyStep
         {
             Id = Guid.CreateVersion7(),
             RunId = runId,
-            Session = details.Session!.Value,
+            PhaseId = phase!.Id,
             Position = position,
             PartId = details.Part?.Id,
             Part = details.Part,
@@ -123,9 +130,9 @@ public sealed class AssemblyStep
         return Result.Updated;
     }
 
-    internal void Move(AssemblySession session, int position)
+    internal void Move(Guid phaseId, int position)
     {
-        Session = session;
+        PhaseId = phaseId;
         Position = position;
     }
 }

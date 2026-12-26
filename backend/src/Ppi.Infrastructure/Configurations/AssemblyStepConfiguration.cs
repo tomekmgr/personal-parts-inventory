@@ -13,7 +13,6 @@ internal sealed class AssemblyStepConfiguration : IEntityTypeConfiguration<Assem
         );
 
         builder.Property(s => s.Id).ValueGeneratedNever();
-        builder.Property(s => s.Session).HasConversion<string>().HasMaxLength(20);
         builder.Property(s => s.Name).HasMaxLength(ProjectLimits.LineText);
         builder.Property(s => s.References).HasMaxLength(ProjectLimits.References);
         builder.Property(s => s.Value).HasMaxLength(ProjectLimits.LineText);
@@ -22,6 +21,12 @@ internal sealed class AssemblyStepConfiguration : IEntityTypeConfiguration<Assem
             .HasOne<AssemblyRun>()
             .WithMany(r => r.Steps)
             .HasForeignKey(s => s.RunId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder
+            .HasOne<AssemblyPhase>()
+            .WithMany()
+            .HasForeignKey(s => s.PhaseId)
             .OnDelete(DeleteBehavior.Cascade);
 
         // The step keeps its name, so an old run doesn't stop the user from deleting a part.
