@@ -2,6 +2,7 @@ using ErrorOr;
 using Microsoft.EntityFrameworkCore;
 using Ppi.Application.Abstractions;
 using Ppi.Application.Sales;
+using Ppi.Infrastructure.Repositories;
 
 namespace Ppi.Infrastructure.QueryHandlers;
 
@@ -19,7 +20,7 @@ public sealed class GetSalesQueryHandler(PpiDbContext db, TimeProvider clock)
 
         var sales = await db
             .Sales.AsNoTracking()
-            .Include(s => s.Boards)
+            .IncludeBoards()
             .Where(s => s.SoldOn.Year == year)
             .ToListAsync(ct);
         var names = await db.Projects.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
