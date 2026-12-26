@@ -43,7 +43,10 @@ public sealed class FinishedBoard
     public LeaveReason? LeftFor { get; private set; }
     public string? LeaveNote { get; private set; }
 
-    public bool IsInStock => LeftOn is null;
+    /// <summary>The sale that it is part of. Null if it wasn't sold.</summary>
+    public Guid? SaleId { get; private set; }
+
+    public bool IsInStock => LeftOn is null && SaleId is null;
 
     /// <summary>Puts a finished board of a run in stock, at the cost of its parts and today's fixed costs.</summary>
     public static ErrorOr<FinishedBoard> CreateFromRun(
@@ -162,6 +165,9 @@ public sealed class FinishedBoard
         LeftOn = null;
         LeaveNote = null;
     }
+
+    /// <summary>Takes the board out of stock as a part of a sale.</summary>
+    internal void Sell(Sale sale) => SaleId = sale.Id;
 
     public const int NoteLength = 500;
 

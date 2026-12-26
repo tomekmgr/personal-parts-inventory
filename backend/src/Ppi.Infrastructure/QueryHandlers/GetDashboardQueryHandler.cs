@@ -44,7 +44,7 @@ public sealed class GetDashboardQueryHandler(PpiDbContext db)
                 .ThenInclude(s => s.Placements)
             .ToListAsync(ct);
         var finished = await db
-            .FinishedBoards.Where(b => b.LeftOn == null && b.ProjectId != null)
+            .FinishedBoards.Where(b => b.LeftOn == null && b.SaleId == null && b.ProjectId != null)
             .GroupBy(b => b.ProjectId!.Value)
             .ToDictionaryAsync(g => g.Key, g => g.Count(), ct);
         return DashboardDto.From(projects, parts, runs, finished);

@@ -12,6 +12,18 @@ internal sealed class FinishedBoardRepository(PpiDbContext db) : IFinishedBoardR
     public Task<List<FinishedBoard>> FindByRunAsync(Guid runId, CancellationToken ct) =>
         db.FinishedBoards.Where(b => b.RunId == runId).ToListAsync(ct);
 
+    public Task<List<FinishedBoard>> FindInStockAsync(
+        Guid? projectId,
+        string? projectName,
+        CancellationToken ct
+    ) =>
+        db
+            .FinishedBoards.Where(b => b.LeftOn == null && b.SaleId == null)
+            .Where(b =>
+                b.ProjectId == projectId && (projectId != null || b.ProjectName == projectName)
+            )
+            .ToListAsync(ct);
+
     public void Add(FinishedBoard board) => db.FinishedBoards.Add(board);
 
     public void Remove(FinishedBoard board) => db.FinishedBoards.Remove(board);

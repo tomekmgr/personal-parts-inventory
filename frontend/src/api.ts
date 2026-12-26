@@ -84,6 +84,54 @@ export interface Spending {
   entries: SpendingEntry[]
 }
 
+/** What the user can correct about a sale. */
+export interface SaleDetails {
+  /** Such as "2026-06-29". */
+  soldOn: string
+  /** What the buyer paid for one board. */
+  unitPrice: number
+  /** The currency of the price and the fee. */
+  currency: string
+  /** What the whole sale cost the seller, such as the fee of a marketplace. */
+  fee: number | null
+  note: string | null
+}
+
+export interface SaleInput {
+  /** Null for boards of a project that was deleted. Those are found by their name. */
+  projectId: string | null
+  projectName: string
+  quantity: number
+  details: SaleDetails
+}
+
+export interface Sale extends SaleDetails {
+  id: string
+  /** Null if the project was deleted. */
+  projectId: string | null
+  projectName: string
+  quantity: number
+  fee: number
+  /** What the boards cost to build. */
+  cost: Cost
+  /** What the buyer paid without the fee and the cost, for each currency. */
+  profit: Cost['totals']
+}
+
+/** What was sold in one year. */
+export interface Sales {
+  /** The years that have sales, newest first. */
+  years: number[]
+  year: number
+  boards: number
+  income: Cost['totals']
+  fees: Cost['totals']
+  cost: Cost
+  profit: Cost['totals']
+  /** Newest first. */
+  entries: Sale[]
+}
+
 export interface PartCost {
   partId: string
   amount: number
@@ -625,6 +673,13 @@ export const takeOutBoard = (id: string, leave: { reason: LeaveReason; date: str
   request<void>(`${finishedPath(id)}/leave`, send('PUT', leave))
 export const putBackBoard = (id: string) => request<void>(`${finishedPath(id)}/leave`, { method: 'DELETE' })
 export const deleteFinishedBoard = (id: string) => request<void>(finishedPath(id), { method: 'DELETE' })
+/** What was sold in a year, or in the last year that has sales. */
+export const getSales = (year?: number) => request<Sales>(`/api/sales${year ? `?year=${year}` : ''}`)
+const salePath = (id: string) => `/api/sales/${encodeURIComponent(id)}`
+export const addSale = (sale: SaleInput) => request<void>('/api/sales', send('POST', sale))
+export const updateSale = (id: string, details: SaleDetails) => request<void>(salePath(id), send('PUT', details))
+/** Also puts its boards back in stock. */
+export const deleteSale = (id: string) => request<void>(salePath(id), { method: 'DELETE' })
 export const placeParts = (id: string, placements: Placement[]) =>
   request<AssemblyRun>(`${runPath(id)}/place`, send('POST', { placements }))
 export const unplaceParts = (id: string, placements: Placement[]) =>

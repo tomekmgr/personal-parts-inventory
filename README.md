@@ -223,6 +223,12 @@ When the last phase of a board is done, the board goes to the **Finished** page 
 
 Finished boards stay when you delete their run or project. Boards that you set aside never go to stock.
 
+### Record what you sell
+
+On the **Sales** page, choose the project, how many boards you sold and the price of one. The price starts with the sell price of the project. Under **Commission, shipping**, enter what the whole sale cost you, such as the commission of a marketplace or shipping that you paid. You can also add a note.
+
+The oldest finished boards leave the stock first. The profit is what the buyer paid without the commission, the shipping and what those boards cost to build. If you remove a sale, its boards are in stock again.
+
 ### Your TME key
 
 The key is stored unencrypted in the app's database, so your backups contain it too. The app never shows it again after you save it.

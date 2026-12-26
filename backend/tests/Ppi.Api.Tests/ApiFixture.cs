@@ -1,6 +1,9 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Ppi.Infrastructure;
 using Testcontainers.PostgreSql;
 
 [assembly: AssemblyFixture(typeof(Ppi.Api.Tests.ApiFixture))]
@@ -29,10 +32,17 @@ public sealed class ApiFixture : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseSetting("ConnectionStrings:Ppi", _postgres.GetConnectionString());
         builder.ConfigureServices(services =>
+        {
             services.ConfigureHttpClientDefaults(http =>
                 http.ConfigurePrimaryHttpMessageHandler(() => Tme)
-            )
-        );
+            );
+            // A query that loads several collections must say whether it is split.
+            services.ConfigureDbContext<PpiDbContext>(options =>
+                options.ConfigureWarnings(warnings =>
+                    warnings.Throw(RelationalEventId.MultipleCollectionIncludeWarning)
+                )
+            );
+        });
     }
 
     public override async ValueTask DisposeAsync()
