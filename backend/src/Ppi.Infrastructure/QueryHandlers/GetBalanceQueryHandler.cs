@@ -26,7 +26,7 @@ public sealed class GetBalanceQueryHandler(PpiDbContext db)
         var expenses = await db
             .Expenses.Select(e => new SpentMoney(e.Date, new MoneyDto(e.Amount, e.Currency)))
             .ToListAsync(ct);
-        var sales = await db.Sales.AsNoTracking().Include(s => s.Boards).ToListAsync(ct);
+        var sales = await db.Sales.AsNoTracking().IncludeBoards().ToListAsync(ct);
         var unsold = await db
             .FinishedBoards.AsNoTracking()
             .Where(b => b.SaleId == null)
