@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } f
 import { useRouter } from 'vue-router'
 import { ApiError, messagesOf, readBag, receiveBag, type Part, type ScannedBag } from '../api'
 import { listedPrice } from '../cost'
+import VatNote from '../settings/VatNote.vue'
 import { locationIn, locationPath } from '../locations/address'
 
 const router = useRouter()
@@ -321,6 +322,7 @@ onBeforeUnmount(() => {
           >. Change it if you paid something else.
         </template>
         <template v-else-if="unitPrice === ''">Without a price, the app estimates it.</template>
+        <VatNote />
       </p>
       <label class="full">
         Location

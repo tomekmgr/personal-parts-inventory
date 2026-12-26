@@ -7,7 +7,8 @@ namespace Ppi.Application.Projects;
 /// Finds the parts that the lines of a bill of materials mean, in the inventory first and then
 /// in the vendor's catalog. Saves nothing.
 /// </summary>
-public sealed record MatchBomQuery(IReadOnlyList<BomLineInput?>? Lines) : IQuery<BomMatchesDto>;
+public sealed record MatchBomQuery(string? Vendor, IReadOnlyList<BomLineInput?>? Lines)
+    : IQuery<BomMatchesDto>;
 
 /// <param name="Links">Any web addresses on the line. Those that aren't product pages are ignored.</param>
 public sealed record BomLineInput(string? PartNumber, IReadOnlyList<string?>? Links);

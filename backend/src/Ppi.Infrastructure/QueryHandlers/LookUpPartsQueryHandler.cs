@@ -6,7 +6,7 @@ using Ppi.Domain;
 
 namespace Ppi.Infrastructure.QueryHandlers;
 
-public sealed class LookUpPartsQueryHandler(PpiDbContext db, IPartSource source)
+public sealed class LookUpPartsQueryHandler(PpiDbContext db, PartSources sources)
     : IQueryHandler<LookUpPartsQuery, List<PartLookupDto>>
 {
     public async Task<ErrorOr<List<PartLookupDto>>> HandleAsync(
@@ -29,7 +29,13 @@ public sealed class LookUpPartsQueryHandler(PpiDbContext db, IPartSource source)
             return ImportErrors.TooMany;
         }
 
-        var found = await source.FindAsync(numbers, ct);
+        var source = sources.Find(query.Vendor);
+        if (source.IsError)
+        {
+            return source.Errors;
+        }
+
+        var found = await source.Value.FindAsync(numbers, ct);
         if (found.IsError)
         {
             return found.Errors;

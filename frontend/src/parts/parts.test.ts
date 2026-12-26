@@ -36,7 +36,7 @@ const list = (items: Part[], page = 1, total = items.length) => json({ items, pa
 function serve(answers: Record<string, () => Response>) {
   fetchMock.mockImplementation(async (url, init) => {
     const key = `${init?.method ?? 'GET'} ${String(url).split('?')[0]}`
-    const answer = answers[key] ?? { 'GET /api/vendors': () => json([]), 'GET /api/parts/similar': () => json([]), 'GET /api/parts/1/purchases': () => json([]) }[key]
+    const answer = answers[key] ?? { 'GET /api/vendors': () => json([]), 'GET /api/parts/similar': () => json([]), 'GET /api/settings/prices': () => json({ includeVat: true, vatRate: null }), 'GET /api/parts/1/purchases': () => json([]) }[key]
     if (!answer) throw new Error(`Unexpected request: ${key}`)
     return answer()
   })
@@ -211,7 +211,7 @@ test('fills empty prices from TME, and saves only what changed', async () => {
   const own = { ...timer, id: '2', name: 'Resistor', averageCost: 0.02, costCurrency: 'PLN' }
   serve({
     'GET /api/parts': () => list([own, timer]),
-    'GET /api/parts/tme-prices': () => json([
+    'GET /api/vendors/TME/prices': () => json([
       { partId: '1', amount: 0.31, currency: 'EUR' },
       { partId: '2', amount: 9, currency: 'EUR' },
     ]),

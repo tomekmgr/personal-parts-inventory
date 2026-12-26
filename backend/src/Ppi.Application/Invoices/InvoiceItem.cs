@@ -3,10 +3,10 @@ using Ppi.Domain;
 
 namespace Ppi.Application.Invoices;
 
-/// <summary>One item of a TME invoice, as TME's CSV file describes it.</summary>
+/// <summary>One item of a vendor's invoice, as the vendor's file describes it.</summary>
 /// <param name="ItemNumber">Where the item is on the invoice, such as "3".</param>
 /// <param name="OrderNumber">The order without its line, such as "12345678".</param>
-/// <param name="Sku">TME's own symbol for the part.</param>
+/// <param name="Sku">The vendor's own number for the part.</param>
 public sealed record InvoiceItem(
     string? InvoiceNumber,
     string? ItemNumber,
@@ -19,11 +19,11 @@ public sealed record InvoiceItem(
 {
     public string? CleanSku => Clean(Sku);
 
-    /// <summary>The manufacturer's part number, or TME's symbol if the file has none.</summary>
+    /// <summary>The manufacturer's part number, or the vendor's if the file has none.</summary>
     public string? Number => Clean(ManufacturerPartNumber) ?? CleanSku;
 
-    /// <summary>The part as far as the file describes it, for when TME can't be asked.</summary>
-    public PartInput ToPart() =>
+    /// <summary>The part as far as the file describes it, for when the vendor can't be asked.</summary>
+    public PartInput ToPart(string? vendor) =>
         new()
         {
             Name = Clean(Description) is { } name
@@ -31,7 +31,7 @@ public sealed record InvoiceItem(
                 : Number,
             ManufacturerPartNumber = Number,
             Manufacturer = Clean(Manufacturer),
-            Vendors = [new PartVendorInput { VendorName = "TME", Sku = CleanSku }],
+            Vendors = [new PartVendorInput { VendorName = vendor, Sku = CleanSku }],
         };
 
     private static string? Clean(string? text) =>

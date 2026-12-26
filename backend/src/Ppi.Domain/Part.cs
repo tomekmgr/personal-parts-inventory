@@ -463,4 +463,23 @@ public sealed class Part
         _vendors.Add(created.Value);
         return created;
     }
+
+    /// <summary>Replaces what one of the part's vendors asks for one piece.</summary>
+    public ErrorOr<Updated> ChangeVendorPrice(
+        Guid partVendorId,
+        decimal unitPrice,
+        string currency,
+        DateTimeOffset now
+    )
+    {
+        var price = Price.Create(unitPrice, currency);
+        if (price.IsError)
+        {
+            return price.Errors;
+        }
+
+        _vendors.Single(v => v.Id == partVendorId).ChangePrice(price.Value!);
+        UpdatedAt = now;
+        return Result.Updated;
+    }
 }

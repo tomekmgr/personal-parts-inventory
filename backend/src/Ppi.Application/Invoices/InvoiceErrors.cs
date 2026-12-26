@@ -16,7 +16,7 @@ public static class InvoiceErrors
         );
 
     public static Error SkuRequired { get; } =
-        Error.Validation("Invoice.SkuRequired", "An item has no TME symbol.");
+        Error.Validation("Invoice.SkuRequired", "An item has no vendor's part number.");
 
     public static Error AlreadyAdded(string line) =>
         Error.Conflict(

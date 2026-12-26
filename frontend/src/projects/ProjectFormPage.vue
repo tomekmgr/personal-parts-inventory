@@ -12,6 +12,7 @@ import {
   type ProjectInput,
 } from '../api'
 import StockCount from '../parts/StockCount.vue'
+import { tme } from '../vendors'
 import { guessColumns, readBom, readLines, type Bom, type Columns, type Field } from './bom'
 import { keyOf, labelOf } from './candidates'
 import PartPicker from './PartPicker.vue'
@@ -131,7 +132,7 @@ function warningOf({ conflict, partNumber, linkNumber }: BomMatches['lines'][num
 const findParts = () =>
   run('match', async () => {
     const { lines } = bomLines.value
-    const result = await matchBom(lines.map((l) => ({ partNumber: text(l.partNumber), links: l.links })))
+    const result = await matchBom(tme, lines.map((l) => ({ partNumber: text(l.partNumber), links: l.links })))
     const rows = lines.map((line, index): Row => {
       const match = result.lines[index]!
       return {

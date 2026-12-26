@@ -16,8 +16,8 @@ public sealed record PurchaseDto(
     DateTimeOffset AddedAt
 );
 
-/// <summary>Asks TME what it charges today for the parts that have a TME symbol.</summary>
-public sealed record ListTmePricesQuery : IQuery<List<PartPriceDto>>;
+/// <summary>Asks a vendor what it charges today for the parts that have its SKU.</summary>
+public sealed record ListVendorPricesQuery(string Vendor) : IQuery<List<PartPriceDto>>;
 
 /// <param name="Amount">The price of one piece if you buy as many as there are in stock.</param>
 public sealed record PartPriceDto(Guid PartId, decimal Amount, string Currency);

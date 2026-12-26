@@ -20,6 +20,12 @@ public sealed class FakeTme : HttpMessageHandler
         }
         """;
 
+    public const string GrossPrices =
+        "\"type\": \"GROSS\", \"tax\": { \"type\": \"VAT\", \"rate\": 23 }";
+
+    /// <summary>What the answers say about VAT. The prices themselves are always the same.</summary>
+    public string Vat { get; set; } = GrossPrices;
+
     /// <summary>Set to make every catalog request fail with this status.</summary>
     public HttpStatusCode? Failure { get; set; }
 
@@ -96,7 +102,7 @@ public sealed class FakeTme : HttpMessageHandler
                           "symbol": "{{s}}",
                           "prices": {
                             "currency": "EUR",
-                            "type": "NET",
+                            {{Vat}},
                             "elements": [{ "amount": 1000, "price": 0.0071 }, { "amount": 100, "price": 0.0123 }]
                           }
                         }

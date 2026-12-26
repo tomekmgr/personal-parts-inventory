@@ -10,13 +10,11 @@ public sealed class ApiKey
     // For EF Core.
     private ApiKey() { }
 
-    /// <summary>The service's name, such as <see cref="Tme"/>. There is one key per service.</summary>
+    /// <summary>The service's name, such as "TME". There is one key per service.</summary>
     public string Service { get; private set; } = null!;
     public string Token { get; private set; } = null!;
     public string Secret { get; private set; } = null!;
     public DateTimeOffset UpdatedAt { get; private set; }
-
-    public const string Tme = "TME";
 
     /// <summary>Creates a key, or returns every rule that the values break.</summary>
     public static ErrorOr<ApiKey> Create(

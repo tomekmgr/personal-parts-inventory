@@ -27,10 +27,11 @@ const fetchMock = vi.fn<typeof fetch>()
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
 const sent = (path: string) => JSON.parse(fetchMock.mock.calls.find(([url]) => url === path)![1]!.body as string).items
 
-async function open(text: string, items: unknown[] = []) {
+async function open(text: string, items: unknown[] = [], prices = { includeVat: true, vatRate: null as number | null }) {
   fetchMock.mockImplementation(async (url) => {
     if (url === '/api/invoices/read') return json({ items, problem: null })
     if (url === '/api/invoices') return json([])
+    if (url === '/api/settings/prices') return json(prices)
     return json({ items: [], page: 1, total: 0 })
   })
   const router = createAppRouter(createMemoryHistory())
@@ -86,10 +87,10 @@ test('adds the chosen items with prices without VAT', async () => {
   const { page, router, labelled } = await open(file(line('1', 1, 'A', '100', '1,23'), line('2', 1, 'B', '20', '2,00', '2026-02-01')), [
     found(),
     found(),
-  ])
+  ], { includeVat: false, vatRate: 23 })
   expect(page.findAll('th[scope=rowgroup]').map((h) => h.text().slice(0, 9))).toEqual(['Invoice 2', 'Invoice 1'])
   await labelled('Add everything on invoice 2').setValue(false)
-  await page.find('.vat input').setValue(23)
+  expect(page.text()).toContain('23% off')
   await labelled('Pieces of A to add').setValue(95)
   await labelled('Location of A').setValue(' Drawer 3 ')
   expect(page.find('button[type=submit]').text()).toBe('Add 1 item to stock')
@@ -135,6 +136,14 @@ test('estimates the cost if the part has one in another currency', async () => {
   await page.find('form').trigger('submit')
   await flushPromises()
   expect(sent('/api/invoices')[0]).toMatchObject({ partId: '7', unitPrice: null, currency: null })
+})
+
+test('keeps the prices with VAT if the user works with those', async () => {
+  const { page } = await open(file(line('1', 1, 'A', '10', '1,23')), [found()])
+  expect(page.text()).toContain('Prices are with VAT')
+  await page.find('form').trigger('submit')
+  await flushPromises()
+  expect(sent('/api/invoices')[0]).toMatchObject({ unitPrice: 1.23, currency: 'PLN' })
 })
 
 test('explains that a file is not from the invoice list', async () => {

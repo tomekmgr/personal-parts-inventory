@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { getTmeKey, importParts, lookUpParts, messagesOf, type PartInput } from '../api'
+import { getVendorKey, importParts, lookUpParts, messagesOf, type PartInput } from '../api'
 import { priceText } from '../cost'
+import VatNote from '../settings/VatNote.vue'
+import { tme } from '../vendors'
 import { readPartList } from './partList'
 
 interface Row {
@@ -58,7 +60,7 @@ const lookUp = () =>
   run('lookup', async () => {
     const wanted = listed.value
     rows.value = null
-    const results = await lookUpParts(wanted.map((p) => p.number))
+    const results = await lookUpParts(tme, wanted.map((p) => p.number))
     const quantities = new Map(wanted.map((p) => [p.number, p.quantity]))
     rows.value = results.map((result) => ({
       ...result,
@@ -86,7 +88,7 @@ const save = () =>
 
 // Only a hint: a lookup without a key explains the same.
 onMounted(async () => {
-  needsKey.value = await getTmeKey().then((key) => !key.isSet, () => false)
+  needsKey.value = await getVendorKey(tme).then((key) => !key.isSet, () => false)
 })
 </script>
 
@@ -211,7 +213,7 @@ onMounted(async () => {
       </table>
       <p class="muted">
         Leave the price that you paid empty if you don't know it. The cost of your builds then uses TME's price for the
-        smallest amount, which is usually higher.
+        smallest amount, which is usually higher. <VatNote />
       </p>
       <div class="buttons end">
         <button type="submit" class="primary" :disabled="busy !== null || !toImport.length">

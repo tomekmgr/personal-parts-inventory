@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { findSimilar, getPart, listParts, lookUpParts, messagesOf, type Candidate, type Part } from '../api'
+import { tme } from '../vendors'
 import { keyOf, labelOf, partOf } from './candidates'
 
 /** Lets the user find a part, in the inventory or at TME. */
@@ -106,7 +107,7 @@ function searchSoon() {
 async function lookUp() {
   lookingUp.value = true
   await run(async () => {
-    const [result] = await lookUpParts([search.value.trim()])
+    const [result] = await lookUpParts(tme, [search.value.trim()])
     return Promise.all(
       (result?.matches ?? []).map(async ({ part, existingPartId }) =>
         existingPartId

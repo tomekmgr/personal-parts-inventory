@@ -11,6 +11,7 @@ namespace Ppi.Application.Scan;
 /// MPN:0603B104K101CT CoO:CN RoHS https://www.tme.eu/details/0603B104K101CT".
 /// </summary>
 public sealed partial record BagLabel(
+    string Vendor,
     string Sku,
     string ManufacturerPartNumber,
     string? Manufacturer,
@@ -41,6 +42,8 @@ public sealed partial record BagLabel(
 
         var link = Link().Match(text!);
         return new BagLabel(
+            // Only TME's labels look like this. Labels of other vendors need their own reader.
+            "TME",
             sku ?? known,
             number ?? known,
             Get("MFR"),
@@ -57,7 +60,7 @@ public sealed partial record BagLabel(
         );
     }
 
-    /// <summary>The part as far as the label describes it, for when TME can't be asked.</summary>
+    /// <summary>The part as far as the label describes it, for when the vendor can't be asked.</summary>
     public PartInput ToPart() =>
         new()
         {
@@ -68,7 +71,7 @@ public sealed partial record BagLabel(
             [
                 new PartVendorInput
                 {
-                    VendorName = "TME",
+                    VendorName = Vendor,
                     Sku = Sku,
                     Url = Url,
                 },

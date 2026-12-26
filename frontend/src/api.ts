@@ -141,11 +141,18 @@ export interface InvoiceItemToAdd {
   currency: string | null
 }
 
-/** Says whether a TME key is saved. The server never sends the key itself. */
-export interface TmeKey {
+/** Says whether a key for a vendor's catalog is saved. The server never sends the key itself. */
+export interface VendorKey {
   isSet: boolean
   tokenEnd: string | null
   updatedAt: string | null
+}
+
+/** Whether all prices are with VAT (gross) or without it (net). */
+export interface PriceSettings {
+  includeVat: boolean
+  /** The user's VAT rate in percent. Always set if prices are without VAT. */
+  vatRate: number | null
 }
 
 export interface Vendor {
@@ -423,8 +430,12 @@ export const adjustStock = (id: string, change: number) =>
   request<void>(`/api/parts/${encodeURIComponent(id)}/stock`, send('POST', { change }))
 export const listPurchases = (id: string) =>
   request<Purchase[]>(`/api/parts/${encodeURIComponent(id)}/purchases`)
-/** Today's price of one piece for the number in stock, for parts that have a TME symbol. Saves nothing. */
-export const listTmePrices = () => request<PartCost[]>('/api/parts/tme-prices')
+const vendorPrices = (vendor: string) => `/api/vendors/${encodeURIComponent(vendor)}/prices`
+/** Today's price of one piece for the number in stock, for parts that have the vendor's SKU. Saves nothing. */
+export const listVendorPrices = (vendor: string) => request<PartCost[]>(vendorPrices(vendor))
+/** Replaces a vendor's prices of all parts with today's. What the user paid stays as it is. */
+export const updateVendorPrices = (vendor: string) =>
+  request<{ updated: number; notFound: number }>(vendorPrices(vendor), { method: 'POST' })
 /** Corrects the average cost of several parts. Saves all or none. */
 export const correctCosts = (costs: (Omit<PartCost, 'amount'> & { amount: number | null })[]) =>
   request<void>('/api/parts/costs', send('PUT', { costs }))
@@ -434,16 +445,17 @@ export const countParts = (counts: { partId: string; quantity: number }[]) =>
 /** Adds pieces to the stock, and their price to the average cost. */
 export const buyPart = (id: string, purchase: PurchaseInput) =>
   request<Part>(`/api/parts/${encodeURIComponent(id)}/purchases`, send('POST', purchase))
-export const lookUpParts = (numbers: string[]) =>
-  request<PartLookup[]>('/api/parts/lookup', send('POST', { numbers }))
+export const lookUpParts = (vendor: string, numbers: string[]) =>
+  request<PartLookup[]>('/api/parts/lookup', send('POST', { vendor, numbers }))
 export const importParts = (parts: PartInput[]) =>
   request<Part[]>('/api/parts/import', send('POST', { parts }))
 export const readBag = (text: string, signal?: AbortSignal) =>
   request<ScannedBag>('/api/bags/read', { ...send('POST', { text }), signal })
 export const receiveBag = (bag: BagToReceive) => request<Part>('/api/bags', send('POST', bag))
-export const readInvoices = (items: InvoiceItem[]) =>
-  request<ReadInvoices>('/api/invoices/read', send('POST', { items }))
-export const importInvoices = (items: InvoiceItemToAdd[]) => request<Part[]>('/api/invoices', send('POST', { items }))
+export const readInvoices = (vendor: string, items: InvoiceItem[]) =>
+  request<ReadInvoices>('/api/invoices/read', send('POST', { vendor, items }))
+export const importInvoices = (vendor: string, items: InvoiceItemToAdd[]) =>
+  request<Part[]>('/api/invoices', send('POST', { vendor, items }))
 export const listProjects = () => request<ProjectSummary[]>('/api/projects')
 export const getProject = (id: string) => request<Project>(`/api/projects/${encodeURIComponent(id)}`)
 export const createProject = (project: ProjectInput) =>
@@ -479,16 +491,20 @@ export const getDrawing = async (id: string) => {
 export const saveDrawing = (id: string, drawing: Drawing) =>
   request<void>(`${runPath(id)}/drawing`, send('PUT', { data: JSON.stringify(drawing) }))
 export const deleteRun = (id: string) => request<void>(runPath(id), { method: 'DELETE' })
-export const matchBom = (lines: { partNumber: string | null; links: string[] }[]) =>
-  request<BomMatches>('/api/projects/match', send('POST', { lines }))
+export const matchBom = (vendor: string, lines: { partNumber: string | null; links: string[] }[]) =>
+  request<BomMatches>('/api/projects/match', send('POST', { vendor, lines }))
 export const listLocations = () => request<Location[]>('/api/locations')
 export const getLocation = (name: string) =>
   request<LocationContents>(`/api/locations/contents?${new URLSearchParams({ name })}`)
 export const listVendors = () => request<Vendor[]>('/api/vendors')
-export const getTmeKey = () => request<TmeKey>('/api/settings/tme-key')
-export const saveTmeKey = (token: string, secret: string) =>
-  request<TmeKey>('/api/settings/tme-key', send('PUT', { token, secret }))
-export const deleteTmeKey = () => request<void>('/api/settings/tme-key', { method: 'DELETE' })
+const vendorKey = (vendor: string) => `/api/settings/vendor-keys/${encodeURIComponent(vendor)}`
+export const getVendorKey = (vendor: string) => request<VendorKey>(vendorKey(vendor))
+export const saveVendorKey = (vendor: string, token: string, secret: string) =>
+  request<VendorKey>(vendorKey(vendor), send('PUT', { token, secret }))
+export const deleteVendorKey = (vendor: string) => request<void>(vendorKey(vendor), { method: 'DELETE' })
+export const getPriceSettings = () => request<PriceSettings>('/api/settings/prices')
+export const savePriceSettings = (settings: PriceSettings) =>
+  request<PriceSettings>('/api/settings/prices', send('PUT', settings))
 
 export const messagesOf = (error: unknown) =>
   error instanceof ApiError ? error.messages : ['Something went wrong. Try again.']

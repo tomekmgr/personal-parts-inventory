@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { buyPart, listPurchases, messagesOf, type Part, type Purchase } from '../api'
 import { listedPrice, priceText } from '../cost'
+import VatNote from '../settings/VatNote.vue'
 
 /** Adds bought pieces to the stock of a part, and shows what was paid before. */
 const props = defineProps<{ part: Part }>()
@@ -48,7 +49,7 @@ onMounted(load)
 <template>
   <section aria-labelledby="purchases-title">
     <h2 id="purchases-title">Add bought pieces</h2>
-    <p class="muted">Adds them to the stock right away, and their price to the average cost.</p>
+    <p class="muted">Adds them to the stock right away, and their price to the average cost. <VatNote /></p>
     <div v-if="errors.length" class="errors" role="alert">
       <p v-for="message in errors" :key="message">{{ message }}</p>
     </div>

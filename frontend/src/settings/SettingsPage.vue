@@ -1,21 +1,40 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, useTemplateRef } from 'vue'
-import { deleteTmeKey, getTmeKey, messagesOf, saveTmeKey, type TmeKey } from '../api'
+import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
+import {
+  deleteVendorKey,
+  getPriceSettings,
+  getVendorKey,
+  messagesOf,
+  savePriceSettings,
+  saveVendorKey,
+  updateVendorPrices,
+  type PriceSettings,
+  type VendorKey,
+} from '../api'
+import { tme } from '../vendors'
 
-const key = ref<TmeKey | null>(null)
+const key = ref<VendorKey | null>(null)
 const token = ref('')
 const secret = ref('')
+const prices = ref<PriceSettings | null>(null)
+const includeVat = ref(true)
+const vatRate = ref<number | ''>('')
 const busy = ref(false)
 const message = ref('')
+const priceMessage = ref('')
 const errors = ref<string[]>([])
 const errorBox = useTemplateRef('errorBox')
 
-async function run(work: () => Promise<string>) {
+const pricesChanged = computed(
+  () => includeVat.value !== prices.value?.includeVat || (vatRate.value === '' ? null : vatRate.value) !== prices.value.vatRate,
+)
+
+async function run(work: () => Promise<string>, shown = message) {
   busy.value = true
   errors.value = []
-  message.value = ''
+  message.value = priceMessage.value = ''
   try {
-    message.value = await work()
+    shown.value = await work()
   } catch (error) {
     errors.value = messagesOf(error)
     await nextTick()
@@ -27,7 +46,7 @@ async function run(work: () => Promise<string>) {
 
 const save = () =>
   run(async () => {
-    key.value = await saveTmeKey(token.value, secret.value)
+    key.value = await saveVendorKey(tme, token.value, secret.value)
     token.value = ''
     secret.value = ''
     return 'Key saved.'
@@ -35,14 +54,37 @@ const save = () =>
 
 const remove = () =>
   run(async () => {
-    await deleteTmeKey()
-    key.value = await getTmeKey()
+    await deleteVendorKey(tme)
+    key.value = await getVendorKey(tme)
     return 'Key removed.'
   })
 
+function showPrices(settings: PriceSettings) {
+  prices.value = settings
+  includeVat.value = settings.includeVat
+  vatRate.value = settings.vatRate ?? ''
+}
+
+const savePrices = () =>
+  run(async () => {
+    showPrices(
+      await savePriceSettings({ includeVat: includeVat.value, vatRate: vatRate.value === '' ? null : vatRate.value }),
+    )
+    return 'Saved.'
+  }, priceMessage)
+
+const updatePrices = () =>
+  run(async () => {
+    const { updated, notFound } = await updateVendorPrices(tme)
+    const left = notFound ? ` ${notFound} stayed the same, because TME has no price for ${notFound === 1 ? 'it' : 'them'}.` : ''
+    return `Updated ${updated} ${updated === 1 ? 'price' : 'prices'}.${left}`
+  }, priceMessage)
+
 onMounted(() =>
   run(async () => {
-    key.value = await getTmeKey()
+    const [savedKey, savedPrices] = await Promise.all([getVendorKey(tme), getPriceSettings()])
+    key.value = savedKey
+    showPrices(savedPrices)
     return ''
   }),
 )
@@ -86,6 +128,30 @@ onMounted(() =>
       <button type="submit" class="primary" :disabled="busy">Save key</button>
       <button v-if="key.isSet" type="button" class="danger" :disabled="busy" @click="remove">Remove key</button>
       <span role="status" class="muted">{{ message }}</span>
+    </div>
+  </form>
+
+  <form v-if="prices" @submit.prevent="savePrices">
+    <h2>Prices</h2>
+    <fieldset class="choices">
+      <legend>All prices in the app are</legend>
+      <label><input v-model="includeVat" type="radio" name="vat" :value="true" /> with VAT (gross)</label>
+      <label><input v-model="includeVat" type="radio" name="vat" :value="false" /> without VAT (net)</label>
+    </fieldset>
+    <label v-if="!includeVat" class="vat">
+      Your VAT rate, in %
+      <input v-model="vatRate" type="number" required min="0" max="100" step="0.01" />
+    </label>
+    <p class="muted">
+      The app converts the prices that it gets from TME and from invoices. Prices that you already have don't change:
+      update those from TME here, and check what you paid under <RouterLink to="/parts/prices">Prices</RouterLink>.
+    </p>
+    <div class="buttons end">
+      <button type="submit" class="primary" :disabled="busy || !pricesChanged">Save</button>
+      <button v-if="key?.isSet" type="button" :disabled="busy || pricesChanged" @click="updatePrices">
+        Update TME prices of all parts
+      </button>
+      <span role="status" class="muted">{{ priceMessage }}</span>
     </div>
   </form>
 </template>
