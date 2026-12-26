@@ -8,6 +8,8 @@ export interface InvoiceLine extends InvoiceItem {
   currency: string
   /** Such as "2026-06-29". */
   issued: string
+  /** Delivery costs money, but isn't a part. */
+  isDelivery: boolean
 }
 
 /** The columns that TME names in the first line of its file. */
@@ -28,7 +30,7 @@ const columns = {
 const separator = '";"'
 
 /**
- * Reads the CSV file with invoices from TME's website, without the delivery costs and corrections.
+ * Reads the CSV file with invoices from TME's website, without corrections.
  * Null if the file is something else.
  *
  * This isn't a usual CSV reader, because TME doesn't escape quotes: a 0.91" display ends its cell too
@@ -54,9 +56,10 @@ export function readInvoiceFile(text: string): InvoiceLine[] | null {
         ...cells,
         quantity: Number.isInteger(quantity) ? quantity : null,
         grossPrice: readNumber(cells.grossPrice),
+        isDelivery: /^DELIVERY/i.test(cells.sku),
       }
     })
-    .filter((line) => line.sku && !/^DELIVERY/i.test(line.sku) && (line.quantity === null || line.quantity > 0))
+    .filter((line) => line.sku && (line.quantity === null || line.quantity > 0))
 }
 
 /** TME writes "1234,50". Null if there is no number. */

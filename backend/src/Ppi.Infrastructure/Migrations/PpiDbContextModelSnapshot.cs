@@ -175,6 +175,42 @@ namespace Ppi.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ppi.Domain.Expense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("InvoiceLine")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date");
+
+                    b.HasIndex("InvoiceLine")
+                        .IsUnique();
+
+                    b.ToTable("Expenses");
+                });
+
             modelBuilder.Entity("Ppi.Domain.Part", b =>
                 {
                     b.Property<Guid>("Id")
@@ -389,13 +425,28 @@ namespace Ppi.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("AddedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateOnly>("BoughtOn")
+                        .HasColumnType("date");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
 
-                    b.Property<Guid>("PartId")
+                    b.Property<string>("InvoiceLine")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("PaidQuantity")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("PartId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PartName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
@@ -406,10 +457,16 @@ namespace Ppi.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BoughtOn");
+
+                    b.HasIndex("InvoiceLine");
+
                     b.HasIndex("PartId");
 
                     b.ToTable("Purchases", t =>
                         {
+                            t.HasCheckConstraint("CK_Purchases_PaidQuantity", "\"PaidQuantity\" >= \"Quantity\"");
+
                             t.HasCheckConstraint("CK_Purchases_Quantity", "\"Quantity\" >= 1");
                         });
                 });
@@ -595,8 +652,7 @@ namespace Ppi.Infrastructure.Migrations
                     b.HasOne("Ppi.Domain.Part", null)
                         .WithMany("Purchases")
                         .HasForeignKey("PartId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Ppi.Domain.ReceivedBag", b =>

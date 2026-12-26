@@ -214,15 +214,18 @@ public sealed class Part
     }
 
     /// <summary>Adds pieces that the user bought, and averages their price with the cost of the others.</summary>
+    /// <param name="boughtOn">The day on which the money was spent. Null for today.</param>
     public ErrorOr<Updated> Buy(
         int? quantity,
         decimal? unitPrice,
         string? currency,
-        DateTimeOffset now
+        DateTimeOffset now,
+        DateOnly? boughtOn = null
     )
     {
         var price = CheckPrice(unitPrice, currency);
         List<Error> errors = [.. price.ErrorsOrEmptyList];
+        CheckBoughtOn(errors, boughtOn, now);
         if (unitPrice is null)
         {
             errors.Add(PartErrors.PriceRequired);
@@ -234,7 +237,7 @@ public sealed class Part
             return errors;
         }
 
-        AddPieces(quantity!.Value, price.Value, now);
+        AddPieces(quantity!.Value, price.Value, new(boughtOn), now);
         return Result.Updated;
     }
 
@@ -247,7 +250,8 @@ public sealed class Part
         string? location,
         decimal? unitPrice,
         string? currency,
-        DateTimeOffset now
+        DateTimeOffset now,
+        PurchaseOrigin? origin = null
     )
     {
         var cleanLocation = Text.Clean(location);
@@ -255,15 +259,24 @@ public sealed class Part
 
         List<Error> errors = [.. price.ErrorsOrEmptyList];
         CheckAdded(errors, quantity);
+        CheckBoughtOn(errors, origin?.BoughtOn, now);
         Text.CheckLength(errors, cleanLocation, PartLimits.ShortText, "Part.Location", "location");
         if (errors.Count > 0)
         {
             return errors;
         }
 
-        AddPieces(quantity!.Value, price.Value, now);
+        AddPieces(quantity!.Value, price.Value, origin, now);
         Location = cleanLocation;
         return Result.Updated;
+    }
+
+    private static void CheckBoughtOn(List<Error> errors, DateOnly? boughtOn, DateTimeOffset now)
+    {
+        if (boughtOn is not null)
+        {
+            SpendingDate.Check(errors, boughtOn, now);
+        }
     }
 
     private void CheckAdded(List<Error> errors, int? quantity)
@@ -291,11 +304,11 @@ public sealed class Part
             : price;
     }
 
-    private void AddPieces(int quantity, Price? price, DateTimeOffset now)
+    private void AddPieces(int quantity, Price? price, PurchaseOrigin? origin, DateTimeOffset now)
     {
         if (price is not null)
         {
-            _purchases.Add(Purchase.Create(Id, quantity, price, now));
+            _purchases.Add(Purchase.Create(this, quantity, price, origin, now));
             BlendCost(quantity, new(price.Amount, price.Currency, false));
         }
         else if (AverageCost is not null)

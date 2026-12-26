@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { buyPart, listPurchases, messagesOf, type Part, type Purchase } from '../api'
-import { listedPrice, priceText } from '../cost'
+import { dateText, listedPrice, priceText, today } from '../cost'
 import VatNote from '../settings/VatNote.vue'
 
 /** Adds bought pieces to the stock of a part, and shows what was paid before. */
@@ -12,6 +12,7 @@ const purchases = ref<Purchase[]>([])
 const quantity = ref<number | ''>('')
 const unitPrice = ref<number | ''>('')
 const currency = ref(props.part.costCurrency ?? listedPrice(props.part.vendors)?.currency ?? '')
+const boughtOn = ref(today())
 const errors = ref<string[]>([])
 const busy = ref(false)
 
@@ -32,6 +33,7 @@ async function buy() {
       quantity: quantity.value,
       unitPrice: unitPrice.value,
       currency: currency.value,
+      boughtOn: boughtOn.value,
     })
     quantity.value = unitPrice.value = ''
     emit('bought', part)
@@ -71,6 +73,7 @@ onMounted(load)
           placeholder="EUR"
         />
       </label>
+      <label>Bought on <input v-model="boughtOn" type="date" required min="2000-01-01" :max="today()" /></label>
       <button type="submit" :disabled="busy">{{ busy ? 'Adding…' : 'Add to stock' }}</button>
     </form>
     <ul v-if="purchases.length" class="tests" aria-label="Bought before">
@@ -78,7 +81,7 @@ onMounted(load)
         <span>
           {{ purchase.quantity.toLocaleString() }} × {{ priceText(purchase.unitPrice, purchase.currency) }}
         </span>
-        <span class="muted">{{ new Date(purchase.addedAt).toLocaleDateString() }}</span>
+        <span class="muted">{{ dateText(purchase.boughtOn) }}</span>
       </li>
     </ul>
   </section>

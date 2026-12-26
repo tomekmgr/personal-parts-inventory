@@ -1,5 +1,8 @@
 import type { AssemblyRunSummary, Cost, Part } from './api'
 
+/** What new amounts start with. The user can change it. */
+export const usualCurrency = 'PLN'
+
 /** The price of one piece. Small parts cost fractions of a cent. */
 export const priceText = (amount: number, currency: string) =>
   `${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${currency}`
@@ -31,3 +34,12 @@ export function boardCostText({ boards, setAside, expectedCost }: Pick<AssemblyR
 /** What the server estimates the cost from as long as the user didn't enter a price. */
 export const listedPrice = (vendors: Pick<Part['vendors'][number], 'unitPrice' | 'currency'>[]) =>
   vendors.find((vendor) => vendor.unitPrice !== null)
+
+/** Today where the user is, such as "2026-06-29". */
+export function today() {
+  const now = new Date()
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-')
+}
+
+/** A day such as "2026-06-29" the way the user writes it. Not a moment, so the time zone must not change it. */
+export const dateText = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString()

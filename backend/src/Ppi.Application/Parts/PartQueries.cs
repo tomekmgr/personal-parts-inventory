@@ -13,7 +13,7 @@ public sealed record PurchaseDto(
     int Quantity,
     decimal UnitPrice,
     string Currency,
-    DateTimeOffset AddedAt
+    DateOnly BoughtOn
 );
 
 /// <summary>Asks a vendor what it charges today for the parts that have its SKU.</summary>

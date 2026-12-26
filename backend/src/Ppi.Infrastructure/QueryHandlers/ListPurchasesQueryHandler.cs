@@ -14,8 +14,9 @@ public sealed class ListPurchasesQueryHandler(PpiDbContext db)
     ) =>
         await db
             .Purchases.Where(p => p.PartId == query.PartId)
-            .OrderByDescending(p => p.AddedAt)
+            .OrderByDescending(p => p.BoughtOn)
+            .ThenByDescending(p => p.AddedAt)
             .ThenByDescending(p => p.Id)
-            .Select(p => new PurchaseDto(p.Id, p.Quantity, p.UnitPrice, p.Currency, p.AddedAt))
+            .Select(p => new PurchaseDto(p.Id, p.Quantity, p.UnitPrice, p.Currency, p.BoughtOn))
             .ToListAsync(ct);
 }

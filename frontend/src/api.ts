@@ -49,7 +49,39 @@ export interface Purchase {
   quantity: number
   unitPrice: number
   currency: string
-  addedAt: string
+  /** Such as "2026-06-29". */
+  boughtOn: string
+}
+
+/** Money that was spent on something other than parts, such as delivery or a tool. */
+export interface Expense {
+  /** Such as "2026-06-29". */
+  date: string
+  name: string
+  amount: number
+  currency: string
+}
+
+export interface SpendingEntry extends Expense {
+  id: string
+  /** Which pieces were bought. Null if it isn't a part. */
+  purchase: {
+    /** Null if the part was deleted. */
+    partId: string | null
+    quantity: number
+    unitPrice: number
+  } | null
+}
+
+/** What was spent in one year. */
+export interface Spending {
+  /** The years that have spending, newest first. */
+  years: number[]
+  year: number
+  /** One total for each currency. */
+  totals: Cost['totals']
+  /** Newest first. */
+  entries: SpendingEntry[]
 }
 
 export interface PartCost {
@@ -58,7 +90,7 @@ export interface PartCost {
   currency: string | null
 }
 
-export type PurchaseInput = Pick<Purchase, 'quantity' | 'unitPrice' | 'currency'>
+export type PurchaseInput = Pick<Purchase, 'quantity' | 'unitPrice' | 'currency' | 'boughtOn'>
 
 /** What TME has for one requested number. No matches means that TME doesn't know it. */
 export interface PartLookup {
@@ -121,9 +153,13 @@ export interface ReadInvoices {
     newPart: NewPart | null
     /** This item was imported before. */
     addedBefore: boolean
+    /** When the money for it was spent, if it was imported before with a price. */
+    boughtOn: string | null
     /** How many pieces of the same order were added by scanning their bags. */
     scanned: number
   }[]
+  /** For each requested cost, in the same order, whether it was imported before. */
+  costsAddedBefore: boolean[]
   /** Why TME couldn't be asked about new parts. */
   problem: string | null
 }
@@ -139,6 +175,21 @@ export interface InvoiceItemToAdd {
   /** The price of one piece. Null to estimate it. */
   unitPrice: number | null
   currency: string | null
+  /** The date of the invoice. Null for today. */
+  issuedOn: string | null
+  /** How many pieces were paid for. More than the quantity if some were used already. */
+  paidQuantity: number
+}
+
+/** Something on an invoice that isn't a part, such as delivery. */
+export interface InvoiceCost {
+  invoiceNumber: string
+  itemNumber: string
+  name: string
+  amount: number
+  currency: string
+  /** The date of the invoice. Null for today. */
+  issuedOn: string | null
 }
 
 /** Says whether a key for a vendor's catalog is saved. The server never sends the key itself. */
@@ -452,10 +503,27 @@ export const importParts = (parts: PartInput[]) =>
 export const readBag = (text: string, signal?: AbortSignal) =>
   request<ScannedBag>('/api/bags/read', { ...send('POST', { text }), signal })
 export const receiveBag = (bag: BagToReceive) => request<Part>('/api/bags', send('POST', bag))
-export const readInvoices = (vendor: string, items: InvoiceItem[]) =>
-  request<ReadInvoices>('/api/invoices/read', send('POST', { vendor, items }))
-export const importInvoices = (vendor: string, items: InvoiceItemToAdd[]) =>
-  request<Part[]>('/api/invoices', send('POST', { vendor, items }))
+export const readInvoices = (
+  vendor: string,
+  items: InvoiceItem[],
+  costs: Pick<InvoiceCost, 'invoiceNumber' | 'itemNumber'>[],
+) => request<ReadInvoices>('/api/invoices/read', send('POST', { vendor, items, costs }))
+export const importInvoices = (vendor: string, items: InvoiceItemToAdd[], costs: InvoiceCost[]) =>
+  request<Part[]>('/api/invoices', send('POST', { vendor, items, costs }))
+/** Gives items that were imported before the date of their invoice. */
+export const dateInvoiceItems = (items: { invoiceNumber: string; itemNumber: string; issuedOn: string }[]) =>
+  request<void>('/api/invoices/dates', send('PUT', { items }))
+/** What was spent in a year, or in the last year that has spending. */
+export const getSpending = (year?: number) => request<Spending>(`/api/spending${year ? `?year=${year}` : ''}`)
+const spendingPath = (kind: 'expenses' | 'purchases', id: string) => `/api/spending/${kind}/${encodeURIComponent(id)}`
+export const addExpense = (expense: Expense) => request<void>('/api/spending/expenses', send('POST', expense))
+export const updateExpense = (id: string, expense: Expense) =>
+  request<void>(spendingPath('expenses', id), send('PUT', expense))
+export const changePurchaseDate = (id: string, date: string) =>
+  request<void>(spendingPath('purchases', id), send('PUT', { date }))
+/** Deletes only what was paid. The pieces of a part stay in stock. */
+export const deleteSpending = ({ id, purchase }: SpendingEntry) =>
+  request<void>(spendingPath(purchase ? 'purchases' : 'expenses', id), { method: 'DELETE' })
 export const listProjects = () => request<ProjectSummary[]>('/api/projects')
 export const getProject = (id: string) => request<Project>(`/api/projects/${encodeURIComponent(id)}`)
 export const createProject = (project: ProjectInput) =>
