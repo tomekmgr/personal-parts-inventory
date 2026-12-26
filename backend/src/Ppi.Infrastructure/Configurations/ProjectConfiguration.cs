@@ -16,6 +16,9 @@ internal sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         builder.Property(p => p.Name).HasMaxLength(ProjectLimits.Name);
         builder.Property(p => p.Notes).HasMaxLength(ProjectLimits.Notes);
 
+        builder.Property(p => p.SellPrice).HasPrecision(18, Price.Decimals);
+        builder.Property(p => p.SellCurrency).HasMaxLength(3);
+
         builder.HasIndex(p => p.Name);
     }
 }

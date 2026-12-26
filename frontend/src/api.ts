@@ -210,6 +210,17 @@ export interface Project {
   createdAt: string
   updatedAt: string
   lines: ProjectLine[]
+  fixedCosts: FixedCost[]
+  /** What one board is sold for, or null. */
+  sellPrice: number | null
+  sellCurrency: string | null
+}
+
+/** Something that each board costs besides its parts, such as cables or tubing. */
+export interface FixedCost {
+  name: string
+  amount: number
+  currency: string
 }
 
 export interface ProjectSummary {
@@ -247,9 +258,16 @@ export interface DashboardProject {
   /** Parts that have too few pieces themselves, and the substitutes that the numbers above count too. */
   substituted: { part: Substitute; substitutes: Substitute[] }[]
   /** What the parts of one board cost today. */
+  partsCost: Cost
+  /** What one board costs besides its parts. */
+  fixedCost: Cost
+  /** Both together. */
   boardCost: Cost
   /** The same for all boards of the plan. Empty without a plan. */
   planCost: Cost
+  sellPrice: Money | null
+  /** Per board, less than 0 for a loss. Null without a sell price, or if some of the cost is in another currency. */
+  profit: Money | null
 }
 
 export interface PartToOrder {
@@ -304,9 +322,14 @@ export interface AssemblyStep {
 }
 
 /** What placed parts cost together. */
+export interface Money {
+  amount: number
+  currency: string
+}
+
 export interface Cost {
   /** One total for each currency. */
-  totals: { amount: number; currency: string }[]
+  totals: Money[]
   isEstimated: boolean
   /** Steps whose parts have no known price. The totals leave them out. */
   withoutPrice: number
@@ -360,6 +383,9 @@ export interface ProjectInput {
     /** A part to add to the inventory for this line. */
     newPart: NewPart | null
   })[]
+  fixedCosts: FixedCost[]
+  sellPrice: number | null
+  sellCurrency: string | null
 }
 
 /** A part from the inventory, or a new one from TME. One of them is null. */

@@ -897,6 +897,23 @@ input[type='file'] {
 .purchase > * {
   min-width: 0;
 }
+.fixed-cost {
+  display: grid;
+  grid-template-columns: 2fr 1fr 6rem auto;
+  gap: 0.75rem;
+  align-items: end;
+  max-width: 46rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+.fixed-cost > * {
+  min-width: 0;
+}
+.fixed-cost.sell {
+  grid-template-columns: 10rem 6rem;
+  margin-top: 1rem;
+}
 .vendor > * {
   min-width: 0;
 }
@@ -956,6 +973,15 @@ dialog::backdrop {
   }
   .purchase {
     grid-template-columns: 1fr 1fr;
+  }
+  .fixed-cost {
+    grid-template-columns: 1fr 6rem;
+  }
+  .fixed-cost button {
+    justify-self: start;
+  }
+  .fixed-cost label:first-of-type:not(.sell *) {
+    grid-column: 1 / -1;
   }
   .purchase button {
     justify-self: start;

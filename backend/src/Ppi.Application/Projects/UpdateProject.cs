@@ -32,6 +32,12 @@ public sealed class UpdateProjectCommandHandler(
             return updated.Errors;
         }
 
+        var priced = input.SetPricesOf(project, clock.GetUtcNow());
+        if (priced.IsError)
+        {
+            return priced.Errors;
+        }
+
         var errors = await lines.ReplaceLinesAsync(project, input.Lines, ct);
         if (errors.Count > 0)
         {

@@ -22,6 +22,18 @@ public static class ProjectErrors
             $"The number to build must be between 0 and {ProjectLimits.PlannedQuantity:N0}."
         );
 
+    public static Error TooManyFixedCosts { get; } =
+        Error.Validation(
+            "Project.TooManyFixedCosts",
+            $"A project can have at most {ProjectLimits.FixedCosts} fixed costs."
+        );
+
+    public static Error FixedCostNameRequired { get; } =
+        Error.Validation("FixedCost.NameRequired", "Enter a name.");
+
+    public static Error FixedCostAmountRequired { get; } =
+        Error.Validation("FixedCost.AmountRequired", "Enter what it costs per board.");
+
     public static Error LineEmpty { get; } =
         Error.Validation(
             "ProjectLine.Empty",

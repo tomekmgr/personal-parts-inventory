@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { addSubstitute, getDashboard, messagesOf, planProject, type Dashboard, type DashboardProject, type Substitute } from '../api'
+import { addSubstitute, getDashboard, messagesOf, planProject, type Dashboard, type DashboardProject, type Money, type Substitute } from '../api'
 import { costText } from '../cost'
 import { numberOf } from '../parts/partLabel'
 import StockCount from '../parts/StockCount.vue'
@@ -53,6 +53,17 @@ async function useInstead(missing: Substitute, similar: Substitute) {
   }
 }
 
+const moneyText = (money: Money) => costText({ totals: [money], isEstimated: false })
+
+/** Parts that aren't counted yet can only make the profit smaller. */
+function profitText({ profit, boardCost, linesWithoutPart }: DashboardProject) {
+  const { amount, currency } = profit!
+  const text = moneyText({ amount: Math.abs(amount), currency })
+  const incomplete = boardCost.withoutPrice > 0 || linesWithoutPart > 0
+  if (amount < 0) return `${incomplete ? 'at least ' : boardCost.isEstimated ? 'about ' : ''}${text} loss`
+  return `${incomplete ? 'at most ' : boardCost.isEstimated ? 'about ' : ''}${text} profit`
+}
+
 const format = (amount: number) => amount.toLocaleString()
 
 function count(amount: number, one: string, many = `${one}s`) {
@@ -86,7 +97,7 @@ onMounted(load)
           <th scope="col">Project</th>
           <th scope="col" class="number">Can build</th>
           <th scope="col">Plan to build</th>
-          <th scope="col">Cost of parts</th>
+          <th scope="col">Cost and profit</th>
           <th scope="col">Missing</th>
         </tr>
       </thead>
@@ -115,15 +126,24 @@ onMounted(load)
               @change="save(project, $event.target as HTMLInputElement)"
             />
           </td>
-          <td data-label="Cost of parts" class="cost-of-parts">
+          <td data-label="Cost and profit" class="cost-of-parts">
             <template v-if="project.boardCost.totals.length">
               {{ costText(project.boardCost) }} per board
+              <span v-if="project.fixedCost.totals.length" class="more">
+                <template v-if="project.partsCost.totals.length">Parts {{ costText(project.partsCost) }}, </template>
+                {{ project.partsCost.totals.length ? 'fixed' : 'Fixed' }} {{ costText(project.fixedCost) }}
+              </span>
               <span v-if="project.plannedQuantity > 1" class="more">
                 {{ costText(project.planCost) }} for all {{ format(project.plannedQuantity) }}
               </span>
             </template>
             <span v-if="project.boardCost.withoutPrice" class="more">
               {{ count(project.boardCost.withoutPrice, 'part') }} without a price
+            </span>
+            <span v-if="project.sellPrice" class="more">
+              Sells for {{ moneyText(project.sellPrice) }}<template v-if="project.profit"
+                >, <span :class="{ out: project.profit.amount < 0 }">{{ profitText(project) }}</span></template
+              >
             </span>
           </td>
           <td class="status">
