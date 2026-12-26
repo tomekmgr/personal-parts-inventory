@@ -10,6 +10,7 @@
   --on-mask: light-dark(#ffffff, #0c1a14);
   --danger: light-dark(#a8321f, #f08a75);
   --danger-bg: light-dark(#fcece8, #35201b);
+  --page: 72rem;
   font: 16px/1.5 system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -22,12 +23,12 @@ body {
   margin: 0;
 }
 main {
-  max-width: 72rem;
+  max-width: var(--page);
   margin: 0 auto;
   padding: 1.5rem 1.25rem 4rem;
 }
 footer {
-  max-width: 72rem;
+  max-width: var(--page);
   margin: 0 auto;
   padding: 0 1.25rem 1.5rem;
   font-size: 0.85rem;
@@ -66,7 +67,7 @@ a {
 .top {
   display: flex;
   justify-content: space-between;
-  padding-inline: max(0px, (100% - 72rem) / 2);
+  padding-inline: max(0px, (100% - var(--page)) / 2);
   background: #17624a;
 }
 .top a {
@@ -420,16 +421,6 @@ textarea {
 .boards .muted {
   display: block;
 }
-.run {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1.5rem;
-  align-items: start;
-}
-.bench {
-  position: sticky;
-  top: 1rem;
-}
 .bench .notice {
   margin: 0 0 1rem;
 }
@@ -500,6 +491,7 @@ textarea {
   padding: 1.25rem;
   border: 1px solid var(--line);
   border-radius: 6px;
+  margin-bottom: 1rem;
   background: var(--surface);
   overflow-wrap: anywhere;
 }
@@ -864,12 +856,6 @@ dialog::backdrop {
 }
 
 @media (max-width: 52rem) {
-  .run {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .bench {
-    position: static;
-  }
   .vendor {
     grid-template-columns: 1fr 1fr;
   }
@@ -884,6 +870,192 @@ dialog::backdrop {
   }
   .vendor button {
     justify-self: start;
+  }
+}
+
+/* An assembly run fills the window, so that nothing needs scrolling but the list of steps. */
+@media (min-width: 52rem) and (min-height: 30rem) {
+  :root:has(.run) {
+    --page: 120rem;
+  }
+  body:has(.run) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+  }
+  body:has(.run) #app {
+    display: contents;
+  }
+  .top:has(~ main .run) a {
+    padding-block: 0.4rem;
+  }
+  main:has(.run) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+    padding-block: 0.6rem 0.4rem;
+  }
+  main:has(.run) ~ footer {
+    width: 100%;
+    padding-bottom: 0.4rem;
+    font-size: 0.75rem;
+  }
+  main:has(.run) .page-head > :first-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 1rem;
+  }
+  main:has(.run) :is(h1, .saved, .cost) {
+    margin: 0;
+  }
+  main:has(.run) h1 {
+    font-size: 1.35rem;
+  }
+  main:has(.run) :is(.saved, .cost) {
+    font-size: 0.9rem;
+  }
+  main:has(.run) .page-head :is(button, .button) {
+    padding: 0.3rem 0.7rem;
+  }
+  main:has(.run) > .errors {
+    margin: 0.5rem 0 0;
+  }
+  .run {
+    flex: 1;
+    display: grid;
+    grid-template: 'bench choose' auto 'bench order' minmax(0, 1fr) 'current order' auto / minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.75rem 1rem;
+    min-height: 0;
+    margin-top: 0.6rem;
+  }
+  .choose {
+    grid-area: choose;
+  }
+  .choose .choices {
+    gap: 0.4rem;
+    margin-bottom: 0.4rem;
+  }
+  .choose button {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.9rem;
+    text-align: left;
+  }
+  .choose .muted {
+    display: block;
+    font-size: 0.75rem;
+  }
+  .stages button {
+    flex: 1 1 auto;
+  }
+  .choose .boards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+    max-height: 22vh;
+    margin-bottom: 0;
+    overflow-y: auto;
+  }
+  .bench,
+  .run .tests {
+    grid-area: bench;
+    min-height: 0;
+  }
+  .bench {
+    display: flex;
+    flex-direction: column;
+  }
+  .bench > * {
+    flex: none;
+    margin: 0 0 0.6rem;
+  }
+  .bench > :is(.errors, .notice) {
+    max-height: 7rem;
+    padding-block: 0.5rem;
+    overflow-y: auto;
+  }
+  .bench > .board {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0;
+  }
+  .board svg {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: none;
+  }
+  .run .tests {
+    align-self: start;
+    max-height: 100%;
+    overflow-y: auto;
+  }
+  .current {
+    grid-area: current;
+    margin: 0;
+    align-self: start;
+    max-height: 100%;
+    padding: 0.9rem 1rem;
+    overflow-y: auto;
+  }
+  .current h2 {
+    font-size: 1.5rem;
+  }
+  .current p {
+    margin-bottom: 0.3rem;
+  }
+  /* These stay in view, however long the text above them is. */
+  .current > .buttons {
+    gap: 0.35rem;
+    position: sticky;
+    bottom: -0.9rem;
+    margin: 0.5rem 0 -0.9rem;
+    padding-block: 0.4rem 0.9rem;
+    background: var(--surface);
+  }
+  .current > .buttons button {
+    padding-inline: 0.55rem;
+    font-size: 0.93rem;
+  }
+  .order {
+    grid-area: order;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .order > * {
+    flex: none;
+  }
+  .order .choices {
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+  }
+  .order .choices button {
+    flex: 1 1 auto;
+  }
+  .order > button,
+  .order .choices button {
+    padding: 0.3rem 0.45rem;
+    font-size: 0.88rem;
+  }
+  .order .steps {
+    position: relative;
+    flex: 0 1 auto;
+    min-height: 0;
+    margin-bottom: 0.5rem;
+    overflow-y: auto;
+  }
+  .order .steps button {
+    padding-block: 0.25rem;
+  }
+}
+@media (min-width: 66rem) and (min-height: 30rem) {
+  .run {
+    grid-template:
+      'bench choose order' auto 'bench current order' minmax(0, 1fr)
+      / minmax(0, 1fr) clamp(19rem, 25vw, 23rem) clamp(19rem, 25vw, 23rem);
   }
 }
 
