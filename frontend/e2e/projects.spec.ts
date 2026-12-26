@@ -25,6 +25,8 @@ test('creates a project from a KiCad file and removes it', async ({ page }) => {
   await page.getByLabel('Cost per board').fill('5')
   await page.getByLabel('Sell price').fill('30')
   await page.getByRole('button', { name: 'Save project' }).click()
+  // Saving ends on the list of projects, so don't leave the page before that.
+  await expect(page).toHaveURL(/\/projects$/)
   await page.getByRole('link', { name: 'Dashboard' }).click()
   const row = page.getByRole('row').filter({ has: page.getByRole('link', { name }) })
   await expect(row.getByText('5.00 PLN per board')).toBeVisible()
