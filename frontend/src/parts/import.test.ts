@@ -115,7 +115,8 @@ test('imports the product chosen from several matches', async () => {
 
 test('saves the TME key and forgets what was typed', async () => {
   let isSet = false
-  fetchMock.mockImplementation(async (_, init) => {
+  fetchMock.mockImplementation(async (url, init) => {
+    if (url === '/api/settings/prices') return json({ includeVat: true, vatRate: null })
     if (init?.method === 'PUT') isSet = true
     return json({ isSet, tokenEnd: isSet ? '1234' : null, updatedAt: null })
   })
@@ -135,6 +136,34 @@ test('saves the TME key and forgets what was typed', async () => {
   expect(JSON.parse(put[1]!.body as string)).toEqual({ token: 'token-1234', secret: 'secret' })
   expect(page.text()).toContain('ends in 1234')
   expect(token!.element.value + secret!.element.value).toBe('')
+})
+
+test('switches to prices without VAT, then updates those from TME', async () => {
+  let prices = { includeVat: true, vatRate: null }
+  fetchMock.mockImplementation(async (url, init) => {
+    if (url === '/api/parts/tme-prices') return json({ updated: 12, notFound: 1 })
+    if (url !== '/api/settings/prices') return json({ isSet: true, tokenEnd: null, updatedAt: null })
+    if (init?.method === 'PUT') prices = JSON.parse(init.body as string)
+    return json(prices)
+  })
+  const router = createAppRouter(createMemoryHistory())
+  await router.push('/settings')
+  const page = mount(App, { global: { plugins: [router] }, attachTo: document.body })
+  await flushPromises()
+  const update = page.findAll('button').find((b) => b.text().startsWith('Update TME prices'))!
+  expect(page.find('.vat').exists()).toBe(false)
+
+  await page.findAll('input[type=radio]')[1]!.setValue(true)
+  await page.find('.vat input').setValue(23)
+  // The server still converts to prices with VAT, so updating now would fetch the wrong ones.
+  expect(update.attributes('disabled')).toBeDefined()
+  await page.findAll('form')[1]!.trigger('submit')
+  await flushPromises()
+  expect(prices).toEqual({ includeVat: false, vatRate: 23 })
+
+  await update.trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('Updated 12 prices. 1 stayed the same')
 })
 
 test('shows why a lookup failed and keeps the list', async () => {

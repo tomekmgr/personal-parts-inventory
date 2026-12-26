@@ -161,6 +161,22 @@ public sealed class PartsController(IDispatcher dispatcher) : ControllerBase
         return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
     }
 
+    /// <summary>Replaces the TME prices of all parts with today's.</summary>
+    [HttpPost("tme-prices")]
+    public async Task<ActionResult<UpdatedTmePricesDto>> UpdateTmePrices(
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new UpdateTmePricesCommand(),
+            cancellationToken
+        );
+        return result.Match<ActionResult<UpdatedTmePricesDto>>(
+            updated => updated,
+            errors => errors.ToProblem()
+        );
+    }
+
     /// <summary>Asks TME for today's prices, without saving them.</summary>
     [HttpGet("tme-prices")]
     public async Task<ActionResult<List<PartPriceDto>>> ListTmePrices(

@@ -65,4 +65,10 @@ public sealed class PartVendor
         Price.Check(errors, unitPrice, partVendor.Currency);
         return errors.Count > 0 ? errors : partVendor;
     }
+
+    internal void ChangePrice(Price price)
+    {
+        UnitPrice = price.Amount;
+        Currency = price.Currency;
+    }
 }

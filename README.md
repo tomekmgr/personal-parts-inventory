@@ -120,7 +120,8 @@ Without a price, the cost is an estimate, and the app says **about**. It uses th
 
 The **Assembly** page lists what the parts of each run cost, in total and per board. While a run is open, this is the **expected** cost: what you placed so far, plus today's cost of what is still to place. Boards that were set aside count towards that, because their parts are used up. Pieces that you lost don't count.
 
-The app doesn't convert currencies. While you have pieces in stock, enter new prices for that part in the same currency. Decide whether you enter prices with or without VAT, and always do the same.
+The app doesn't convert currencies. While you have pieces in stock, enter new prices for that part in the same currency.
+All prices are either with VAT (gross) or without it (net). Choose which under **Settings**. The app starts with prices with VAT. It converts what it gets from TME and from invoices, so enter your own prices in the same way. If you switch later, prices that you already have don't change. Choose **Update TME prices of all parts** in **Settings** to fetch those again, and check what you paid under **Prices**.
 
 ### Import parts from TME
 
@@ -143,7 +144,7 @@ Add what you ordered to the stock, with the prices you paid.
 1. On TME's website, set the language to English. Open the list of invoices in your account, and download it as a CSV file. It can hold several invoices.
 2. On the parts list, choose **Import invoices** and select the file. Delivery costs are left out.
 3. Untick what you don't want to add, and change the number of pieces if you already used some. Items that you imported before don't show up again.
-4. The file's prices include VAT. To count costs without it, enter your rate.
+4. The file's prices include VAT. If you chose prices without VAT in **Settings**, the app takes it off with your rate.
 
 Some items start unticked, because their pieces may be in your stock already: you scanned a bag from the same order, or the invoice is older than the part in your inventory. If you scan a bag after you imported its invoice, the app warns you.
 

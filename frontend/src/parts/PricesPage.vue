@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { correctCosts, listParts, listTmePrices, messagesOf, type Part } from '../api'
 import { listedPrice, priceText } from '../cost'
+import VatNote from '../settings/VatNote.vue'
 
 interface Row {
   part: Part
@@ -103,7 +104,7 @@ onMounted(() => run(null, load))
   <form v-if="rows?.length" @submit.prevent="save">
     <p>
       Enter what one piece of each part cost you. Parts that you leave empty are estimated from the vendor's price. New
-      prices count for the boards you build from now on.
+      prices count for the boards you build from now on. <VatNote />
     </p>
     <div class="buttons">
       <button type="button" :disabled="busy !== null" @click="fill">

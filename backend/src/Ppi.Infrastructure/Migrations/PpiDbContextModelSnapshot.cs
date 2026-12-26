@@ -286,6 +286,23 @@ namespace Ppi.Infrastructure.Migrations
                     b.ToTable("PartVendors");
                 });
 
+            modelBuilder.Entity("Ppi.Domain.PriceSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IncludeVat")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("VatRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PriceSettings");
+                });
+
             modelBuilder.Entity("Ppi.Domain.Project", b =>
                 {
                     b.Property<Guid>("Id")

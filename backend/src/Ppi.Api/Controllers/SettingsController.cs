@@ -34,4 +34,30 @@ public sealed class SettingsController(IDispatcher dispatcher) : ControllerBase
         );
         return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
     }
+
+    [HttpGet("prices")]
+    public async Task<ActionResult<PriceSettingsDto>> GetPrices(CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.DispatchQueryAsync(
+            new GetPriceSettingsQuery(),
+            cancellationToken
+        );
+        return result.Match<ActionResult<PriceSettingsDto>>(
+            settings => settings,
+            errors => errors.ToProblem()
+        );
+    }
+
+    [HttpPut("prices")]
+    public async Task<ActionResult<PriceSettingsDto>> SavePrices(
+        SavePriceSettingsCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(command, cancellationToken);
+        return result.Match<ActionResult<PriceSettingsDto>>(
+            settings => settings,
+            errors => errors.ToProblem()
+        );
+    }
 }

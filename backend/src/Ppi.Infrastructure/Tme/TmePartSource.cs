@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -50,7 +51,7 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
                 var prices = await GetPricesAsync(symbols, token);
                 return found.ConvertAll(f =>
                 {
-                    var offer = ToPrices(prices.GetValueOrDefault(f.Product.Symbol));
+                    var offer = prices.GetValueOrDefault(f.Product.Symbol);
                     var part = ToPart(
                         f.Product,
                         packages.GetValueOrDefault(f.Product.Symbol),
@@ -66,8 +67,7 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
 
     public Task<ErrorOr<SourcePrices?>> FindPricesAsync(string symbol, CancellationToken ct) =>
         AskAsync(
-            async token =>
-                ToPrices((await GetPricesAsync([symbol], token)).Values.FirstOrDefault()),
+            async token => (await GetPricesAsync([symbol], token)).Values.FirstOrDefault(),
             PriceTimeout,
             ct
         );
@@ -82,16 +82,8 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
                 // Users can enter symbols too, so only ask for prices of those that TME knows.
                 var found = await FindProductsAsync("symbols[]", symbols, token);
                 var known = found.Select(f => f.Product.Symbol).Distinct().ToList();
-                Dictionary<string, SourcePrices> prices = [];
-                foreach (var (symbol, offer) in await GetPricesAsync(known, token))
-                {
-                    if (ToPrices(offer) is { } knownPrices)
-                    {
-                        prices[symbol.ToUpperInvariant()] = knownPrices;
-                    }
-                }
-
-                return prices;
+                var prices = await GetPricesAsync(known, token);
+                return prices.ToDictionary(p => p.Key.ToUpperInvariant(), p => p.Value);
             },
             Timeout.InfiniteTimeSpan,
             ct
@@ -251,12 +243,18 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
         return packages;
     }
 
-    private async Task<Dictionary<string, TmePrices>> GetPricesAsync(
+    /// <summary>
+    /// Gets prices with or without VAT, as the user chose. Symbols without a usable price are left out.
+    /// </summary>
+    private async Task<Dictionary<string, SourcePrices>> GetPricesAsync(
         IReadOnlyList<string> symbols,
         CancellationToken ct
     )
     {
-        Dictionary<string, TmePrices> prices = [];
+        var settings =
+            await db.PriceSettings.AsNoTracking().FirstOrDefaultAsync(ct)
+            ?? PriceSettings.CreateDefault();
+        Dictionary<string, SourcePrices> prices = [];
         foreach (var (index, batch) in symbols.Chunk(BatchSize).Index())
         {
             if (index > 0)
@@ -272,9 +270,9 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
             );
             foreach (var offer in offers)
             {
-                if (offer.Prices is not null)
+                if (ToPrices(offer.Prices, settings) is { } converted)
                 {
-                    prices[offer.Symbol] = offer.Prices;
+                    prices[offer.Symbol] = converted;
                 }
             }
         }
@@ -306,9 +304,42 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
             ?? throw new JsonException("The answer is empty.");
     }
 
-    private static SourcePrices? ToPrices(TmePrices? prices) =>
-        prices is { Currency: { } currency, Elements: { Count: > 0 } elements }
-            ? new(currency, [.. elements.Select(e => new PriceBreak(e.Amount, e.Price))])
+    private static SourcePrices? ToPrices(TmePrices? prices, PriceSettings settings)
+    {
+        if (prices is not { Currency: { } currency, Elements: { } elements })
+        {
+            return null;
+        }
+
+        // If TME ever leaves the type out, the price is taken as it is.
+        var includesVat = prices.Type switch
+        {
+            "GROSS" => true,
+            "NET" => false,
+            _ => settings.IncludeVat,
+        };
+        var rate = ReadRate(prices.Tax);
+        List<PriceBreak> breaks = [];
+        foreach (var element in elements)
+        {
+            if (settings.Convert(element.Price, includesVat, rate) is { } price)
+            {
+                breaks.Add(new(element.Amount, price));
+            }
+        }
+
+        return breaks.Count > 0 ? new(currency, breaks) : null;
+    }
+
+    /// <summary>Null if there is no rate that the app can read, so that the prices can still be used.</summary>
+    private static decimal? ReadRate(TmeTax? tax) =>
+        decimal.TryParse(
+            tax?.Rate.ToString(),
+            NumberStyles.Number,
+            CultureInfo.InvariantCulture,
+            out var rate
+        ) && rate is >= 0 and <= 100
+            ? rate
             : null;
 
     private static PartInput ToPart(TmeProduct product, string? package, SourcePrices? prices)

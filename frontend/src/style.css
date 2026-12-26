@@ -715,8 +715,30 @@ textarea {
   margin-top: 0.25rem;
   font-size: 0.9rem;
 }
-.vat input {
-  max-width: 7rem;
+.vat {
+  max-width: 12rem;
+}
+.choices {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+.choices legend {
+  padding: 0;
+  font-weight: 600;
+}
+.choices label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+  font-weight: normal;
+}
+.choices input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--mask);
 }
 
 .prices .price {

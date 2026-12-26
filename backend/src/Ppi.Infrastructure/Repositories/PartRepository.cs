@@ -36,6 +36,13 @@ internal sealed class PartRepository(PpiDbContext db) : IPartRepository
             .ThenBy(p => p.Id)
             .ToListAsync(ct);
 
+    public Task<List<Part>> FindSoldByAsync(string vendor, CancellationToken ct) =>
+        db
+            .Parts.Include(p => p.Vendors)
+                .ThenInclude(v => v.Vendor)
+            .Where(p => p.Vendors.Any(v => v.Vendor.NormalizedName == vendor))
+            .ToListAsync(ct);
+
     public void Add(Part part) => db.Parts.Add(part);
 
     public void Remove(Part part) => db.Parts.Remove(part);

@@ -26,6 +26,10 @@ public interface IPartRepository
         CancellationToken ct
     );
 
+    /// <summary>Finds the parts that a vendor sells, with all their vendors.</summary>
+    /// <param name="vendor">The vendor's name, from <see cref="Vendor.Normalize"/>.</param>
+    Task<List<Part>> FindSoldByAsync(string vendor, CancellationToken ct);
+
     /// <summary>Adds a part, along with any of its vendors that are new.</summary>
     void Add(Part part);
 

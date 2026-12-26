@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { importInvoices, messagesOf, readInvoices, type InvoiceItem, type ReadInvoices } from '../api'
+import {
+  getPriceSettings,
+  importInvoices,
+  messagesOf,
+  readInvoices,
+  type InvoiceItem,
+  type PriceSettings,
+  type ReadInvoices,
+} from '../api'
 import { priceText } from '../cost'
 import { readInvoiceFile, withoutVat, type InvoiceLine } from './invoices'
 
@@ -20,20 +28,16 @@ interface Invoice {
   rows: Row[]
 }
 
-const vatKey = 'invoice-vat'
-
 const router = useRouter()
 const invoices = ref<Invoice[] | null>(null)
 const alreadyAdded = ref(0)
 const problem = ref<string | null>(null)
-const vat = ref<number | ''>(Number(localStorage.getItem(vatKey)) || '')
+const settings = ref<PriceSettings | null>(null)
 const busy = ref<'read' | 'import' | null>(null)
 const errors = ref<string[]>([])
 const errorBox = useTemplateRef('errorBox')
 
 const selected = computed(() => invoices.value?.flatMap((i) => i.rows.filter((r) => r.selected)) ?? [])
-
-watch(vat, (percent) => localStorage.setItem(vatKey, String(percent)))
 
 const count = (amount: number, one: string) => `${amount} ${amount === 1 ? one : `${one}s`}`
 const nameOf = ({ found }: Row) => (found.existing ?? found.newPart)!
@@ -47,7 +51,9 @@ function otherCurrency({ line, found: { existing } }: Row) {
 const priceOf = (row: Row) =>
   row.line.grossPrice === null || !row.line.currency || otherCurrency(row)
     ? null
-    : withoutVat(row.line.grossPrice, Number(vat.value))
+    : settings.value!.includeVat
+      ? row.line.grossPrice
+      : withoutVat(row.line.grossPrice, settings.value!.vatRate!)
 
 /** The part was counted after this invoice, so its stock can include these pieces. */
 const maybeCounted = ({ line, found: { existing } }: Row) =>
@@ -99,7 +105,8 @@ async function readFile(event: Event) {
       return fail(["This isn't a CSV file with TME invoices. Set TME's website to English before you download it."])
     }
     if (!lines.length) return fail(['This file lists no parts.'])
-    const read = await readInvoices(lines.map(itemOf))
+    const [read, prices] = await Promise.all([readInvoices(lines.map(itemOf)), getPriceSettings()])
+    settings.value = prices
     problem.value = read.problem
     show(lines.map((line, index) => toRow(line, read.items[index]!)))
   })
@@ -181,13 +188,12 @@ const save = () =>
     </p>
 
     <template v-if="invoices.length">
-      <label class="vat">
-        VAT to take off the prices, in %
-        <input v-model="vat" type="number" min="0" max="100" step="any" placeholder="0" aria-describedby="vat-help" />
-      </label>
-      <p id="vat-help" class="muted">
-        The prices in the file include VAT. Enter your rate to count costs without it, or leave this empty to count
-        what you paid.
+      <p class="muted">
+        <template v-if="settings!.includeVat">Prices are with VAT, like in the file.</template>
+        <template v-else>
+          Prices are without VAT. The app took {{ settings!.vatRate }}% off the prices in the file.
+        </template>
+        You can change this in <RouterLink to="/settings">Settings</RouterLink>.
       </p>
 
       <table class="parts import">

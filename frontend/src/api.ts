@@ -148,6 +148,13 @@ export interface TmeKey {
   updatedAt: string | null
 }
 
+/** Whether all prices are with VAT (gross) or without it (net). */
+export interface PriceSettings {
+  includeVat: boolean
+  /** The user's VAT rate in percent. Always set if prices are without VAT. */
+  vatRate: number | null
+}
+
 export interface Vendor {
   id: string
   name: string
@@ -425,6 +432,9 @@ export const listPurchases = (id: string) =>
   request<Purchase[]>(`/api/parts/${encodeURIComponent(id)}/purchases`)
 /** Today's price of one piece for the number in stock, for parts that have a TME symbol. Saves nothing. */
 export const listTmePrices = () => request<PartCost[]>('/api/parts/tme-prices')
+/** Replaces the TME prices of all parts with today's. What the user paid stays as it is. */
+export const updateTmePrices = () =>
+  request<{ updated: number; notFound: number }>('/api/parts/tme-prices', { method: 'POST' })
 /** Corrects the average cost of several parts. Saves all or none. */
 export const correctCosts = (costs: (Omit<PartCost, 'amount'> & { amount: number | null })[]) =>
   request<void>('/api/parts/costs', send('PUT', { costs }))
@@ -489,6 +499,9 @@ export const getTmeKey = () => request<TmeKey>('/api/settings/tme-key')
 export const saveTmeKey = (token: string, secret: string) =>
   request<TmeKey>('/api/settings/tme-key', send('PUT', { token, secret }))
 export const deleteTmeKey = () => request<void>('/api/settings/tme-key', { method: 'DELETE' })
+export const getPriceSettings = () => request<PriceSettings>('/api/settings/prices')
+export const savePriceSettings = (settings: PriceSettings) =>
+  request<PriceSettings>('/api/settings/prices', send('PUT', settings))
 
 export const messagesOf = (error: unknown) =>
   error instanceof ApiError ? error.messages : ['Something went wrong. Try again.']

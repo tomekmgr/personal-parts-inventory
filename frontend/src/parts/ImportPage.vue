@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { getTmeKey, importParts, lookUpParts, messagesOf, type PartInput } from '../api'
 import { priceText } from '../cost'
+import VatNote from '../settings/VatNote.vue'
 import { readPartList } from './partList'
 
 interface Row {
@@ -211,7 +212,7 @@ onMounted(async () => {
       </table>
       <p class="muted">
         Leave the price that you paid empty if you don't know it. The cost of your builds then uses TME's price for the
-        smallest amount, which is usually higher.
+        smallest amount, which is usually higher. <VatNote />
       </p>
       <div class="buttons end">
         <button type="submit" class="primary" :disabled="busy !== null || !toImport.length">

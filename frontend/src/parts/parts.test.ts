@@ -36,7 +36,7 @@ const list = (items: Part[], page = 1, total = items.length) => json({ items, pa
 function serve(answers: Record<string, () => Response>) {
   fetchMock.mockImplementation(async (url, init) => {
     const key = `${init?.method ?? 'GET'} ${String(url).split('?')[0]}`
-    const answer = answers[key] ?? { 'GET /api/vendors': () => json([]), 'GET /api/parts/similar': () => json([]), 'GET /api/parts/1/purchases': () => json([]) }[key]
+    const answer = answers[key] ?? { 'GET /api/vendors': () => json([]), 'GET /api/parts/similar': () => json([]), 'GET /api/settings/prices': () => json({ includeVat: true, vatRate: null }), 'GET /api/parts/1/purchases': () => json([]) }[key]
     if (!answer) throw new Error(`Unexpected request: ${key}`)
     return answer()
   })

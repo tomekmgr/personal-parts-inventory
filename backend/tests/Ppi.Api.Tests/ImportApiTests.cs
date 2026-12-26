@@ -5,6 +5,7 @@ using Ppi.Application.Import;
 using Ppi.Application.Parts;
 using Ppi.Application.Projects;
 using Ppi.Application.Settings;
+using Ppi.Domain;
 
 namespace Ppi.Api.Tests;
 
@@ -16,10 +17,11 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
     // The key and the fake TME are shared by the tests in this collection, which run one after another.
     public async ValueTask InitializeAsync() => await SaveKeyAsync(FakeTme.Token, FakeTme.Secret);
 
-    public ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         api.Tme.Failure = null;
-        return ValueTask.CompletedTask;
+        api.Tme.Vat = FakeTme.GrossPrices;
+        await SavePriceSettingsAsync(true, null);
     }
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
@@ -98,6 +100,107 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
         part = (await _client.GetFromJsonAsync<PartDto>($"/api/parts/{part.Id}", Cancel))!;
         Assert.Equal(0.0071m, part.AverageCost);
+    }
+
+    [Theory]
+    // The fake TME asks 0.0123 for the smallest amount.
+    [InlineData(true, null, "\"type\": \"NET\", \"tax\": { \"rate\": \"23\" }", 0.015129)]
+    [InlineData(true, null, "\"type\": \"NET\", \"tax\": { \"rate\": 23 }", 0.015129)]
+    [InlineData(true, null, "\"type\": \"GROSS\"", 0.0123)]
+    [InlineData(false, 8, "\"type\": \"GROSS\", \"tax\": { \"rate\": 23 }", 0.01)]
+    [InlineData(false, 23, "\"type\": \"GROSS\", \"tax\": null", 0.01)]
+    [InlineData(false, 23, "\"type\": \"NET\"", 0.0123)]
+    // Nobody knows the rate, so there is no price that could be right.
+    [InlineData(true, null, "\"type\": \"NET\", \"tax\": { \"rate\": \"exempt\" }", null)]
+    public async Task Converts_prices_to_what_the_user_chose(
+        bool includeVat,
+        int? vatRate,
+        string answer,
+        double? expected
+    )
+    {
+        api.Tme.Vat = answer;
+        await SavePriceSettingsAsync(includeVat, vatRate);
+
+        var found = Assert.Single(await LookUpAsync(UniqueNumber()));
+
+        var vendor = Assert.Single(Assert.Single(found.Matches).Part.Vendors!)!;
+        Assert.Equal((decimal?)expected, vendor.UnitPrice);
+        Assert.Equal(expected is null ? null : "EUR", vendor.Currency);
+    }
+
+    [Fact]
+    public async Task Updates_the_TME_prices_of_parts_in_the_inventory()
+    {
+        var number = UniqueNumber();
+        PartInput input = new()
+        {
+            Name = number,
+            QuantityInStock = 1000,
+            AverageCost = 5,
+            CostCurrency = "EUR",
+            Vendors =
+            [
+                new()
+                {
+                    VendorName = "Mouser",
+                    Sku = number,
+                    UnitPrice = 7,
+                    Currency = "USD",
+                },
+                new()
+                {
+                    VendorName = "TME",
+                    Sku = $"{number}-TME",
+                    UnitPrice = 9,
+                    Currency = "PLN",
+                },
+                // TME doesn't know this one, so it keeps its price.
+                new()
+                {
+                    VendorName = "TME",
+                    Sku = number,
+                    UnitPrice = 3,
+                    Currency = "PLN",
+                },
+            ],
+        };
+        var created = await _client.PostAsJsonAsync("/api/parts", input, Cancel);
+        var id = (await created.Content.ReadFromJsonAsync<PartDto>(Cancel))!.Id;
+        api.Tme.Vat = "\"type\": \"NET\", \"tax\": { \"rate\": 23 }";
+
+        var response = await _client.PostAsync("/api/parts/tme-prices", null, Cancel);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var updated = (await response.Content.ReadFromJsonAsync<UpdatedTmePricesDto>(Cancel))!;
+        // Other tests leave parts too.
+        Assert.True(updated is { Updated: >= 1, NotFound: >= 1 });
+        var part = (await _client.GetFromJsonAsync<PartDto>($"/api/parts/{id}", Cancel))!;
+        Assert.Equal(
+            [(7m, "USD"), (0.015129m, "EUR"), (3m, "PLN")],
+            part.Vendors.Select(v => (v.UnitPrice!.Value, v.Currency!))
+        );
+        Assert.Equal((5m, "EUR"), (part.AverageCost, part.CostCurrency));
+    }
+
+    [Fact]
+    public async Task Saves_the_price_settings_and_needs_a_rate_to_take_VAT_off()
+    {
+        await SavePriceSettingsAsync(false, 23);
+
+        var wrong = await _client.PutAsJsonAsync(
+            "/api/settings/prices",
+            new SavePriceSettingsCommand(false, null),
+            Cancel
+        );
+
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        Assert.Equal([PriceSettingsErrors.VatRateRequired.Description], await MessagesAsync(wrong));
+        var settings = await _client.GetFromJsonAsync<PriceSettingsDto>(
+            "/api/settings/prices",
+            Cancel
+        );
+        Assert.Equal(new PriceSettingsDto(false, 23), settings);
     }
 
     [Fact]
@@ -415,6 +518,16 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
         );
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return response;
+    }
+
+    private async Task SavePriceSettingsAsync(bool includeVat, decimal? vatRate)
+    {
+        var response = await _client.PutAsJsonAsync(
+            "/api/settings/prices",
+            new SavePriceSettingsCommand(includeVat, vatRate),
+            Cancel
+        );
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     private async Task<List<PartLookupDto>> LookUpAsync(params string[] numbers)
