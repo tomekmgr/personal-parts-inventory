@@ -16,7 +16,8 @@ import {
   type ProjectSummary,
 } from '../api'
 import { NotAnIbom, readIbom, type Board } from './ibom'
-import { planSteps } from './steps'
+import PhaseEditor from './PhaseEditor.vue'
+import { newPhases, planSteps, type PlannedPhase } from './steps'
 
 const route = useRoute()
 const router = useRouter()
@@ -26,6 +27,9 @@ const projectId = ref('')
 const project = ref<Project | null>(null)
 /** The run that "Build again" was chosen for, or else the project's last run. Its flow is used again. */
 const previous = ref<AssemblyRun | null>(null)
+const phases = ref<PlannedPhase[]>([])
+/** The phases that the user chose for parts that aren't on the board, by project line. */
+const chosenPhases = ref<Record<string, string>>({})
 const boards = ref<number | ''>(1)
 /** The user's own number stays when the project's plan arrives or another project is chosen. */
 const boardsTyped = ref(false)
@@ -35,14 +39,21 @@ const busy = ref(false)
 
 const plan = computed(() =>
   project.value && (board.value || previous.value)
-    ? planSteps(project.value, board.value?.footprints ?? null, previous.value?.steps)
+    ? planSteps(project.value, phases.value, board.value?.footprints ?? null, previous.value?.steps, chosenPhases.value)
     : null,
 )
 /** Without this, the file of another board would make a run in which nothing has a place. */
 const wrongFile = computed(
   () => !!board.value && !!plan.value && plan.value.notInProject.length === board.value.footprints.length,
 )
-const stepsIn = (session: 'Top' | 'Bottom') => plan.value?.steps.filter((step) => step.session === session).length ?? 0
+const stepsPerPhase = computed(() =>
+  phases.value.map((_, index) => plan.value?.steps.filter((step) => step.phase === index).length ?? 0),
+)
+const phaseProblem = computed(() => {
+  const names = phases.value.map((phase) => phase.name.trim().toLowerCase())
+  if (new Set(names).size < names.length) return 'Two phases have the same name. Give each its own.'
+  return phases.value.some((phase) => phase.kind !== 'Test') ? '' : "Add a phase that isn't a test, so that the parts have a place."
+})
 const linesWithoutPart = computed(() => project.value?.lines.filter((line) => !line.part).length ?? 0)
 
 async function load() {
@@ -64,6 +75,8 @@ watch(projectId, async (id) => {
     if (id !== projectId.value) return
     project.value = chosen
     previous.value = run
+    phases.value = run?.phases.map(({ id: key, name, kind }) => ({ key, name, kind })) ?? newPhases()
+    chosenPhases.value = {}
     if (!boardsTyped.value) boards.value = Math.min(chosen.plannedQuantity || run?.boards.length || 1, 200)
     errors.value = []
   } catch (error) {
@@ -98,7 +111,12 @@ async function start() {
   if (!plan.value || boards.value === '') return
   busy.value = true
   try {
-    const run = await startRun(projectId.value, boards.value, plan.value.steps)
+    const run = await startRun(
+      projectId.value,
+      boards.value,
+      phases.value.map(({ name, kind }) => ({ name, kind })),
+      plan.value.steps,
+    )
     await copyDrawing(run.id)
     await router.push(`/assembly/${run.id}`)
   } catch (error) {
@@ -150,7 +168,7 @@ onMounted(load)
         <input id="ibom" type="file" accept=".html,.htm" aria-describedby="ibom-help" @change="readFile" />
         <p id="ibom-help" class="muted">
           <template v-if="previous">
-            Steps that you already have keep their session and order. New ones go to the end.
+            Steps that you already have keep their phase and order. New ones go to the end.
           </template>
           <template v-else>
             The HTML file from KiCad's InteractiveHtmlBom plugin. It says where each part is.
@@ -159,6 +177,28 @@ onMounted(load)
       </div>
     </div>
 
+    <template v-if="plan && !wrongFile">
+      <PhaseEditor v-model="phases" :steps="stepsPerPhase" />
+      <p v-if="phaseProblem" class="errors" role="alert">{{ phaseProblem }}</p>
+
+      <fieldset v-if="plan.notOnBoard.length" class="off-board">
+        <legend>Parts without a place on the board</legend>
+        <p class="muted">Choose the phase in which you use them, such as packaging for a box.</p>
+        <div v-for="item in plan.notOnBoard" :key="item.lineId">
+          <label :for="`phase ${item.lineId}`">{{ item.quantity }} × {{ item.name }}</label>
+          <select
+            :id="`phase ${item.lineId}`"
+            :value="item.phase"
+            @change="chosenPhases = { ...chosenPhases, [item.lineId]: ($event.target as HTMLSelectElement).value }"
+          >
+            <template v-for="phase in phases" :key="phase.key">
+              <option v-if="phase.kind !== 'Test'" :value="phase.key">{{ phase.name }}</option>
+            </template>
+          </select>
+        </div>
+      </fieldset>
+    </template>
+
     <div v-if="wrongFile" class="errors" role="alert">
       <p>None of the references in this file are in {{ project?.name }}. Is it the file of another board?</p>
     </div>
@@ -166,16 +206,12 @@ onMounted(load)
       <p v-if="!plan.steps.length">This project has no parts yet.</p>
       <p v-else>
         <template v-if="previous">
-          Uses the sessions, mount order and board picture of your run from
+          Uses the phases, mount order and board picture of your run from
           {{ new Date(previous.createdAt).toLocaleDateString() }}, with {{ previous.boards.length }}
           {{ previous.boards.length === 1 ? 'board' : 'boards' }}.
         </template>
-        <strong>{{ stepsIn('Top') }} steps for the top side, {{ stepsIn('Bottom') }} for the bottom.</strong>
-        You can change the order at any time during the run.
-      </p>
-      <p v-if="plan.notOnBoard.length">
-        Not {{ board ? 'in the iBOM file' : 'in your last run' }}, so placed at the end of the bottom side:
-        {{ plan.notOnBoard.join(', ') }}.
+        <strong>{{ plan.steps.length }} {{ plan.steps.length === 1 ? 'step' : 'steps' }} on each board.</strong>
+        During the run you can still change their order and move them to another phase.
       </p>
       <p v-if="plan.notInProject.length">
         In the iBOM file but not in the project, so left out: {{ plan.notInProject.join(', ') }}.
@@ -187,7 +223,7 @@ onMounted(load)
     </div>
 
     <div class="buttons end">
-      <button type="submit" class="primary" :disabled="busy || wrongFile || !plan?.steps.length">Start run</button>
+      <button type="submit" class="primary" :disabled="busy || wrongFile || !!phaseProblem || !plan?.steps.length">Start run</button>
       <RouterLink to="/assembly" class="button">Cancel</RouterLink>
     </div>
   </form>

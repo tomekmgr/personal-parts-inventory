@@ -5,7 +5,7 @@ using Ppi.Domain.Repositories;
 
 namespace Ppi.Application.Assembly;
 
-/// <summary>Changes the mount order of a run, and which session each step is in.</summary>
+/// <summary>Changes the mount order of a run, and which phase each step is in.</summary>
 public sealed record ArrangeStepsCommand(Guid RunId, IReadOnlyList<MountOrderStepInput> Steps)
     : ICommand<AssemblyRunDto>;
 
@@ -22,7 +22,7 @@ public sealed class ArrangeStepsCommandHandler(IAssemblyRunRepository runs, IUni
             return AssemblyErrors.RunNotFound;
         }
 
-        var arranged = run.Arrange([.. command.Steps.Select(s => (s.Id, s.Session))]);
+        var arranged = run.Arrange([.. command.Steps.Select(s => (s.Id, s.PhaseId))]);
         if (arranged.IsError)
         {
             return arranged.Errors;

@@ -49,9 +49,39 @@ public static class AssemblyErrors
             "The new order must list every step of the run once. Reload the page, then try again."
         );
 
-    public static Error SessionUnknown { get; } =
-        Error.Validation("AssemblyRun.SessionUnknown", "The session must be top or bottom.");
+    public static Error PhasesOutOfRange { get; } =
+        Error.Validation(
+            "AssemblyRun.PhasesOutOfRange",
+            $"A run needs between 1 and {AssemblyLimits.Phases} phases."
+        );
 
-    public static Error BoardStatusUnknown { get; } =
-        Error.Validation("AssemblyRun.BoardStatusUnknown", "Choose the result of the test.");
+    public static Error PhaseNameRequired { get; } =
+        Error.Validation("AssemblyRun.PhaseNameRequired", "Enter a name for every phase.");
+
+    public static Error PhaseNameRepeated { get; } =
+        Error.Validation(
+            "AssemblyRun.PhaseNameRepeated",
+            "Two phases have the same name. Give each its own name, such as Test 1 and Test 2."
+        );
+
+    public static Error PhaseKindUnknown { get; } =
+        Error.Validation("AssemblyRun.PhaseKindUnknown", "Choose what kind of phase it is.");
+
+    public static Error PhaseUnknown { get; } =
+        Error.Validation("AssemblyRun.PhaseUnknown", "Each step must be in a phase of the run.");
+
+    public static Error PhaseTakesNoSteps { get; } =
+        Error.Validation("AssemblyRun.PhaseTakesNoSteps", "A test can't have parts to place.");
+
+    public static Error PhaseNotFound { get; } =
+        Error.NotFound("AssemblyRun.PhaseNotFound", "This phase is not part of the run.");
+
+    public static Error PhaseHasNoCheck { get; } =
+        Error.Validation(
+            "AssemblyRun.PhaseHasNoCheck",
+            "This phase is done when its parts are placed. You can't mark it yourself."
+        );
+
+    public static Error OnlyTestsFail { get; } =
+        Error.Validation("AssemblyRun.OnlyTestsFail", "Only a test can set a board aside.");
 }

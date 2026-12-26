@@ -36,6 +36,8 @@ public sealed class GetDashboardQueryHandler(PpiDbContext db)
             .AssemblyRuns.AsNoTracking()
             .AsSplitQuery()
             .Include(r => r.Boards)
+            .Include(r => r.Phases)
+                .ThenInclude(p => p.Checks)
             .Include(r => r.Steps)
                 .ThenInclude(s => s.Placements)
             .ToListAsync(ct);

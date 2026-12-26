@@ -1,10 +1,23 @@
-import type { AssemblyStep, AssemblyStepInput, Project, ProjectLine, Session } from '../api'
+import type { AssemblyRun, AssemblyStep, AssemblyStepInput, PhaseInput, Project, ProjectLine } from '../api'
 import type { Footprint } from './ibom'
+
+/** A phase of a new run. */
+export interface PlannedPhase extends PhaseInput {
+  /** The id of the previous run's phase that it was copied from, or any other unique text. */
+  key: string
+}
+
+export const newPhases = (): PlannedPhase[] => [
+  { key: 'Top', name: 'Top side', kind: 'Top' },
+  { key: 'Test', name: 'Test', kind: 'Test' },
+  { key: 'Bottom', name: 'Bottom side', kind: 'Bottom' },
+]
 
 /** Where a component is mounted, and how early. A lower rank comes first. */
 interface Place {
   reference: string
-  session: Session
+  /** The key of its phase. */
+  phase: string
   rank: number[]
   /** The step of the previous run that has it, or -1. */
   before: number
@@ -13,8 +26,8 @@ interface Place {
 export interface Plan {
   /** In mount order. */
   steps: AssemblyStepInput[]
-  /** References that the project needs but the board doesn't have. They are in the last step of their part. */
-  notOnBoard: string[]
+  /** What the project needs but the board doesn't have, such as a cable or a box. The user chooses its phase. */
+  notOnBoard: { lineId: string; name: string; quantity: number; phase: string }[]
   /** References on the board that no line of the project has. They get no step. */
   notInProject: string[]
 }
@@ -23,7 +36,7 @@ export interface Plan {
  * Suggests the order for soldering by hand: fine-pitch chips while there is space around them, then small chips,
  * resistors, capacitors and LEDs, then what would be in the way, and through-hole parts at the very end.
  */
-function suggestPlace(footprint: Footprint): Place {
+function suggestPlace(footprint: Footprint, phaseOf: (side: 'Top' | 'Bottom') => string): Place {
   const { reference, side, throughHole, pads, pitch, area } = footprint
   const kind = reference.match(/^[A-Z]+/i)?.[0].toUpperCase() ?? ''
   const group = () => {
@@ -36,7 +49,7 @@ function suggestPlace(footprint: Footprint): Place {
     if (['D', 'LED'].includes(kind)) return 4
     return kind === 'R' ? 2 : 3
   }
-  return { reference, session: throughHole ? 'Bottom' : side, rank: [group(), -pads], before: -1 }
+  return { reference, phase: phaseOf(throughHole ? 'Bottom' : side), rank: [group(), -pads], before: -1 }
 }
 
 /** Splits "C1, C2" and "C1-C3" into single references. */
@@ -61,33 +74,49 @@ function compareRanks(a: number[], b: number[]) {
 }
 
 /**
- * Makes the steps of a run: all pieces of one part in one session are one step,
+ * Makes the steps of a run: all pieces of one part in one phase are one step,
  * unless the previous run had them in separate steps.
  * Every piece that the project needs is in a step, so that the stock is right at the end.
  *
+ * @param phases What happens on each board, in this order. At least one isn't a test.
  * @param board The components from the iBOM file, or null to use the places of the previous run.
- * @param previous The steps of the project's last run. What they have in common keeps its session and order.
+ * @param previous The steps of the project's last run. What they have in common keeps its phase and order.
+ * @param chosen The phases that the user chose for lines that aren't on the board, by line.
  */
-export function planSteps(project: Project, board: Footprint[] | null, previous: AssemblyStep[] = []): Plan {
+export function planSteps(
+  project: Project,
+  phases: PlannedPhase[],
+  board: Footprint[] | null,
+  previous: AssemblyStep[] = [],
+  chosen: Record<string, string> = {},
+): Plan {
+  const building = phases.filter((phase) => phase.kind !== 'Test')
+  if (!building.length) return { steps: [], notOnBoard: [], notInProject: [] }
+  const isBuilding = (key: string | undefined) => building.some((phase) => phase.key === key)
+  const phaseOf = (side: 'Top' | 'Bottom') => (building.find((phase) => phase.kind === side) ?? building[0]!).key
+
   const places = new Map<string, Place>()
   for (const footprint of board ?? []) {
-    const { rank, ...place } = suggestPlace(footprint)
+    const { rank, ...place } = suggestPlace(footprint, phaseOf)
     places.set(footprint.reference, { ...place, rank: [Infinity, ...rank] })
   }
   previous.forEach((step, index) => {
     for (const reference of listReferences(step.references)) {
-      if (!board || places.has(reference)) {
-        places.set(reference, { reference, session: step.session, rank: [index, 0, 0], before: index })
+      const suggested = places.get(reference)
+      if (!board || suggested) {
+        // The phase of the previous run can be gone.
+        const phase = isBuilding(step.phaseId) ? step.phaseId : (suggested?.phase ?? building[0]!.key)
+        places.set(reference, { reference, phase, rank: [index, 0, 0], before: index })
       }
     }
   })
 
   /** The step of the previous run that a new piece joins, so that a part isn't split without a reason. */
-  const stepBefore = (line: ProjectLine, session: Session) => {
+  const stepBefore = (line: ProjectLine, phase: string) => {
     const references = listReferences(line.references)
     return previous.findIndex(
       (step) =>
-        step.session === session &&
+        step.phaseId === phase &&
         (line.part
           ? step.part?.id === line.part.id
           : !step.part && listReferences(step.references).some((reference) => references.includes(reference))),
@@ -96,12 +125,12 @@ export function planSteps(project: Project, board: Footprint[] | null, previous:
 
   type Step = AssemblyStepInput & { found: string[]; rank: number[] }
   const steps = new Map<string, Step>()
-  const notOnBoard: string[] = []
+  const notOnBoard: Plan['notOnBoard'] = []
   const inProject = new Set<string>()
   const add = (line: ProjectLine, place: Omit<Place, 'reference'>, quantity: number, references: string[]) => {
-    const before = place.before < 0 ? stepBefore(line, place.session) : place.before
+    const before = place.before < 0 ? stepBefore(line, place.phase) : place.before
     const rank = place.before < 0 && before >= 0 ? [before, 0, 0] : place.rank
-    const key = `${place.session} ${line.part?.id ?? line.id} ${before}`
+    const key = `${place.phase} ${line.part?.id ?? line.id} ${before}`
     const step = steps.get(key)
     if (step) {
       step.quantity += quantity
@@ -110,7 +139,7 @@ export function planSteps(project: Project, board: Footprint[] | null, previous:
     } else {
       const { value, part } = line
       steps.set(key, {
-        session: place.session,
+        phase: phases.findIndex((phase) => phase.key === place.phase),
         partId: part?.id ?? null,
         references: null,
         value,
@@ -135,10 +164,20 @@ export function planSteps(project: Project, board: Footprint[] | null, previous:
     }
     // Pieces without a place on the board, such as a cable, go last. So do pieces that the file doesn't know.
     if (line.quantity > placed) {
-      const before = previous.findIndex((step) => !step.references && step.part && step.part.id === line.part?.id)
-      const session = previous[before]?.session ?? 'Bottom'
-      add(line, { session, rank: [before < 0 ? Infinity : before, 9, 0], before }, line.quantity - placed, missing)
-      notOnBoard.push(...missing)
+      const before = previous.findIndex((step) =>
+        step.references
+          ? listReferences(step.references).some((reference) => missing.includes(reference))
+          : line.part
+            ? step.part?.id === line.part.id
+            : !step.part && step.value === line.value,
+      )
+      const usual = previous[before]?.phaseId
+      const phase = [chosen[line.id], usual].find(isBuilding) ?? building.at(-1)!.key
+      const known = phase === usual ? before : -1
+      const quantity = line.quantity - placed
+      add(line, { phase, rank: [known < 0 ? Infinity : known, 9, 0], before: known }, quantity, missing)
+      const name = line.part?.name ?? line.value ?? line.partNumber ?? line.references ?? ''
+      notOnBoard.push({ lineId: line.id, name: missing.length ? `${missing.join(', ')} ${name}` : name, quantity, phase })
     }
   }
 

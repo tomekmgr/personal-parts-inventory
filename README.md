@@ -186,15 +186,16 @@ An assembly run guides you through building a number of boards, and takes the pa
 
 1. In KiCad, create the iBOM page with the [InteractiveHtmlBom](https://github.com/openscopeproject/InteractiveHtmlBom) plugin.
 2. In the app, open **Assembly**, choose **New run**, and select the project, the number of boards and the iBOM file. The boards come off the project's plan.
-3. The board shows where the current part goes. Press Space each time you have placed a part. One step is all pieces of that part on this side of the board.
-4. When the top side is done, test the boards and mark them under **Test**. Boards that you set aside get no more parts.
-5. Go on with **Bottom side**, now or another day. Every change is saved right away. **Save and close** takes you back to the list of runs, where **Continue** opens the run where you stopped.
+3. Set the phases, such as top side, test, bottom side, test and packaging. Drag them into the order you work in. Then start the run.
+4. The board shows where the current part goes. Press Space each time you have placed a part. One step is all pieces of that part on this side of the board.
+5. In a test, mark each board as **Works** or **Set aside**. Boards that you set aside get no more parts.
+6. Go on with the next phase, now or another day. A board is finished when every phase is done. Every change is saved right away. **Save and close** takes you back to the list of runs, where **Continue** opens the run where you stopped.
 
-The suggested order is fine-pitch chips first, and through-hole parts last, in the bottom session. Drag the steps to change it. On a phone, drag by the dots in front of a step. You can also click any part on the board or in the list to place it next. To build the same board again, choose **Build again** on a run. It keeps the sessions, the order and the board, so you only enter the number of boards.
+The suggested order is fine-pitch chips first, and through-hole parts last, on the bottom side. Drag the steps to change it. On a phone, drag by the dots in front of a step. You can also click any part on the board or in the list to place it next. To build the same board again, choose **Build again** on a run. It keeps the phases, the order and the board, so you only enter the number of boards.
 
 **Undo** takes back what you did since you opened the page. **Lost one** takes a piece out of stock without placing it. If you place more than the stock says, the stock stays at 0 and the app asks you to count the part.
 
-The app matches the iBOM file to the project by reference, such as `C1`. Parts of the project that aren't in the file go at the end of the bottom session. Parts in the file that aren't in the project are left out.
+The app matches the iBOM file to the project by reference, such as `C1`. For parts of the project that aren't in the file, such as a cable or a box, you choose the phase. A phase without parts, such as cleaning, is something you mark as done on each board. Parts in the file that aren't in the project are left out.
 
 The dashboard keeps the parts that open runs still need out of what you can build.
 

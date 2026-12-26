@@ -19,7 +19,7 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
     {
         var (part, project, run) = await StartAsync(stock: 10, boards: 2);
         var (top, bottom) = (run.Steps[0], run.Steps[1]);
-        Assert.Contains("\"session\":\"Top\"", await RawAsync(run.Id));
+        Assert.Contains("\"kind\":\"Top\"", await RawAsync(run.Id));
         Assert.Equal(
             0,
             (await GetAsync<ProjectDto>($"/api/projects/{project.Id}")).PlannedQuantity
@@ -29,6 +29,17 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
         run = await SendAsync(HttpMethod.Post, run.Id, "place", Placements((top, 1), (bottom, 1)));
         Assert.Equal([1], run.Steps[0].PlacedOn);
         Assert.Equal(7, run.Steps[0].Part!.QuantityInStock);
+        Assert.Equal((2, 0, 0), await CountsAsync(run.Id));
+        foreach (var phase in new[] { run.Phases[1], run.Phases[3] })
+        {
+            run = await SendAsync(
+                HttpMethod.Put,
+                run.Id,
+                $"phases/{phase.Id}/boards/1",
+                new CheckInput(true)
+            );
+        }
+
         Assert.Equal((2, 1, 0), await CountsAsync(run.Id));
 
         run = await SendAsync(HttpMethod.Post, run.Id, "unplace", Placements((bottom, 1)));
@@ -42,10 +53,12 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
         run = await SendAsync(
             HttpMethod.Put,
             run.Id,
-            "boards/2",
-            new BoardStatusInput(BoardStatus.SetAside)
+            $"phases/{run.Phases[1].Id}/boards/2",
+            new CheckInput(false)
         );
-        Assert.Equal(BoardStatus.SetAside, run.Boards[1].Status);
+        Assert.Equal([new(1, true), new(2, false)], run.Phases[1].Checks);
+        Assert.True(run.Boards[1].IsSetAside);
+        Assert.Equal((2, 0, 1), await CountsAsync(run.Id));
         var refused = await _client.PostAsJsonAsync(
             $"/api/assembly-runs/{run.Id}/place",
             Placements((top, 2)),
@@ -120,8 +133,8 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
         run = await SendAsync(
             HttpMethod.Put,
             run.Id,
-            "boards/2",
-            new BoardStatusInput(BoardStatus.SetAside)
+            $"phases/{run.Phases[1].Id}/boards/2",
+            new CheckInput(false)
         );
         Assert.Equal([new(0.6m, "EUR")], run.ExpectedCost.Totals);
         Assert.Equal((true, 1), (listed.Cost.IsEstimated, listed.Cost.WithoutPrice));
@@ -144,17 +157,14 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
             run.Id,
             "order",
             new MountOrderInput([
-                new(run.Steps[1].Id, AssemblySession.Top),
-                new(run.Steps[0].Id, AssemblySession.Bottom),
+                new(run.Steps[1].Id, run.Phases[0].Id),
+                new(run.Steps[0].Id, run.Phases[2].Id),
             ])
         );
 
         var saved = await GetAsync<AssemblyRunDto>($"/api/assembly-runs/{run.Id}");
         Assert.Equal(["C3", "C1, C2"], saved.Steps.Select(s => s.References));
-        Assert.Equal(
-            [AssemblySession.Top, AssemblySession.Bottom],
-            saved.Steps.Select(s => s.Session)
-        );
+        Assert.Equal([run.Phases[0].Id, run.Phases[2].Id], saved.Steps.Select(s => s.PhaseId));
     }
 
     [Fact]
@@ -268,18 +278,25 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
             {
                 ProjectId = project.Id,
                 Boards = boards,
+                Phases =
+                [
+                    new("Top side", PhaseKind.Top),
+                    new("Test", PhaseKind.Test),
+                    new("Bottom side", PhaseKind.Bottom),
+                    new("Package", PhaseKind.Other),
+                ],
                 Steps =
                 [
                     new()
                     {
-                        Session = AssemblySession.Top,
+                        Phase = 0,
                         PartId = part.Id,
                         References = "C1, C2",
                         Quantity = 2,
                     },
                     new()
                     {
-                        Session = AssemblySession.Bottom,
+                        Phase = 2,
                         PartId = part.Id,
                         References = "C3",
                         Quantity = 1,

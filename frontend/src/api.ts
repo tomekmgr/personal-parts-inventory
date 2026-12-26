@@ -272,14 +272,24 @@ export interface Dashboard {
   similar: { missing: Substitute; similar: Substitute }[]
 }
 
-/** The bottom session comes after testing. It can hold parts that go in from the top but are soldered last. */
-export type Session = 'Top' | 'Bottom'
-export type BoardStatus = 'Untested' | 'Works' | 'SetAside'
+/** The sides mount parts and show the board. A test has no steps. Other work can have them, such as packaging. */
+export type PhaseKind = 'Top' | 'Bottom' | 'Test' | 'Other'
 
-/** All pieces of one part that go on a board in the same session. */
+/** One part of the work on every board of a run. */
+export interface Phase {
+  id: string
+  name: string
+  kind: PhaseKind
+  /** The boards that were tested, or on which the work is marked as done. */
+  checks: { board: number; passed: boolean }[]
+}
+
+export type PhaseInput = Pick<Phase, 'name' | 'kind'>
+
+/** All pieces of one part that go on a board in the same phase. */
 export interface AssemblyStep {
   id: string
-  session: Session
+  phaseId: string
   name: string
   references: string | null
   value: string | null
@@ -307,7 +317,9 @@ export interface AssemblyRun {
   projectId: string
   projectName: string
   createdAt: string
-  boards: { number: number; status: BoardStatus; cost: Cost }[]
+  boards: { number: number; /** It failed a test, and gets no more parts. */ isSetAside: boolean; cost: Cost }[]
+  /** In their order. */
+  phases: Phase[]
   /** In mount order. */
   steps: AssemblyStep[]
   /** What was placed so far, also on boards that were set aside. */
@@ -322,7 +334,7 @@ export interface AssemblyRunSummary {
   projectName: string
   createdAt: string
   boards: number
-  /** How many boards have every step done. */
+  /** How many boards have every phase done. */
   finished: number
   setAside: number
   cost: Cost
@@ -330,7 +342,9 @@ export interface AssemblyRunSummary {
   expectedCost: Cost
 }
 
-export type AssemblyStepInput = Pick<AssemblyStep, 'session' | 'references' | 'value' | 'quantity'> & {
+export type AssemblyStepInput = Pick<AssemblyStep, 'references' | 'value' | 'quantity'> & {
+  /** The index of its phase. */
+  phase: number
   partId: string | null
 }
 
@@ -470,19 +484,20 @@ export const getDashboard = () => request<Dashboard>('/api/dashboard')
 const runPath = (id: string) => `/api/assembly-runs/${encodeURIComponent(id)}`
 export const listRuns = () => request<AssemblyRunSummary[]>('/api/assembly-runs')
 export const getRun = (id: string) => request<AssemblyRun>(runPath(id))
-export const startRun = (projectId: string, boards: number, steps: AssemblyStepInput[]) =>
-  request<AssemblyRun>('/api/assembly-runs', send('POST', { projectId, boards, steps }))
+export const startRun = (projectId: string, boards: number, phases: PhaseInput[], steps: AssemblyStepInput[]) =>
+  request<AssemblyRun>('/api/assembly-runs', send('POST', { projectId, boards, phases, steps }))
 export const placeParts = (id: string, placements: Placement[]) =>
   request<AssemblyRun>(`${runPath(id)}/place`, send('POST', { placements }))
 export const unplaceParts = (id: string, placements: Placement[]) =>
   request<AssemblyRun>(`${runPath(id)}/unplace`, send('POST', { placements }))
-export const arrangeSteps = (id: string, steps: Pick<AssemblyStep, 'id' | 'session'>[]) =>
+export const arrangeSteps = (id: string, steps: Pick<AssemblyStep, 'id' | 'phaseId'>[]) =>
   request<AssemblyRun>(`${runPath(id)}/order`, send('PUT', { steps }))
 /** Uses a substitute for the boards on which the step is still open. */
 export const usePart = (id: string, stepId: string, partId: string) =>
   request<AssemblyRun>(`${runPath(id)}/steps/${encodeURIComponent(stepId)}/part`, send('PUT', { partId }))
-export const markBoard = (id: string, board: number, status: BoardStatus) =>
-  request<AssemblyRun>(`${runPath(id)}/boards/${board}`, send('PUT', { status }))
+/** Saves how a test went, or that other work is done. A failed test sets the board aside. Null removes the result. */
+export const checkBoard = (id: string, phaseId: string, board: number, passed: boolean | null) =>
+  request<AssemblyRun>(`${runPath(id)}/phases/${encodeURIComponent(phaseId)}/boards/${board}`, send('PUT', { passed }))
 /** Null if the run has no picture of its board. The format is up to the app, so the server doesn't check it. */
 export const getDrawing = async (id: string) => {
   const { data } = await request<{ data: string | null }>(`${runPath(id)}/drawing`)

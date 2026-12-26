@@ -18,7 +18,10 @@ test('builds boards from an iBOM file and takes the parts out of stock', async (
   ).json()
   const project = await (
     await page.request.post('/api/projects', {
-      data: { name: `Assembly board ${id}`, lines: [{ quantity: 3, references: 'C1,C2,C3', partId: part.id }] },
+      data: { name: `Assembly board ${id}`, lines: [
+        { quantity: 3, references: 'C1,C2,C3', partId: part.id },
+        { quantity: 1, value: 'Box' },
+      ] },
     })
   ).json()
   const stock = async () => (await (await page.request.get(`/api/parts/${part.id}`)).json()).quantityInStock
@@ -31,6 +34,8 @@ test('builds boards from an iBOM file and takes the parts out of stock', async (
     mimeType: 'text/html',
     buffer: Buffer.from(`<script>\nvar pcbdata = ${JSON.stringify(board)}\n</script>`),
   })
+  await page.getByRole('group', { name: 'Add a phase' }).getByRole('button', { name: 'Packaging' }).click()
+  await expect(page.getByLabel('1 × Box')).toHaveValue(/^new/)
   await page.getByRole('button', { name: 'Start run' }).click()
 
   await expect(page.getByRole('heading', { name: `2 × ${part.name}` })).toBeVisible()
@@ -38,25 +43,34 @@ test('builds boards from an iBOM file and takes the parts out of stock', async (
   await page.keyboard.press('Space')
   await expect(page.getByText('Board 2', { exact: true })).toBeVisible()
   await page.keyboard.press('Space')
-  await expect(page.getByText('The top side is done on every board.')).toBeVisible()
+  await expect(page.getByText('Top side is done on every board.')).toBeVisible()
   expect(await stock()).toBe(6)
 
   await page.getByRole('button', { name: /^Test/ }).click()
   await page.getByRole('button', { name: 'Set aside' }).first().click()
   await page.getByRole('button', { name: /^Bottom side/ }).click()
   await page.getByRole('button', { name: 'Placed (Space)' }).click()
-  await expect(page.getByText('The bottom side is done on every board.')).toBeVisible()
+  await expect(page.getByText('Bottom side is done on every board.')).toBeVisible()
   expect(await stock()).toBe(5)
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(page.getByRole('button', { name: 'Placed (Space)' })).toBeVisible()
   expect(await stock()).toBe(6)
 
+  // The last phase packs the board, which finishes it.
+  await page.getByRole('button', { name: 'Placed (Space)' }).click()
+  await page.getByRole('button', { name: /^Test/ }).click()
+  await page.getByRole('button', { name: 'Works' }).last().click()
+  await page.getByRole('button', { name: /^Packaging/ }).click()
+  await expect(page.getByRole('heading', { name: '1 × Box' })).toBeVisible()
+  await page.getByRole('button', { name: 'Placed (Space)' }).click()
+  await expect(page.getByText('Packaging is done on every board.')).toBeVisible()
+
   // The run is still there later.
   await page.getByRole('button', { name: 'Save and close' }).click()
   await expect(page.getByText(`${project.name} is saved.`)).toBeVisible()
   const row = page.getByRole('row').filter({ hasText: project.name })
-  await expect(row).toContainText('0 of 2 finished, 1 set aside')
-  await expect(row).toContainText('1.00 EUR')
+  await expect(row).toContainText('1 of 2 finished, 1 set aside')
+  await expect(row).toContainText('1.25 EUR')
 
   await page.request.delete(`/api/projects/${project.id}`)
   await page.request.delete(`/api/parts/${part.id}`)
@@ -68,7 +82,7 @@ test('changes the mount order by dragging', async ({ page }) => {
   const project = await (await page.request.post('/api/projects', { data: { name, lines } })).json()
   const run = await (
     await page.request.post('/api/assembly-runs', {
-      data: { projectId: project.id, boards: 1, steps: lines.map((line) => ({ ...line, session: 'Top' })) },
+      data: { projectId: project.id, boards: 1, phases: [{ name: 'Top side', kind: 'Top' }], steps: lines.map((line) => ({ ...line, phase: 0 })) },
     })
   ).json()
   const rows = page.locator('.steps li')
@@ -97,7 +111,7 @@ test('fits a run in the window of a laptop', async ({ page }) => {
   const project = await (await page.request.post('/api/projects', { data: { name, lines } })).json()
   const run = await (
     await page.request.post('/api/assembly-runs', {
-      data: { projectId: project.id, boards: 5, steps: lines.map((line) => ({ ...line, session: 'Top' })) },
+      data: { projectId: project.id, boards: 5, phases: [{ name: 'Top side', kind: 'Top' }], steps: lines.map((line) => ({ ...line, phase: 0 })) },
     })
   ).json()
 

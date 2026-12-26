@@ -4,6 +4,7 @@ using Ppi.Domain;
 
 namespace Ppi.Application.Assembly;
 
+/// <param name="Phases">In their order.</param>
 /// <param name="Steps">In mount order.</param>
 /// <param name="Cost">What the parts cost that were placed so far, also on boards that were set aside.</param>
 /// <param name="ExpectedCost">The same, plus today's cost of the parts that the run still has to place.</param>
@@ -13,6 +14,7 @@ public sealed record AssemblyRunDto(
     string ProjectName,
     DateTimeOffset CreatedAt,
     IReadOnlyList<AssemblyBoardDto> Boards,
+    IReadOnlyList<AssemblyPhaseDto> Phases,
     IReadOnlyList<AssemblyStepDto> Steps,
     CostDto Cost,
     CostDto ExpectedCost
@@ -29,8 +31,22 @@ public sealed record AssemblyRunDto(
                     .Boards.OrderBy(b => b.Number)
                     .Select(b => new AssemblyBoardDto(
                         b.Number,
-                        b.Status,
+                        run.IsSetAside(b.Number),
                         CostDto.From(run.PlacedPieces(b.Number))
+                    )),
+            ],
+            [
+                .. run
+                    .Phases.OrderBy(p => p.Position)
+                    .Select(p => new AssemblyPhaseDto(
+                        p.Id,
+                        p.Name,
+                        p.Kind,
+                        [
+                            .. p
+                                .Checks.OrderBy(c => c.Board)
+                                .Select(c => new AssemblyCheckDto(c.Board, c.Passed)),
+                        ]
                     )),
             ],
             [
@@ -38,7 +54,7 @@ public sealed record AssemblyRunDto(
                     .Steps.OrderBy(s => s.Position)
                     .Select(s => new AssemblyStepDto(
                         s.Id,
-                        s.Session,
+                        s.PhaseId,
                         s.Part?.Name ?? s.Name,
                         s.References,
                         s.Value,
@@ -52,20 +68,26 @@ public sealed record AssemblyRunDto(
         );
 }
 
+/// <param name="IsSetAside">Whether the board failed a test. It gets no more parts.</param>
 /// <param name="Cost">What the parts cost that were placed on the board so far.</param>
-public sealed record AssemblyBoardDto(
-    int Number,
-    [property: JsonConverter(typeof(JsonStringEnumConverter<BoardStatus>))] BoardStatus Status,
-    CostDto Cost
+public sealed record AssemblyBoardDto(int Number, bool IsSetAside, CostDto Cost);
+
+/// <param name="Checks">The boards that were tested, or on which the work is marked as done.</param>
+public sealed record AssemblyPhaseDto(
+    Guid Id,
+    string Name,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<PhaseKind>))] PhaseKind Kind,
+    IReadOnlyList<AssemblyCheckDto> Checks
 );
+
+public sealed record AssemblyCheckDto(int Board, bool Passed);
 
 /// <param name="Quantity">How many pieces go on each board.</param>
 /// <param name="Part">The part from the inventory, or null if there is none to count.</param>
 /// <param name="PlacedOn">The numbers of the boards on which the step is done.</param>
 public sealed record AssemblyStepDto(
     Guid Id,
-    [property: JsonConverter(typeof(JsonStringEnumConverter<AssemblySession>))]
-        AssemblySession Session,
+    Guid PhaseId,
     string Name,
     string? References,
     string? Value,
@@ -96,7 +118,7 @@ public sealed record AssemblyPartDto(
         );
 }
 
-/// <param name="Finished">How many boards have every step done.</param>
+/// <param name="Finished">How many boards have every phase done.</param>
 /// <param name="SetAside">How many boards were set aside.</param>
 /// <param name="Cost">What the parts cost that were placed so far, also on boards that were set aside.</param>
 /// <param name="ExpectedCost">The same, plus today's cost of the parts that the run still has to place.</param>
@@ -119,10 +141,8 @@ public sealed record AssemblyRunSummaryDto(
             run.Project.Name,
             run.CreatedAt,
             run.Boards.Count,
-            run.Boards.Count(b =>
-                b.Status != BoardStatus.SetAside && run.Steps.All(s => s.IsPlacedOn(b.Number))
-            ),
-            run.Boards.Count(b => b.Status == BoardStatus.SetAside),
+            run.Boards.Count(b => run.IsFinished(b.Number)),
+            run.Boards.Count(b => run.IsSetAside(b.Number)),
             CostDto.From(run.PlacedPieces()),
             CostDto.From(run.AllPieces())
         );

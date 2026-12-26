@@ -4,9 +4,9 @@ import { useRouter } from 'vue-router'
 import {
   adjustStock,
   arrangeSteps,
+  checkBoard,
   getDrawing,
   getRun,
-  markBoard,
   messagesOf,
   placeParts,
   saveDrawing,
@@ -14,9 +14,8 @@ import {
   usePart,
   type AssemblyRun,
   type AssemblyStep,
-  type BoardStatus,
+  type Phase,
   type Placement,
-  type Session,
   type Substitute,
 } from '../api'
 import { boardCostText, costText } from '../cost'
@@ -32,7 +31,7 @@ const router = useRouter()
 
 const run = ref<AssemblyRun | null>(null)
 const errors = ref<string[]>([])
-const stage = ref<Session | 'Test'>('Top')
+const phaseId = ref('')
 const board = ref(1)
 const stepId = ref('')
 /** Null if the run has none, undefined while it loads. */
@@ -44,9 +43,10 @@ watch(walk, (value) => localStorage.setItem('assembly-walk', value))
 const undos = ref<(() => Promise<void>)[]>([])
 const placeButton = ref<HTMLButtonElement>()
 
-const session = computed<Session>(() => (stage.value === 'Test' ? 'Top' : stage.value))
-const stepsIn = (which: Session) => run.value?.steps.filter((step) => step.session === which) ?? []
-const steps = computed(() => stepsIn(session.value))
+const phases = computed(() => run.value?.phases ?? [])
+const phase = computed(() => phases.value.find((item) => item.id === phaseId.value) ?? phases.value[0])
+const stepsIn = (which: Phase | undefined) => run.value?.steps.filter((step) => step.phaseId === which?.id) ?? []
+const steps = computed(() => stepsIn(phase.value))
 const step = computed(() => steps.value.find((item) => item.id === stepId.value) ?? steps.value[0])
 const details = computed(() =>
   [step.value?.part?.manufacturerPartNumber, step.value?.value, step.value?.part?.package, step.value?.part?.location].filter(Boolean).join(', '),
@@ -56,18 +56,33 @@ const placedReferences = computed(
   () => run.value?.steps.filter((item) => isDone(item)).flatMap((item) => listReferences(item.references)) ?? [],
 )
 /** The boards that still get parts. */
-const active = computed(() => run.value?.boards.filter((b) => b.status !== 'SetAside').map((b) => b.number) ?? [])
+const active = computed(() => run.value?.boards.filter((b) => !b.isSetAside).map((b) => b.number) ?? [])
 const isDone = (item: AssemblyStep, number = board.value) => item.placedOn.includes(number)
-const openSteps = (number: number, which = session.value) => stepsIn(which).filter((item) => !isDone(item, number))
-const boardsDone = (which: Session) => active.value.filter((number) => !openSteps(number, which).length).length
-const finished = computed(() => boardsDone(session.value) === active.value.length)
+const openSteps = (number: number, which = phase.value) => stepsIn(which).filter((item) => !isDone(item, number))
+const resultOf = (which: Phase | undefined, number: number) => which?.checks.find((check) => check.board === number)?.passed
+/** Whether the user marks each board: as tested, or as done if there is nothing to place. */
+const isChecked = (which: Phase | undefined) => which?.kind === 'Test' || (which?.kind === 'Other' && !stepsIn(which).length)
+const isPhaseDone = (which: Phase | undefined, number: number) =>
+  isChecked(which) ? resultOf(which, number) === true : !openSteps(number, which).length
+const boardsDone = (which: Phase | undefined) => active.value.filter((number) => isPhaseDone(which, number)).length
+const finished = computed(() => boardsDone(phase.value) === active.value.length)
+
+/** The board is shown where it helps: on its sides, and where a step has parts that are on it. */
+const showsBoard = computed(
+  () =>
+    phase.value?.kind !== 'Other' ||
+    (!!drawing.value &&
+      steps.value.some((item) =>
+        listReferences(item.references).some((name) => drawing.value!.parts.some((part) => part.reference === name)),
+      )),
+)
 
 /** What the user can take for the current step instead. */
 const substitutes = computed(() =>
   step.value && !isDone(step.value) ? (step.value.part?.substitutes.filter((part) => part.quantityInStock > 0) ?? []) : [],
 )
 
-/** Parts that this session needs more of than there are. */
+/** Parts that this phase needs more of than there are. */
 const shortages = computed(() => {
   const needs = new Map<string, { name: string; needed: number; inStock: number; substitutes: Substitute[] }>()
   for (const { part, name, quantity, placedOn } of steps.value) {
@@ -83,17 +98,18 @@ const toCount = computed(() => {
   return [...new Map(parts)]
 })
 
-const stages = computed(() => [
-  { id: 'Top' as const, name: 'Top side', progress: `${boardsDone('Top')} of ${active.value.length} done` },
-  {
-    id: 'Test' as const,
-    name: 'Test',
-    progress: `${run.value?.boards.filter((b) => b.status !== 'Untested').length} of ${run.value?.boards.length} checked`,
-  },
-  { id: 'Bottom' as const, name: 'Bottom side', progress: `${boardsDone('Bottom')} of ${active.value.length} done` },
-])
+/** What a board still misses from the phases before the open one. */
+function openBefore(number: number) {
+  const missing = phases.value.slice(0, phases.value.indexOf(phase.value!)).filter((item) => !isPhaseDone(item, number))
+  return missing.length ? `Not done yet: ${missing.map((item) => item.name).join(', ')}` : 'Everything before this is done'
+}
 
-const allPlaced = computed(() => boardsDone('Top') === active.value.length && boardsDone('Bottom') === active.value.length)
+const progressOf = (which: Phase) =>
+  which.kind === 'Test'
+    ? `${which.checks.length} of ${run.value?.boards.length} checked`
+    : `${boardsDone(which)} of ${active.value.length} done`
+
+const allPlaced = computed(() => phases.value.every((which) => active.value.every((number) => !openSteps(number, which).length)))
 const boardCost = computed(() => {
   if (!run.value) return ''
   const { boards, expectedCost } = run.value
@@ -175,12 +191,12 @@ async function close() {
 
 /** Makes a change, and remembers how to take it back. */
 async function change(action: () => Promise<AssemblyRun>, takeBack: () => Promise<AssemblyRun>) {
-  const before = { stage: stage.value, board: board.value, stepId: stepId.value }
+  const before = { phaseId: phaseId.value, board: board.value, stepId: stepId.value }
   run.value = await action()
   undos.value.push(async () => {
     run.value = await takeBack()
     // Shows what came back.
-    stage.value = before.stage
+    phaseId.value = before.phaseId
     board.value = before.board
     stepId.value = before.stepId
   })
@@ -235,19 +251,22 @@ const swapPart = (partId: string) =>
     )
   })
 
-const mark = (number: number, status: BoardStatus) =>
-  enqueue(async () => {
-    const before = run.value!.boards.find((b) => b.number === number)!.status
+/** Saves the result of the open phase for a board. The same result again removes it. */
+function mark(number: number, passed: boolean) {
+  const { id } = phase.value!
+  return enqueue(async () => {
+    const before = resultOf(phases.value.find((item) => item.id === id), number) ?? null
     await change(
-      () => markBoard(props.id, number, status),
-      () => markBoard(props.id, number, before),
+      () => checkBoard(props.id, id, number, before === passed ? null : passed),
+      () => checkBoard(props.id, id, number, before),
     )
-    // The next session can already be open, on the board that was just set aside.
+    // The next phase can already be open, on the board that was just set aside.
     if (!active.value.includes(board.value)) selectOpen()
   })
+}
 
 function arrange(rearranged: AssemblyStep[]) {
-  const pick = (items: AssemblyStep[]) => items.map(({ id, session }) => ({ id, session }))
+  const pick = (items: AssemblyStep[]) => items.map(({ id, phaseId }) => ({ id, phaseId }))
   const before = pick(run.value!.steps)
   return change(
     () => arrangeSteps(props.id, pick(rearranged)),
@@ -259,13 +278,13 @@ const moveUp = (id: string) =>
   enqueue(async () => {
     const all = [...run.value!.steps]
     const index = all.findIndex((item) => item.id === id)
-    const above = all.slice(0, index).filter((item) => item.session === all[index]!.session).at(-1)
+    const above = all.slice(0, index).filter((item) => item.phaseId === all[index]!.phaseId).at(-1)
     if (!above) return
     ;[all[all.indexOf(above)], all[index]] = [all[index]!, above]
     await arrange(all)
   })
 
-/** Puts the steps of the open session in a new order. The other session keeps its own. */
+/** Puts the steps of the open phase in a new order. The others keep their own. */
 const reorder = (ids: string[]) =>
   enqueue(async () => {
     const all = run.value!.steps
@@ -274,14 +293,24 @@ const reorder = (ids: string[]) =>
   })
 const { list, ordered, draggedId, press } = useDragOrder(() => steps.value, reorder)
 
-/** Moves a step to the end of the other session. */
-const switchSession = (id: string) =>
+/** The other phases that a step can be in. */
+const otherPhases = computed(() => phases.value.filter((item) => item.kind !== 'Test' && item !== phase.value))
+
+/** Moves a step to the end of another phase. */
+const moveTo = (id: string, target: string) =>
   enqueue(async () => {
     const moved = run.value!.steps.find((item) => item.id === id)!
-    const session = moved.session === 'Top' ? 'Bottom' : 'Top'
-    await arrange([...run.value!.steps.filter((item) => item !== moved), { ...moved, session }])
+    await arrange([...run.value!.steps.filter((item) => item !== moved), { ...moved, phaseId: target }])
     selectOpen()
   })
+
+function chooseMove(id: string, event: Event) {
+  const select = event.target as HTMLSelectElement
+  const target = select.value
+  // Shows the arrows again if the step stays, because the server refused.
+  select.value = ''
+  void moveTo(id, target)
+}
 
 const undo = () =>
   enqueue(async () => {
@@ -342,15 +371,15 @@ function selectBoard(number: number) {
   if (step.value && isDone(step.value)) stepId.value = openSteps(number)[0]?.id ?? stepId.value
 }
 
-function selectStage(id: Session | 'Test') {
-  stage.value = id
+function selectPhase(id: string) {
+  phaseId.value = id
   selectOpen()
 }
 
 function onKey(event: KeyboardEvent) {
   const target = event.target as HTMLElement
   // Buttons, links and fields use Space themselves.
-  if (event.key !== ' ' || event.repeat || stage.value === 'Test' || target.closest('button, a, input, select')) return
+  if (event.key !== ' ' || event.repeat || !steps.value.length || target.closest('button, a, input, select')) return
   event.preventDefault()
   void place()
 }
@@ -359,7 +388,7 @@ async function load() {
   await enqueue(async () => {
     run.value = await getRun(props.id)
     // Goes on where the user stopped.
-    if (finished.value && run.value.boards.some((b) => b.status !== 'Untested')) stage.value = 'Bottom'
+    phaseId.value = (phases.value.find((item) => boardsDone(item) < active.value.length) ?? phases.value.at(-1))?.id ?? ''
     selectOpen()
   })
   if (!run.value) return
@@ -373,7 +402,7 @@ async function load() {
 /** Shows the current step and board where their lists scroll by themselves. The page stays where it is. */
 const boardList = ref<HTMLElement>()
 watch(
-  [() => step.value?.id, board, stage],
+  [() => step.value?.id, board, phaseId],
   () => {
     for (const [box, current] of [
       [list.value, '.selected'],
@@ -433,31 +462,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         {{ run.expectedCost.withoutPrice === 1 ? "it isn't" : "they aren't" }} counted.
       </span>
     </p>
-    <div class="run">
+    <div class="run" :class="{ plain: !isChecked(phase) && !showsBoard }">
       <div class="choose">
-        <div class="choices stages" role="group" aria-label="Session">
+        <div class="choices stages" role="group" aria-label="Phase">
           <button
-            v-for="item in stages"
+            v-for="item in phases"
             :key="item.id"
             type="button"
-            :aria-pressed="item.id === stage"
-            @click="selectStage(item.id)"
+            :aria-pressed="item === phase"
+            @click="selectPhase(item.id)"
           >
-            {{ item.name }} <span class="muted">{{ item.progress }}</span>
+            {{ item.name }} <span class="muted">{{ progressOf(item) }}</span>
           </button>
         </div>
-        <div v-if="stage !== 'Test'" ref="boardList" class="choices boards" role="group" aria-label="Board">
+        <div v-if="!isChecked(phase)" ref="boardList" class="choices boards" role="group" aria-label="Board">
           <button
-            v-for="{ number, status } in run.boards"
+            v-for="{ number, isSetAside } in run.boards"
             :key="number"
             type="button"
             :aria-pressed="number === board"
-            :disabled="status === 'SetAside'"
+            :disabled="isSetAside"
             @click="selectBoard(number)"
           >
             Board {{ number }}
             <span class="muted">{{
-              status === 'SetAside'
+              isSetAside
                 ? 'Set aside'
                 : openSteps(number).length
                   ? `${steps.length - openSteps(number).length} of ${steps.length} steps`
@@ -467,21 +496,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </div>
       </div>
 
-      <ul v-if="stage === 'Test'" class="tests">
-        <li v-for="{ number, status, cost } in run.boards" :key="number">
+      <ul v-if="isChecked(phase)" class="tests">
+        <li v-for="{ number, isSetAside, cost } in run.boards" :key="number">
           <span>
             <strong>Board {{ number }}</strong
-            >{{ status === 'Works' ? ', works' : status === 'SetAside' ? ', set aside' : '' }}
+            >{{ isSetAside ? ', set aside' : resultOf(phase, number) ? (phase?.kind === 'Test' ? ', works' : ', done') : '' }}
             <span class="muted">
-              {{ openSteps(number, 'Top').length ? `${openSteps(number, 'Top').length} top side steps open` : 'Top side done' }}<template
-                v-if="cost.totals.length"
-                >, parts {{ costText(cost) }}</template
-              >
+              {{ openBefore(number) }}<template v-if="cost.totals.length">, parts {{ costText(cost) }}</template>
             </span>
           </span>
           <span class="buttons">
-            <button type="button" :aria-pressed="status === 'Works'" @click="mark(number, 'Works')">Works</button>
-            <button type="button" :aria-pressed="status === 'SetAside'" @click="mark(number, 'SetAside')">
+            <button
+              type="button"
+              :aria-pressed="resultOf(phase, number) === true"
+              :disabled="isSetAside && resultOf(phase, number) !== false"
+              @click="mark(number, true)"
+            >
+              {{ phase?.kind === 'Test' ? 'Works' : 'Done' }}
+            </button>
+            <button
+              v-if="phase?.kind === 'Test'"
+              type="button"
+              :aria-pressed="resultOf(phase, number) === false"
+              :disabled="isSetAside && resultOf(phase, number) !== false"
+              @click="mark(number, false)"
+            >
               Set aside
             </button>
           </span>
@@ -492,7 +531,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <div class="bench">
           <div v-if="shortages.length" class="errors">
             <p v-for="[partId, { name, needed, inStock, substitutes: others }] in shortages" :key="partId">
-              Not enough {{ name }} for this session: {{ needed }} needed, {{ inStock }} in stock.
+              Not enough {{ name }} for this phase: {{ needed }} needed, {{ inStock }} in stock.
               <template v-if="others.length">
                 You can choose a substitute in its step: {{ others.map((s) => `${numberOf(s)}, ${s.quantityInStock} in stock`).join('; ') }}.
               </template>
@@ -504,17 +543,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               >{{ index ? ', ' : '' }}<RouterLink :to="`/parts/${partId}`">{{ name }}</RouterLink></template
             >.
           </p>
-          <p v-if="!steps.length" class="empty">This session has no steps.</p>
+          <p v-if="!steps.length" class="empty">This phase has no parts to place.</p>
           <template v-else>
             <BoardView
-              v-if="drawing"
+              v-if="drawing && showsBoard"
               :drawing="drawing"
               :selected="selectedReferences"
               :placed="placedReferences"
-              :fallback="session"
+              :fallback="phase?.kind === 'Bottom' ? 'Bottom' : 'Top'"
               @select="selectReference"
             />
-            <div v-else-if="drawing === null" class="notice">
+            <div v-else-if="drawing === null && showsBoard" class="notice">
               <label for="ibom">Choose the iBOM file to see the board here</label>
               <input id="ibom" type="file" accept=".html,.htm" @change="addDrawing" />
             </div>
@@ -539,7 +578,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               </li>
             </ul>
             <p v-if="finished">
-              <strong>{{ stage === 'Top' ? 'The top side is done on every board.' : 'The bottom side is done on every board.' }}</strong>
+              <strong>{{ phase?.name }} is done on every board.</strong>
             </p>
             <div class="buttons">
               <button v-if="isDone(step)" type="button" @click="unplace">Not placed</button>
@@ -577,14 +616,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   <span class="muted">{{ item.references ?? item.value }}</span>
                 </button>
                 <button type="button" :aria-label="`Move ${item.name} up`" :disabled="!index" @click="moveUp(item.id)">↑</button>
-                <button
-                  type="button"
-                  :aria-label="`Move ${item.name} to the ${session === 'Top' ? 'bottom' : 'top'} side`"
-                  :title="`Move to the ${session === 'Top' ? 'bottom' : 'top'} side`"
-                  @click="switchSession(item.id)"
+                <select
+                  v-if="otherPhases.length"
+                  value=""
+                  :aria-label="`Move ${item.name} to another phase`"
+                  title="Move to another phase"
+                  @change="chooseMove(item.id, $event)"
                 >
-                  ⇄
-                </button>
+                  <option value="" hidden>⇄</option>
+                  <option v-for="other in otherPhases" :key="other.id" :value="other.id">Move to {{ other.name }}</option>
+                </select>
               </li>
             </ol>
             <button type="button" :disabled="!openSteps(board).length || !active.includes(board)" @click="placeRest">
