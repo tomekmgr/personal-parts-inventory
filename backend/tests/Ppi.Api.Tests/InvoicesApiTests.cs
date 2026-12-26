@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Ppi.Application.Invoices;
 using Ppi.Application.Parts;
 using Ppi.Application.Scan;
+using Ppi.Application.Spending;
 
 namespace Ppi.Api.Tests;
 
@@ -84,6 +85,70 @@ public sealed class InvoicesApiTests(ApiFixture api) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Counts_items_and_delivery_as_spending_on_the_date_of_the_invoice()
+    {
+        DateOnly issued = new(2021, 6, 29);
+        InvoiceItemToAdd item = new(NamedItem, null, null, 60, null, 0.5m, "PLN", issued, 100);
+        InvoiceCost delivery = new(
+            $"INV-{_number}",
+            "9",
+            $"Delivery {_number}",
+            17.1m,
+            "PLN",
+            issued
+        );
+        var part = Assert.Single(await ImportWithCostsAsync([item], [delivery]));
+
+        Assert.Equal(60, part.QuantityInStock);
+        Assert.Equal([17.1m, 50m], (await SpentAsync(2021)).Select(e => e.Amount).Order());
+        var read = await ReadWithCostsAsync(
+            [Item()],
+            [delivery, delivery with { ItemNumber = "10" }]
+        );
+        Assert.Equal((true, issued), (read.Items[0].AddedBefore, read.Items[0].BoughtOn));
+        Assert.Equal([true, false], read.CostsAddedBefore);
+        Assert.Equal(
+            HttpStatusCode.Conflict,
+            (await SendWithCostsAsync([], [delivery])).StatusCode
+        );
+
+        // After the part is deleted, its item can be imported again. The money counts only once.
+        await _client.DeleteAsync($"/api/parts/{part.Id}", Cancel);
+        Assert.Equal(2, (await SpentAsync(2021)).Count);
+        await ImportWithCostsAsync([item], []);
+        Assert.Equal([17.1m, 50m], (await SpentAsync(2021)).Select(e => e.Amount).Order());
+    }
+
+    [Fact]
+    public async Task Gives_imported_items_the_date_of_their_invoice()
+    {
+        await ImportAsync(new InvoiceItemToAdd(NamedItem, null, null, 100, null, 0.02m, "PLN"));
+
+        var response = await _client.PutAsJsonAsync(
+            "/api/invoices/dates",
+            new DateInvoicePurchasesCommand([
+                new($"INV-{_number}", "1", new(2020, 2, 3)),
+                new($"INV-{_number}", "2", new(2020, 2, 3)),
+            ]),
+            Cancel
+        );
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(new DateOnly(2020, 2, 3), (await ReadAsync(Item())).Items[0].BoughtOn);
+        Assert.Equal(2m, Assert.Single(await SpentAsync(2020)).Amount);
+    }
+
+    /// <summary>An item whose part can be found by name in the spending.</summary>
+    private InvoiceItem NamedItem => Item() with { Description = $"Resistor {_number}" };
+
+    private async Task<List<SpendingEntryDto>> SpentAsync(int year) =>
+        [
+            .. (
+                await _client.GetFromJsonAsync<SpendingDto>($"/api/spending?year={year}", Cancel)
+            )!.Entries.Where(e => e.Name.Contains(_number)),
+        ];
+
+    [Fact]
     public async Task Knows_the_bags_that_were_scanned()
     {
         await ScanAsync(false, 60);
@@ -143,11 +208,19 @@ public sealed class InvoicesApiTests(ApiFixture api) : IAsyncLifetime
         Assert.Null((await ReadAsync(Item(1))).Items[0].Existing);
     }
 
-    private async Task<ReadInvoicesDto> ReadAsync(params InvoiceItem[] items)
+    private Task<ReadInvoicesDto> ReadAsync(params InvoiceItem[] items) =>
+        ReadWithCostsAsync(items, []);
+
+    private async Task<ReadInvoicesDto> ReadWithCostsAsync(InvoiceItem[] items, InvoiceCost[] costs)
     {
         var response = await _client.PostAsJsonAsync(
             "/api/invoices/read",
-            new { vendor = "TME", items },
+            new
+            {
+                vendor = "TME",
+                items,
+                costs,
+            },
             Cancel
         );
         response.EnsureSuccessStatusCode();
@@ -155,11 +228,32 @@ public sealed class InvoicesApiTests(ApiFixture api) : IAsyncLifetime
     }
 
     private Task<HttpResponseMessage> SendAsync(params InvoiceItemToAdd[] items) =>
-        _client.PostAsJsonAsync("/api/invoices", new { vendor = "TME", items }, Cancel);
+        SendWithCostsAsync(items, []);
 
-    private async Task<List<PartDto>> ImportAsync(params InvoiceItemToAdd[] items)
+    private Task<HttpResponseMessage> SendWithCostsAsync(
+        InvoiceItemToAdd[] items,
+        InvoiceCost[] costs
+    ) =>
+        _client.PostAsJsonAsync(
+            "/api/invoices",
+            new
+            {
+                vendor = "TME",
+                items,
+                costs,
+            },
+            Cancel
+        );
+
+    private Task<List<PartDto>> ImportAsync(params InvoiceItemToAdd[] items) =>
+        ImportWithCostsAsync(items, []);
+
+    private async Task<List<PartDto>> ImportWithCostsAsync(
+        InvoiceItemToAdd[] items,
+        InvoiceCost[] costs
+    )
     {
-        var response = await SendAsync(items);
+        var response = await SendWithCostsAsync(items, costs);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<List<PartDto>>(Cancel))!;
     }

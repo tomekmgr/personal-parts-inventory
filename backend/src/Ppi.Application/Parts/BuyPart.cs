@@ -6,7 +6,13 @@ using Ppi.Domain.Repositories;
 namespace Ppi.Application.Parts;
 
 /// <param name="UnitPrice">What one piece cost.</param>
-public sealed record PurchaseInput(int? Quantity, decimal? UnitPrice, string? Currency);
+/// <param name="BoughtOn">The day on which the money was spent. Null for today.</param>
+public sealed record PurchaseInput(
+    int? Quantity,
+    decimal? UnitPrice,
+    string? Currency,
+    DateOnly? BoughtOn = null
+);
 
 /// <summary>Adds bought pieces to the stock, and their price to the average cost of the part.</summary>
 public sealed record BuyPartCommand(Guid Id, PurchaseInput Purchase) : ICommand<PartDto>;
@@ -24,8 +30,8 @@ public sealed class BuyPartCommandHandler(
             return PartErrors.NotFound;
         }
 
-        var (quantity, unitPrice, currency) = command.Purchase;
-        var bought = part.Buy(quantity, unitPrice, currency, clock.GetUtcNow());
+        var (quantity, unitPrice, currency, boughtOn) = command.Purchase;
+        var bought = part.Buy(quantity, unitPrice, currency, clock.GetUtcNow(), boughtOn);
         if (bought.IsError)
         {
             return bought.Errors;

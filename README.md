@@ -142,13 +142,21 @@ You need your own free TME API key. [TME explains how to get one](https://develo
 Add what you ordered to the stock, with the prices you paid.
 
 1. On TME's website, set the language to English. Open the list of invoices in your account, and download it as a CSV file. It can hold several invoices.
-2. On the parts list, choose **Import invoices** and select the file. Delivery costs are left out.
+2. On the parts list, choose **Import invoices** and select the file. Delivery costs are added to your [spending](#see-what-you-spend), not to the stock.
 3. Untick what you don't want to add, and change the number of pieces if you already used some. Items that you imported before don't show up again.
 4. The file's prices include VAT. If you chose prices without VAT in **Settings**, the app takes it off with your rate.
 
 Some items start unticked, because their pieces may be in your stock already: you scanned a bag from the same order, or the invoice is older than the part in your inventory. If you scan a bag after you imported its invoice, the app warns you.
 
 New parts get their details from TME, if you saved a TME key in **Settings**. Without a key, they get what the file says.
+
+### See what you spend
+
+The **Spending** page lists all money you spent, by month and year. What you paid for parts is there by itself: from invoices with the date of the invoice, and otherwise with the day on which you added the pieces. Parts without a price that you entered aren't there, because the app doesn't know what you paid.
+
+Add everything else on that page, such as a tool, a roll of tubing or postage. You can also correct the date of any purchase, or remove what you didn't buy. That doesn't change your stock. If you delete a part, what you paid for it stays.
+
+Did you import invoices before the app had this page? Open the same file under **Import invoices** again. The app offers to use the dates of the invoices, and to add the delivery costs that were left out.
 
 ### Create a project from a KiCad BOM
 

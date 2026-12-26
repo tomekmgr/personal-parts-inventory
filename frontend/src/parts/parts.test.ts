@@ -186,7 +186,7 @@ test('adds bought pieces, and shows the new stock and average cost', async () =>
     'GET /api/parts/1': () => json(timer),
     'GET /api/parts/1/purchases': () => json(purchases),
     'POST /api/parts/1/purchases': () => {
-      purchases.push({ id: 'a', quantity: 8, unitPrice: 0.3, currency: 'EUR', addedAt: '2026-01-02T00:00:00Z' })
+      purchases.push({ id: 'a', quantity: 8, unitPrice: 0.3, currency: 'EUR', boughtOn: '2026-01-02' })
       return json({ ...timer, quantityInStock: 20, averageCost: 0.378, costCurrency: 'EUR', costIsEstimated: true })
     },
   })
@@ -196,10 +196,11 @@ test('adds bought pieces, and shows the new stock and average cost', async () =>
   await field('Location').setValue('Drawer 9')
   await field('Pieces').setValue(8)
   await field('Price per piece').setValue('0.3')
+  await page.find('form.purchase input[type=date]').setValue('2026-01-02')
   await page.find('form.purchase').trigger('submit')
   await flushPromises()
 
-  expect(sentBody('POST')).toEqual({ quantity: 8, unitPrice: 0.3, currency: 'EUR' })
+  expect(sentBody('POST')).toEqual({ quantity: 8, unitPrice: 0.3, boughtOn: '2026-01-02', currency: 'EUR' })
   expect(field('Quantity in stock').element.value).toBe('20')
   expect(field('Average cost per piece').element.value).toBe('0.378')
   expect(field('Location').element.value).toBe('Drawer 9')

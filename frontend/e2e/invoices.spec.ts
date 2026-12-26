@@ -20,7 +20,8 @@ test('import an invoice, and find it left out the second time', async ({ page })
   await expect(page.getByText('Prices are with VAT')).toBeVisible()
   await expect(page.getByText('1.23 PLN')).toBeVisible()
   await page.getByLabel(`Location of ${number}`).fill('Drawer 3')
-  await page.getByRole('button', { name: 'Add 1 item to stock' }).click()
+  await expect(page.getByLabel(`Add the delivery of invoice ${number}`)).toBeChecked()
+  await page.getByRole('button', { name: 'Add 1 item to stock and 1 delivery cost' }).click()
 
   await expect(page).toHaveURL(/\/parts$/)
   await page.getByLabel('Search parts').fill(number)
@@ -37,4 +38,18 @@ test('import an invoice, and find it left out the second time', async ({ page })
   await page.getByRole('button', { name: `Remove Display ${number}` }).click()
   await page.getByRole('button', { name: 'Remove part' }).click()
   await expect(page.getByRole('link', { name: number })).toBeHidden()
+
+  // The money is spent, even without the part. It counts on the day of the invoice.
+  await page.getByRole('link', { name: 'Spending' }).click()
+  await page.getByLabel('Year').selectOption('2026')
+  const spent = page.getByRole('row').filter({ hasText: number })
+  await page.locator('details.month').evaluateAll((months) => months.forEach((month) => month.setAttribute('open', '')))
+  await expect(spent.filter({ hasText: 'Delivery' })).toContainText('17.10 PLN')
+  await expect(spent.filter({ hasText: 'no longer in your inventory' })).toContainText('123.00 PLN')
+  for (const left of [1, 0]) {
+    await spent.first().getByRole('button', { name: 'Remove' }).click()
+    await page.getByRole('button', { name: 'Remove spending' }).click()
+    await page.locator('details.month').evaluateAll((months) => months.forEach((month) => month.setAttribute('open', '')))
+    await expect(spent).toHaveCount(left)
+  }
 })

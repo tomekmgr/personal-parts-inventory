@@ -17,12 +17,13 @@ public sealed class ReadInvoicesQueryHandler(PpiDbContext db, PartSources source
     )
     {
         var items = (query.Items ?? []).OfType<InvoiceItem>().ToList();
-        if (items.Count == 0)
+        var costs = (query.Costs ?? []).OfType<InvoiceCost>().ToList();
+        if (items.Count + costs.Count == 0)
         {
             return InvoiceErrors.NothingToImport;
         }
 
-        if (items.Count > InvoiceErrors.MaxItems)
+        if (items.Count + costs.Count > InvoiceErrors.MaxItems)
         {
             return InvoiceErrors.TooMany;
         }
@@ -33,6 +34,8 @@ public sealed class ReadInvoicesQueryHandler(PpiDbContext db, PartSources source
         }
 
         var added = await FindAddedAsync(items, ct);
+        var dates = await FindDatesAsync(added, ct);
+        var costsAdded = await FindAddedCostsAsync(costs, ct);
         var scanned = await CountScannedAsync(items, ct);
 
         var vendor = Vendor.Normalize(query.Vendor ?? "");
@@ -67,14 +70,19 @@ public sealed class ReadInvoicesQueryHandler(PpiDbContext db, PartSources source
                 var existing =
                     known.PickVendorPart(vendor, sku, item.Number!)
                     ?? known.PickVendorPart(vendor, sku, newPart.ManufacturerPartNumber!);
+                var line = ReceivedBag.InvoiceLineOf(item.InvoiceNumber, item.ItemNumber) ?? "";
                 return new ReadInvoiceItemDto(
                     existing is null ? null : PartDto.From(existing),
                     existing is null ? newPart : null,
-                    ReceivedBag.InvoiceLineOf(item.InvoiceNumber, item.ItemNumber) is { } line
-                        && added.Contains(line),
+                    added.Contains(line),
+                    dates.TryGetValue(line, out var date) ? date : null,
                     scanned.GetValueOrDefault((item.OrderNumber?.Trim() ?? "", sku))
                 );
             }),
+            costs.ConvertAll(c =>
+                ReceivedBag.InvoiceLineOf(c.InvoiceNumber, c.ItemNumber) is { } line
+                && costsAdded.Contains(line)
+            ),
             problem
         );
     }
@@ -93,6 +101,38 @@ public sealed class ReadInvoicesQueryHandler(PpiDbContext db, PartSources source
             .. await db
                 .ReceivedBags.Where(b => lines.Contains(b.InvoiceLine!))
                 .Select(b => b.InvoiceLine!)
+                .ToListAsync(ct),
+        ];
+    }
+
+    /// <summary>Returns when the money for items that were imported before was spent.</summary>
+    private async Task<Dictionary<string, DateOnly>> FindDatesAsync(
+        HashSet<string> lines,
+        CancellationToken ct
+    ) =>
+        (
+            await db
+                .Purchases.Where(p => p.PartId != null && lines.Contains(p.InvoiceLine!))
+                .Select(p => new { p.InvoiceLine, p.BoughtOn })
+                .ToListAsync(ct)
+        )
+            .GroupBy(p => p.InvoiceLine!)
+            .ToDictionary(g => g.Key, g => g.First().BoughtOn);
+
+    private async Task<HashSet<string>> FindAddedCostsAsync(
+        List<InvoiceCost> costs,
+        CancellationToken ct
+    )
+    {
+        var lines = costs
+            .Select(c => ReceivedBag.InvoiceLineOf(c.InvoiceNumber, c.ItemNumber))
+            .OfType<string>()
+            .ToList();
+        return
+        [
+            .. await db
+                .Expenses.Where(e => lines.Contains(e.InvoiceLine!))
+                .Select(e => e.InvoiceLine!)
                 .ToListAsync(ct),
         ];
     }
