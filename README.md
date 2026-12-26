@@ -278,6 +278,7 @@ Api uses Application and Infrastructure, Infrastructure uses Application, and Ap
 
 ### Backend conventions
 
+- Commands and queries take the vendor as a parameter. What only one vendor does, such as its API, goes behind `IPartSource`.
 - Every class is `sealed`. A test checks this. It leaves out migrations, because `dotnet ef` generates them.
 - Entities check their own rules. Create them with their `Create` method, which returns `ErrorOr<T>`, and change them only through their methods.
 - Expected failures, such as invalid input, are returned as `ErrorOr` errors, not thrown as exceptions.

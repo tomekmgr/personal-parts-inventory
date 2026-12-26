@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
-import { correctCosts, listParts, listTmePrices, messagesOf, type Part } from '../api'
+import { correctCosts, listParts, listVendorPrices, messagesOf, type Part } from '../api'
 import { listedPrice, priceText } from '../cost'
 import VatNote from '../settings/VatNote.vue'
+import { tme } from '../vendors'
 
 interface Row {
   part: Part
@@ -65,7 +66,7 @@ async function run(action: 'tme' | 'save' | null, work: () => Promise<void>) {
 
 const fill = () =>
   run('tme', async () => {
-    const prices = new Map((await listTmePrices()).map((price) => [price.partId, price]))
+    const prices = new Map((await listVendorPrices(tme)).map((price) => [price.partId, price]))
     let filled = 0
     for (const row of rows.value!) {
       const price = prices.get(row.part.id)

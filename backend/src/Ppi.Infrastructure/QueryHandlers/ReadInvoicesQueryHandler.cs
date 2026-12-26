@@ -8,7 +8,7 @@ using Ppi.Domain;
 
 namespace Ppi.Infrastructure.QueryHandlers;
 
-public sealed class ReadInvoicesQueryHandler(PpiDbContext db, IPartSource source)
+public sealed class ReadInvoicesQueryHandler(PpiDbContext db, PartSources sources)
     : IQueryHandler<ReadInvoicesQuery, ReadInvoicesDto>
 {
     public async Task<ErrorOr<ReadInvoicesDto>> HandleAsync(
@@ -35,14 +35,23 @@ public sealed class ReadInvoicesQueryHandler(PpiDbContext db, IPartSource source
         var added = await FindAddedAsync(items, ct);
         var scanned = await CountScannedAsync(items, ct);
 
-        var known = await LoadPartsAsync(items, ct);
-        var missing = items.Where(i => known.PickTmePart(i.CleanSku!, i.Number!) is null).ToList();
-        var (catalog, problem) = await AskTmeAsync(missing, ct);
-        // The file can write a number differently from TME's catalog, so look for what TME calls it too.
+        var vendor = Vendor.Normalize(query.Vendor ?? "");
+        var known = await db.LoadVendorPartsAsync(
+            vendor,
+            items.Select(i => i.CleanSku!),
+            items.Select(i => i.Number!),
+            ct
+        );
+        var missing = items
+            .Where(i => known.PickVendorPart(vendor, i.CleanSku!, i.Number!) is null)
+            .ToList();
+        var (catalog, problem) = await AskVendorAsync(vendor, missing, ct);
+        // The file can write a number differently from the vendor's catalog, so look for that number too.
         if (catalog.Count > 0)
         {
             known.AddRange(
-                await db.LoadTmePartsAsync(
+                await db.LoadVendorPartsAsync(
+                    vendor,
                     [],
                     catalog.Values.Select(p => p.ManufacturerPartNumber!),
                     ct
@@ -54,10 +63,10 @@ public sealed class ReadInvoicesQueryHandler(PpiDbContext db, IPartSource source
             items.ConvertAll(item =>
             {
                 var sku = item.CleanSku!;
-                var newPart = catalog.GetValueOrDefault(sku) ?? item.ToPart();
+                var newPart = catalog.GetValueOrDefault(sku) ?? item.ToPart(query.Vendor);
                 var existing =
-                    known.PickTmePart(sku, item.Number!)
-                    ?? known.PickTmePart(sku, newPart.ManufacturerPartNumber!);
+                    known.PickVendorPart(vendor, sku, item.Number!)
+                    ?? known.PickVendorPart(vendor, sku, newPart.ManufacturerPartNumber!);
                 return new ReadInvoiceItemDto(
                     existing is null ? null : PartDto.From(existing),
                     existing is null ? newPart : null,
@@ -69,9 +78,6 @@ public sealed class ReadInvoicesQueryHandler(PpiDbContext db, IPartSource source
             problem
         );
     }
-
-    private Task<List<Part>> LoadPartsAsync(List<InvoiceItem> items, CancellationToken ct) =>
-        db.LoadTmePartsAsync(items.Select(i => i.CleanSku!), items.Select(i => i.Number!), ct);
 
     private async Task<HashSet<string>> FindAddedAsync(
         List<InvoiceItem> items,
@@ -116,8 +122,9 @@ public sealed class ReadInvoicesQueryHandler(PpiDbContext db, IPartSource source
             );
     }
 
-    /// <summary>Fetches the parts that aren't in the inventory yet, by TME symbol.</summary>
-    private async Task<(Dictionary<string, PartInput> Parts, string? Problem)> AskTmeAsync(
+    /// <summary>Fetches the parts that aren't in the inventory yet, by the vendor's SKU.</summary>
+    private async Task<(Dictionary<string, PartInput> Parts, string? Problem)> AskVendorAsync(
+        string vendor,
         List<InvoiceItem> items,
         CancellationToken ct
     )
@@ -134,7 +141,7 @@ public sealed class ReadInvoicesQueryHandler(PpiDbContext db, IPartSource source
                 .SelectMany(i => new[] { i.CleanSku!, i.Number! })
                 .Distinct(StringComparer.OrdinalIgnoreCase),
         ];
-        var found = await source.FindAsync(numbers, ct);
+        var found = await sources.Find(vendor).ThenAsync(source => source.FindAsync(numbers, ct));
         if (found.IsError)
         {
             return (parts, found.FirstError.Description);

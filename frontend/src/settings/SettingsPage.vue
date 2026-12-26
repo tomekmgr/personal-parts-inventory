@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import {
-  deleteTmeKey,
+  deleteVendorKey,
   getPriceSettings,
-  getTmeKey,
+  getVendorKey,
   messagesOf,
   savePriceSettings,
-  saveTmeKey,
-  updateTmePrices,
+  saveVendorKey,
+  updateVendorPrices,
   type PriceSettings,
-  type TmeKey,
+  type VendorKey,
 } from '../api'
+import { tme } from '../vendors'
 
-const key = ref<TmeKey | null>(null)
+const key = ref<VendorKey | null>(null)
 const token = ref('')
 const secret = ref('')
 const prices = ref<PriceSettings | null>(null)
@@ -45,7 +46,7 @@ async function run(work: () => Promise<string>, shown = message) {
 
 const save = () =>
   run(async () => {
-    key.value = await saveTmeKey(token.value, secret.value)
+    key.value = await saveVendorKey(tme, token.value, secret.value)
     token.value = ''
     secret.value = ''
     return 'Key saved.'
@@ -53,8 +54,8 @@ const save = () =>
 
 const remove = () =>
   run(async () => {
-    await deleteTmeKey()
-    key.value = await getTmeKey()
+    await deleteVendorKey(tme)
+    key.value = await getVendorKey(tme)
     return 'Key removed.'
   })
 
@@ -74,14 +75,14 @@ const savePrices = () =>
 
 const updatePrices = () =>
   run(async () => {
-    const { updated, notFound } = await updateTmePrices()
+    const { updated, notFound } = await updateVendorPrices(tme)
     const left = notFound ? ` ${notFound} stayed the same, because TME has no price for ${notFound === 1 ? 'it' : 'them'}.` : ''
     return `Updated ${updated} ${updated === 1 ? 'price' : 'prices'}.${left}`
   }, priceMessage)
 
 onMounted(() =>
   run(async () => {
-    const [savedKey, savedPrices] = await Promise.all([getTmeKey(), getPriceSettings()])
+    const [savedKey, savedPrices] = await Promise.all([getVendorKey(tme), getPriceSettings()])
     key.value = savedKey
     showPrices(savedPrices)
     return ''

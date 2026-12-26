@@ -20,10 +20,10 @@ public sealed record InvoiceItemToAdd(
 );
 
 /// <summary>
-/// Adds the items of invoices to the stock, and their parts to the inventory if they are new.
+/// Adds the items of a vendor's invoices to the stock, and their parts to the inventory if they are new.
 /// Saves all of them, or none if any is invalid or was added before.
 /// </summary>
-public sealed record ImportInvoicesCommand(IReadOnlyList<InvoiceItemToAdd?>? Items)
+public sealed record ImportInvoicesCommand(string? Vendor, IReadOnlyList<InvoiceItemToAdd?>? Items)
     : ICommand<List<PartDto>>;
 
 public sealed class ImportInvoicesCommandHandler(
@@ -67,7 +67,7 @@ public sealed class ImportInvoicesCommandHandler(
         Dictionary<string, Part> newParts = [];
         foreach (var item in items)
         {
-            var found = await FindOrAddAsync(item, newParts, now, ct);
+            var found = await FindOrAddAsync(command.Vendor, item, newParts, now, ct);
             if (found.IsError)
             {
                 errors.AddRange(found.Errors.Select(e => Label(e, item)));
@@ -110,6 +110,7 @@ public sealed class ImportInvoicesCommandHandler(
     }
 
     private async Task<ErrorOr<Part>> FindOrAddAsync(
+        string? vendor,
         InvoiceItemToAdd item,
         Dictionary<string, Part> newParts,
         DateTimeOffset now,
@@ -126,7 +127,7 @@ public sealed class ImportInvoicesCommandHandler(
             return InvoiceErrors.SkuRequired;
         }
 
-        var input = item.NewPart ?? item.Item.ToPart();
+        var input = item.NewPart ?? item.Item.ToPart(vendor);
         var number =
             Part.NormalizeNumber(input.ManufacturerPartNumber)
             ?? item.Item.CleanSku.ToUpperInvariant();

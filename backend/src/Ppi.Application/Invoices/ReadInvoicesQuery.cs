@@ -3,12 +3,12 @@ using Ppi.Application.Parts;
 
 namespace Ppi.Application.Invoices;
 
-/// <summary>Finds the parts that invoices list, and what is in stock of them already. Saves nothing.</summary>
-public sealed record ReadInvoicesQuery(IReadOnlyList<InvoiceItem?>? Items)
+/// <summary>Finds the parts that a vendor's invoices list, and what is in stock of them already. Saves nothing.</summary>
+public sealed record ReadInvoicesQuery(string? Vendor, IReadOnlyList<InvoiceItem?>? Items)
     : IQuery<ReadInvoicesDto>;
 
 /// <param name="Items">One for each requested item, in the same order.</param>
-/// <param name="Problem">Why TME couldn't be asked, so that new parts have only what the file says.</param>
+/// <param name="Problem">Why the vendor couldn't be asked, so that new parts have only what the file says.</param>
 public sealed record ReadInvoicesDto(IReadOnlyList<ReadInvoiceItemDto> Items, string? Problem);
 
 /// <param name="Existing">The part in the inventory. Null if it isn't there yet.</param>

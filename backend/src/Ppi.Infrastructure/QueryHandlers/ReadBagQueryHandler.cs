@@ -9,7 +9,7 @@ using Ppi.Infrastructure.Repositories;
 
 namespace Ppi.Infrastructure.QueryHandlers;
 
-public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
+public sealed class ReadBagQueryHandler(PpiDbContext db, PartSources sources)
     : IQueryHandler<ReadBagQuery, ScannedBagDto>
 {
     public async Task<ErrorOr<ScannedBagDto>> HandleAsync(ReadBagQuery query, CancellationToken ct)
@@ -29,9 +29,11 @@ public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
                 .Select(b => new ReceivedBagDto(b.Quantity, b.ReceivedAt, b.InvoiceLine != null))
                 .ToListAsync(ct);
 
-        if (await FindPartAsync(label.Sku, label.ManufacturerPartNumber, ct) is { } existing)
+        if (await FindPartAsync(label, label.ManufacturerPartNumber, ct) is { } existing)
         {
-            var prices = await source.FindPricesAsync(label.Sku, ct);
+            var prices = await sources
+                .Find(label.Vendor)
+                .ThenAsync(source => source.FindPricesAsync(label.Sku, ct));
             return new ScannedBagDto(
                 label,
                 existing,
@@ -45,9 +47,9 @@ public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
             );
         }
 
-        // The label can write a number differently from TME's catalog, so look for what TME calls it too.
-        var (newPart, newPrices, problem) = await AskTmeAsync(label, ct);
-        existing = await FindPartAsync(label.Sku, newPart.ManufacturerPartNumber!, ct);
+        // The label can write a number differently from the vendor's catalog, so look for that number too.
+        var (newPart, newPrices, problem) = await AskVendorAsync(label, ct);
+        existing = await FindPartAsync(label, newPart.ManufacturerPartNumber!, ct);
         return new ScannedBagDto(
             label,
             existing,
@@ -61,12 +63,16 @@ public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
     private static BagPriceDto? PriceOf(SourcePrices? prices, BagLabel label) =>
         prices?.For(label.Quantity ?? 1) is { } amount ? new(amount, prices.Currency) : null;
 
-    private async Task<PartDto?> FindPartAsync(string sku, string number, CancellationToken ct) =>
-        (await db.LoadTmePartsAsync([sku], [number], ct)).PickTmePart(sku, number) is { } part
+    private async Task<PartDto?> FindPartAsync(BagLabel label, string number, CancellationToken ct)
+    {
+        var vendor = Vendor.Normalize(label.Vendor);
+        var parts = await db.LoadVendorPartsAsync(vendor, [label.Sku], [number], ct);
+        return parts.PickVendorPart(vendor, label.Sku, number) is { } part
             ? PartDto.From(part)
             : null;
+    }
 
-    private async Task<(PartInput Part, SourcePrices? Prices, string? Problem)> AskTmeAsync(
+    private async Task<(PartInput Part, SourcePrices? Prices, string? Problem)> AskVendorAsync(
         BagLabel label,
         CancellationToken ct
     )
@@ -77,7 +83,9 @@ public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
                 StringComparer.OrdinalIgnoreCase
             ),
         ];
-        var found = await source.FindAsync(numbers, ct);
+        var found = await sources
+            .Find(label.Vendor)
+            .ThenAsync(source => source.FindAsync(numbers, ct));
         if (found.IsError)
         {
             return (label.ToPart(), null, found.FirstError.Description);
@@ -88,7 +96,7 @@ public sealed class ReadBagQueryHandler(PpiDbContext db, IPartSource source)
             string.Equals(f.Part.Vendors?[0]?.Sku, label.Sku, StringComparison.OrdinalIgnoreCase)
         );
         return match is null
-            ? (label.ToPart(), null, $"TME's catalog doesn't have {label.Sku}.")
+            ? (label.ToPart(), null, $"{label.Vendor}'s catalog doesn't have {label.Sku}.")
             : (match.Part, match.Prices, null);
     }
 }

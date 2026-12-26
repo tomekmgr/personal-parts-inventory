@@ -8,7 +8,7 @@ using Ppi.Infrastructure.Repositories;
 
 namespace Ppi.Infrastructure.QueryHandlers;
 
-public sealed class MatchBomQueryHandler(PpiDbContext db, IPartSource source)
+public sealed class MatchBomQueryHandler(PpiDbContext db, PartSources sources)
     : IQueryHandler<MatchBomQuery, BomMatchesDto>
 {
     // Shorter part numbers say too little to tell that one is the beginning of the other.
@@ -16,7 +16,14 @@ public sealed class MatchBomQueryHandler(PpiDbContext db, IPartSource source)
 
     public async Task<ErrorOr<BomMatchesDto>> HandleAsync(MatchBomQuery query, CancellationToken ct)
     {
-        var lines = (query.Lines ?? []).Select(ReadLine).ToList();
+        var vendor = sources.Find(query.Vendor);
+        if (vendor.IsError)
+        {
+            return vendor.Errors;
+        }
+
+        var source = vendor.Value;
+        var lines = (query.Lines ?? []).Select(l => ReadLine(l, source)).ToList();
         if (lines.Count > ProjectLimits.Lines)
         {
             return ProjectErrors.TooManyLines;
@@ -55,7 +62,7 @@ public sealed class MatchBomQueryHandler(PpiDbContext db, IPartSource source)
         );
     }
 
-    private Line ReadLine(BomLineInput? line)
+    private static Line ReadLine(BomLineInput? line, IPartSource source)
     {
         var number = line?.PartNumber?.Trim();
         return new(

@@ -6,31 +6,38 @@ using Ppi.Domain.Repositories;
 namespace Ppi.Application.Parts;
 
 /// <summary>
-/// Replaces the TME prices of all parts with today's. What the user paid stays as it is.
+/// Replaces a vendor's prices of all parts with today's. What the user paid stays as it is.
 /// </summary>
-public sealed record UpdateTmePricesCommand : ICommand<UpdatedTmePricesDto>;
+public sealed record UpdateVendorPricesCommand(string Vendor) : ICommand<UpdatedVendorPricesDto>;
 
-/// <param name="Updated">How many TME prices were fetched and saved.</param>
-/// <param name="NotFound">How many stayed as they were, because TME has no price for them.</param>
-public sealed record UpdatedTmePricesDto(int Updated, int NotFound);
+/// <param name="Updated">How many prices were fetched and saved.</param>
+/// <param name="NotFound">How many stayed as they were, because the vendor has no price for them.</param>
+public sealed record UpdatedVendorPricesDto(int Updated, int NotFound);
 
-public sealed class UpdateTmePricesCommandHandler(
+public sealed class UpdateVendorPricesCommandHandler(
     IPartRepository parts,
-    IPartSource source,
+    PartSources sources,
     IUnitOfWork unitOfWork,
     TimeProvider clock
-) : ICommandHandler<UpdateTmePricesCommand, UpdatedTmePricesDto>
+) : ICommandHandler<UpdateVendorPricesCommand, UpdatedVendorPricesDto>
 {
-    private const string Tme = "TME";
-
-    public async Task<ErrorOr<UpdatedTmePricesDto>> HandleAsync(
-        UpdateTmePricesCommand command,
+    public async Task<ErrorOr<UpdatedVendorPricesDto>> HandleAsync(
+        UpdateVendorPricesCommand command,
         CancellationToken ct
     )
     {
-        var offers = (await parts.FindSoldByAsync(Tme, ct))
+        var vendorSource = sources.Find(command.Vendor);
+        if (vendorSource.IsError)
+        {
+            return vendorSource.Errors;
+        }
+
+        var source = vendorSource.Value;
+        var offers = (await parts.FindSoldByAsync(source.Vendor, ct))
             .SelectMany(part =>
-                part.Vendors.Where(v => v.Vendor.NormalizedName == Tme && v.Sku is not null)
+                part.Vendors.Where(v =>
+                        v.Vendor.NormalizedName == source.Vendor && v.Sku is not null
+                    )
                     .Select(v => (Part: part, Vendor: v, Symbol: v.Sku!.ToUpperInvariant()))
             )
             .ToList();
@@ -64,6 +71,6 @@ public sealed class UpdateTmePricesCommandHandler(
         }
 
         await unitOfWork.SaveChangesAsync(ct);
-        return new UpdatedTmePricesDto(updated, offers.Count - updated);
+        return new UpdatedVendorPricesDto(updated, offers.Count - updated);
     }
 }

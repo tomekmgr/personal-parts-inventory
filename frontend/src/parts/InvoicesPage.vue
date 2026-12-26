@@ -11,6 +11,7 @@ import {
   type ReadInvoices,
 } from '../api'
 import { priceText } from '../cost'
+import { tme } from '../vendors'
 import { readInvoiceFile, withoutVat, type InvoiceLine } from './invoices'
 
 interface Row {
@@ -105,7 +106,7 @@ async function readFile(event: Event) {
       return fail(["This isn't a CSV file with TME invoices. Set TME's website to English before you download it."])
     }
     if (!lines.length) return fail(['This file lists no parts.'])
-    const [read, prices] = await Promise.all([readInvoices(lines.map(itemOf)), getPriceSettings()])
+    const [read, prices] = await Promise.all([readInvoices(tme, lines.map(itemOf)), getPriceSettings()])
     settings.value = prices
     problem.value = read.problem
     show(lines.map((line, index) => toRow(line, read.items[index]!)))
@@ -144,6 +145,7 @@ function selectAll(invoice: Invoice, on: boolean) {
 const save = () =>
   run('import', async () => {
     await importInvoices(
+      tme,
       selected.value.map((row) => {
         const price = priceOf(row)
         return {

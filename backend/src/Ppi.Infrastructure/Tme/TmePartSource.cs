@@ -17,6 +17,8 @@ namespace Ppi.Infrastructure.Tme;
 internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<TmePartSource> logger)
     : IPartSource
 {
+    public string Vendor => "TME";
+
     private const int BatchSize = 50;
 
     // What TME calls the package: "0603" for chip parts, "SO8" for others. The first one present is used.
@@ -96,12 +98,10 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
         CancellationToken ct
     )
     {
-        var key = await db
-            .ApiKeys.AsNoTracking()
-            .FirstOrDefaultAsync(k => k.Service == ApiKey.Tme, ct);
+        var key = await db.ApiKeys.AsNoTracking().FirstOrDefaultAsync(k => k.Service == Vendor, ct);
         if (key is null)
         {
-            return ImportErrors.KeyMissing;
+            return ImportErrors.KeyMissing(Vendor);
         }
 
         using var limited = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -110,7 +110,7 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
         {
             if (await SignInAsync(key, limited.Token) is not { } accessToken)
             {
-                return ImportErrors.KeyRejected;
+                return ImportErrors.KeyRejected(Vendor);
             }
 
             http.DefaultRequestHeaders.Authorization = new("Bearer", accessToken);
@@ -121,20 +121,22 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
             logger.LogWarning(error, "TME request failed with status {Status}", error.StatusCode);
             return error.StatusCode switch
             {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => ImportErrors.KeyRejected,
-                HttpStatusCode.TooManyRequests => ImportErrors.Busy,
-                _ => ImportErrors.Unavailable,
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => ImportErrors.KeyRejected(
+                    Vendor
+                ),
+                HttpStatusCode.TooManyRequests => ImportErrors.Busy(Vendor),
+                _ => ImportErrors.Unavailable(Vendor),
             };
         }
         catch (JsonException error)
         {
             logger.LogWarning(error, "TME sent an answer that the app can't read");
-            return ImportErrors.Unavailable;
+            return ImportErrors.Unavailable(Vendor);
         }
         catch (OperationCanceledException error) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(error, "TME took too long to answer");
-            return ImportErrors.Unavailable;
+            return ImportErrors.Unavailable(Vendor);
         }
     }
 
@@ -342,7 +344,7 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
             ? rate
             : null;
 
-    private static PartInput ToPart(TmeProduct product, string? package, SourcePrices? prices)
+    private PartInput ToPart(TmeProduct product, string? package, SourcePrices? prices)
     {
         // The price for the smallest amount that TME sells.
         var price = prices?.For(1);
@@ -359,7 +361,7 @@ internal sealed class TmePartSource(HttpClient http, PpiDbContext db, ILogger<Tm
             [
                 new PartVendorInput
                 {
-                    VendorName = "TME",
+                    VendorName = Vendor,
                     Sku = product.Symbol,
                     Url = PageOf(product.Symbol),
                     UnitPrice = price,

@@ -24,7 +24,7 @@ public sealed class InvoicesApiTests(ApiFixture api) : IAsyncLifetime
     public async ValueTask InitializeAsync() =>
         (
             await _client.PutAsJsonAsync(
-                "/api/settings/tme-key",
+                "/api/settings/vendor-keys/tme",
                 new { token = FakeTme.Token, secret = FakeTme.Secret },
                 Cancel
             )
@@ -145,13 +145,17 @@ public sealed class InvoicesApiTests(ApiFixture api) : IAsyncLifetime
 
     private async Task<ReadInvoicesDto> ReadAsync(params InvoiceItem[] items)
     {
-        var response = await _client.PostAsJsonAsync("/api/invoices/read", new { items }, Cancel);
+        var response = await _client.PostAsJsonAsync(
+            "/api/invoices/read",
+            new { vendor = "TME", items },
+            Cancel
+        );
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<ReadInvoicesDto>(Cancel))!;
     }
 
     private Task<HttpResponseMessage> SendAsync(params InvoiceItemToAdd[] items) =>
-        _client.PostAsJsonAsync("/api/invoices", new { items }, Cancel);
+        _client.PostAsJsonAsync("/api/invoices", new { vendor = "TME", items }, Cancel);
 
     private async Task<List<PartDto>> ImportAsync(params InvoiceItemToAdd[] items)
     {

@@ -8,28 +8,41 @@ namespace Ppi.Api.Controllers;
 [Route("api/settings")]
 public sealed class SettingsController(IDispatcher dispatcher) : ControllerBase
 {
-    [HttpGet("tme-key")]
-    public async Task<ActionResult<TmeKeyDto>> GetTmeKey(CancellationToken cancellationToken)
-    {
-        var result = await dispatcher.DispatchQueryAsync(new GetTmeKeyQuery(), cancellationToken);
-        return result.Match<ActionResult<TmeKeyDto>>(key => key, errors => errors.ToProblem());
-    }
-
-    [HttpPut("tme-key")]
-    public async Task<ActionResult<TmeKeyDto>> SaveTmeKey(
-        SaveTmeKeyCommand command,
+    [HttpGet("vendor-keys/{vendor}")]
+    public async Task<ActionResult<VendorKeyDto>> GetVendorKey(
+        string vendor,
         CancellationToken cancellationToken
     )
     {
-        var result = await dispatcher.DispatchCommandAsync(command, cancellationToken);
-        return result.Match<ActionResult<TmeKeyDto>>(key => key, errors => errors.ToProblem());
+        var result = await dispatcher.DispatchQueryAsync(
+            new GetVendorKeyQuery(vendor),
+            cancellationToken
+        );
+        return result.Match<ActionResult<VendorKeyDto>>(key => key, errors => errors.ToProblem());
     }
 
-    [HttpDelete("tme-key")]
-    public async Task<IActionResult> DeleteTmeKey(CancellationToken cancellationToken)
+    [HttpPut("vendor-keys/{vendor}")]
+    public async Task<ActionResult<VendorKeyDto>> SaveVendorKey(
+        string vendor,
+        VendorKeyInput input,
+        CancellationToken cancellationToken
+    )
     {
         var result = await dispatcher.DispatchCommandAsync(
-            new DeleteTmeKeyCommand(),
+            new SaveVendorKeyCommand(vendor, input.Token, input.Secret),
+            cancellationToken
+        );
+        return result.Match<ActionResult<VendorKeyDto>>(key => key, errors => errors.ToProblem());
+    }
+
+    [HttpDelete("vendor-keys/{vendor}")]
+    public async Task<IActionResult> DeleteVendorKey(
+        string vendor,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new DeleteVendorKeyCommand(vendor),
             cancellationToken
         );
         return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());

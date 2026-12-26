@@ -29,7 +29,7 @@ function serve(lookup: () => Response, imported: () => Response = () => json([])
   fetchMock.mockImplementation(async (url) => {
     if (url === '/api/parts/lookup') return lookup()
     if (url === '/api/parts/import') return imported()
-    if (url === '/api/settings/tme-key') return json({ isSet: true, tokenEnd: null, updatedAt: null })
+    if (url === '/api/settings/vendor-keys/TME') return json({ isSet: true, tokenEnd: null, updatedAt: null })
     return json({ items: [], page: 1, total: 0 })
   })
 }
@@ -77,7 +77,7 @@ test('imports the selected parts with the quantity and location', async () => {
   serve(() => json(lookup))
   const { page, router, labelled, save } = await lookUp('A1 100\nB2 5\nC3 1\nD4')
 
-  expect(sent('/api/parts/lookup')).toEqual({ numbers: ['A1', 'B2', 'C3', 'D4'] })
+  expect(sent('/api/parts/lookup')).toEqual({ vendor: 'TME', numbers: ['A1', 'B2', 'C3', 'D4'] })
   expect(page.find('.notice').text()).toContain('D4')
   expect(page.text()).toContain('Already in your inventory')
   expect(page.text()).toContain('Import 2 parts')
@@ -141,7 +141,7 @@ test('saves the TME key and forgets what was typed', async () => {
 test('switches to prices without VAT, then updates those from TME', async () => {
   let prices = { includeVat: true, vatRate: null }
   fetchMock.mockImplementation(async (url, init) => {
-    if (url === '/api/parts/tme-prices') return json({ updated: 12, notFound: 1 })
+    if (url === '/api/vendors/TME/prices') return json({ updated: 12, notFound: 1 })
     if (url !== '/api/settings/prices') return json({ isSet: true, tokenEnd: null, updatedAt: null })
     if (init?.method === 'PUT') prices = JSON.parse(init.body as string)
     return json(prices)

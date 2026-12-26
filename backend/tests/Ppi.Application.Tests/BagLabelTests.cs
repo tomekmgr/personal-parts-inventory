@@ -15,6 +15,7 @@ public sealed class BagLabelTests
 
         Assert.Equal(
             new BagLabel(
+                "TME",
                 "0603B104K101CT",
                 "0603B104K101CT",
                 "WALSIN",
@@ -54,6 +55,6 @@ public sealed class BagLabelTests
     {
         var label = BagLabel.Read("PN:ABC QTY:many").Value;
 
-        Assert.Equal(new BagLabel("ABC", "ABC", null, null, null, null), label);
+        Assert.Equal(new BagLabel("TME", "ABC", "ABC", null, null, null, null), label);
     }
 }

@@ -211,7 +211,7 @@ test('fills empty prices from TME, and saves only what changed', async () => {
   const own = { ...timer, id: '2', name: 'Resistor', averageCost: 0.02, costCurrency: 'PLN' }
   serve({
     'GET /api/parts': () => list([own, timer]),
-    'GET /api/parts/tme-prices': () => json([
+    'GET /api/vendors/TME/prices': () => json([
       { partId: '1', amount: 0.31, currency: 'EUR' },
       { partId: '2', amount: 9, currency: 'EUR' },
     ]),

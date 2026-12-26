@@ -71,7 +71,7 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
         );
 
         var prices = await _client.GetFromJsonAsync<List<PartPriceDto>>(
-            "/api/parts/tme-prices",
+            "/api/vendors/tme/prices",
             Cancel
         );
         Assert.Equal(
@@ -169,10 +169,10 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
         var id = (await created.Content.ReadFromJsonAsync<PartDto>(Cancel))!.Id;
         api.Tme.Vat = "\"type\": \"NET\", \"tax\": { \"rate\": 23 }";
 
-        var response = await _client.PostAsync("/api/parts/tme-prices", null, Cancel);
+        var response = await _client.PostAsync("/api/vendors/tme/prices", null, Cancel);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var updated = (await response.Content.ReadFromJsonAsync<UpdatedTmePricesDto>(Cancel))!;
+        var updated = (await response.Content.ReadFromJsonAsync<UpdatedVendorPricesDto>(Cancel))!;
         // Other tests leave parts too.
         Assert.True(updated is { Updated: >= 1, NotFound: >= 1 });
         var part = (await _client.GetFromJsonAsync<PartDto>($"/api/parts/{id}", Cancel))!;
@@ -181,6 +181,35 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
             part.Vendors.Select(v => (v.UnitPrice!.Value, v.Currency!))
         );
         Assert.Equal((5m, "EUR"), (part.AverageCost, part.CostCurrency));
+    }
+
+    [Fact]
+    public async Task Explains_that_a_vendor_has_no_catalog()
+    {
+        HttpResponseMessage[] responses =
+        [
+            await _client.PostAsync("/api/vendors/Mouser/prices", null, Cancel),
+            await _client.GetAsync("/api/vendors/Mouser/prices", Cancel),
+            await _client.PostAsJsonAsync(
+                "/api/parts/lookup",
+                new { vendor = "Mouser", numbers = new[] { "X" } },
+                Cancel
+            ),
+            await _client.PutAsJsonAsync(
+                "/api/settings/vendor-keys/Mouser",
+                new { token = "a", secret = "b" },
+                Cancel
+            ),
+        ];
+
+        foreach (var response in responses)
+        {
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal(
+                ["The app can't fetch parts from \"Mouser\"."],
+                await MessagesAsync(response)
+            );
+        }
     }
 
     [Fact]
@@ -335,8 +364,11 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
         await SaveKeyAsync(FakeTme.Token, "wrong");
         Assert.Equal(["TME rejected your key. Check it in Settings."], await LookUpErrorsAsync());
 
-        var deleted = await _client.DeleteAsync("/api/settings/tme-key", Cancel);
-        var key = await _client.GetFromJsonAsync<TmeKeyDto>("/api/settings/tme-key", Cancel);
+        var deleted = await _client.DeleteAsync("/api/settings/vendor-keys/tme", Cancel);
+        var key = await _client.GetFromJsonAsync<VendorKeyDto>(
+            "/api/settings/vendor-keys/tme",
+            Cancel
+        );
 
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         Assert.False(key!.IsSet);
@@ -350,7 +382,7 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
     public async Task Never_sends_the_saved_key_back()
     {
         var saved = await SaveKeyAsync(" a-long-token-1234 ", "a-long-secret");
-        var read = await _client.GetStringAsync("/api/settings/tme-key", Cancel);
+        var read = await _client.GetStringAsync("/api/settings/vendor-keys/tme", Cancel);
 
         foreach (var answer in new[] { await saved.Content.ReadAsStringAsync(Cancel), read })
         {
@@ -363,7 +395,7 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
     public async Task Rejects_an_incomplete_key_and_keeps_the_saved_one()
     {
         var response = await _client.PutAsJsonAsync(
-            "/api/settings/tme-key",
+            "/api/settings/vendor-keys/tme",
             new { token = " " },
             Cancel
         );
@@ -398,7 +430,7 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
         var empty = await _client.PostAsJsonAsync("/api/parts/lookup", new { }, Cancel);
         var tooLong = await _client.PostAsJsonAsync(
             "/api/parts/lookup",
-            new { numbers = Enumerable.Range(0, 101).Select(i => $"N{i}") },
+            new { vendor = "TME", numbers = Enumerable.Range(0, 101).Select(i => $"N{i}") },
             Cancel
         );
 
@@ -461,7 +493,7 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
         var number = UniqueNumber();
         var part = (await LookUpAsync(number))[0].Matches[0].Part with { QuantityInStock = 7 };
         await _client.PostAsJsonAsync("/api/parts/import", new { parts = new[] { part } }, Cancel);
-        await _client.DeleteAsync("/api/settings/tme-key", Cancel);
+        await _client.DeleteAsync("/api/settings/vendor-keys/tme", Cancel);
 
         var matches = await MatchAsync(
             new(null, [LinkTo(number)]),
@@ -504,7 +536,11 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
 
     private async Task<BomMatchesDto> MatchAsync(params BomLineInput[] lines)
     {
-        var response = await _client.PostAsJsonAsync("/api/projects/match", new { lines }, Cancel);
+        var response = await _client.PostAsJsonAsync(
+            "/api/projects/match",
+            new { vendor = "TME", lines },
+            Cancel
+        );
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<BomMatchesDto>(Cancel))!;
     }
@@ -512,7 +548,7 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
     private async Task<HttpResponseMessage> SaveKeyAsync(string token, string secret)
     {
         var response = await _client.PutAsJsonAsync(
-            "/api/settings/tme-key",
+            "/api/settings/vendor-keys/tme",
             new { token, secret },
             Cancel
         );
@@ -532,7 +568,11 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
 
     private async Task<List<PartLookupDto>> LookUpAsync(params string[] numbers)
     {
-        var response = await _client.PostAsJsonAsync("/api/parts/lookup", new { numbers }, Cancel);
+        var response = await _client.PostAsJsonAsync(
+            "/api/parts/lookup",
+            new { vendor = "TME", numbers },
+            Cancel
+        );
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<List<PartLookupDto>>(Cancel))!;
     }
@@ -541,7 +581,7 @@ public sealed class ImportApiTests(ApiFixture api) : IAsyncLifetime
     {
         var response = await _client.PostAsJsonAsync(
             "/api/parts/lookup",
-            new { numbers = new[] { "X" } },
+            new { vendor = "TME", numbers = new[] { "X" } },
             Cancel
         );
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);

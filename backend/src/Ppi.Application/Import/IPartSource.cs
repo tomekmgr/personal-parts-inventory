@@ -6,6 +6,9 @@ namespace Ppi.Application.Import;
 /// <summary>A vendor's catalog that parts can be fetched from.</summary>
 public interface IPartSource
 {
+    /// <summary>The vendor's name, as <see cref="Domain.Vendor.Normalize"/> writes it.</summary>
+    string Vendor { get; }
+
     /// <summary>
     /// Finds parts by manufacturer part number or by the vendor's own symbol.
     /// Numbers that the vendor doesn't know are left out of the result.

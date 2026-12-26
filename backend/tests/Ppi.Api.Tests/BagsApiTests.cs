@@ -20,7 +20,7 @@ public sealed class BagsApiTests(ApiFixture api) : IAsyncLifetime
     public async ValueTask InitializeAsync() =>
         (
             await _client.PutAsJsonAsync(
-                "/api/settings/tme-key",
+                "/api/settings/vendor-keys/tme",
                 new { token = FakeTme.Token, secret = FakeTme.Secret },
                 Cancel
             )
