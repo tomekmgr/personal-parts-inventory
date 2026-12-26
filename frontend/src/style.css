@@ -1294,7 +1294,7 @@ dialog::backdrop {
   .lines td[data-label='Per board']::before {
     display: block;
   }
-  .parts .actions button {
+  .parts .actions .quiet:first-child {
     margin-left: -0.9rem;
   }
 }
