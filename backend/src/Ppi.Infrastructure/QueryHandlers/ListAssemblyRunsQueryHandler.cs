@@ -14,6 +14,11 @@ public sealed class ListAssemblyRunsQueryHandler(PpiDbContext db)
         CancellationToken ct
     )
     {
+        // One snapshot for all reads. A run that is added in between would leave the others without steps.
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.RepeatableRead,
+            ct
+        );
         var runs = await db
             .AssemblyRuns.AsNoTrackingWithIdentityResolution()
             .IncludeAll()

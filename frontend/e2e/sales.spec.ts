@@ -18,7 +18,7 @@ test('sells finished boards and puts them back', async ({ page }) => {
   await expect(form.getByLabel('Price per board')).toHaveValue('60')
   await form.getByLabel('Boards').fill('2')
   await form.getByLabel('Sold on').fill('2019-05-06')
-  await form.getByLabel('Fee for the sale').fill('10')
+  await form.getByLabel('Commission, shipping').fill('10')
   await form.getByRole('button', { name: 'Add sale' }).click()
 
   // The page follows the sale to its year.

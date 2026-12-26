@@ -214,8 +214,8 @@ onMounted(async () => {
       />
     </label>
     <label>
-      Fee for the sale
-      <input v-model="added.fee" type="number" min="0" max="999999999" step="any" placeholder="None" />
+      Commission, shipping
+      <input v-model="added.fee" type="number" min="0" max="999999999" step="any" placeholder="For the whole sale" />
     </label>
     <label class="note">
       Note <input v-model="added.note" maxlength="500" placeholder="Such as who bought it" />
@@ -248,7 +248,7 @@ onMounted(async () => {
         <dd>{{ textOf(sales.income) }}</dd>
       </div>
       <div v-if="sales.fees.length">
-        <dt>Fees</dt>
+        <dt>Commission, shipping</dt>
         <dd>{{ textOf(sales.fees) }}</dd>
       </div>
       <div>
@@ -291,7 +291,7 @@ onMounted(async () => {
               <span :class="{ out: isLoss(sale.profit) }">{{ profitText(sale) }}</span>
               <span class="more">
                 Cost {{ costText(sale.cost) || 'unknown'
-                }}<template v-if="sale.fee">, fee {{ textOf([{ amount: sale.fee, currency: sale.currency }]) }}</template>
+                }}<template v-if="sale.fee">, commission and shipping {{ textOf([{ amount: sale.fee, currency: sale.currency }]) }}</template>
               </span>
             </td>
             <td class="actions">
@@ -344,8 +344,8 @@ onMounted(async () => {
         />
       </label>
       <label>
-        Fee for the sale
-        <input v-model="edited.fee" type="number" min="0" max="999999999" step="any" placeholder="None" />
+        Commission, shipping
+        <input v-model="edited.fee" type="number" min="0" max="999999999" step="any" placeholder="For the whole sale" />
       </label>
       <label>Note <input v-model="edited.note" maxlength="500" /></label>
       <div class="buttons">

@@ -91,10 +91,10 @@ test('shows what was earned, and corrects and removes a sale', async () => {
     sale('a'), sale('b', { quantity: 1, unitPrice: 15, fee: 0, note: null, cost: cost(20, 1), profit: money(-5) }),
   ])
   expect(page.text()).toContain('There is nothing to sell now.')
-  expect(page.find('.sums').text()).toMatch(/Sold3 boards.*150.00 PLN.*Fees10.00 PLN.*60.00 PLN.*Profit80.00 PLN/)
+  expect(page.find('.sums').text()).toMatch(/Sold3 boards.*150.00 PLN.*Commission, shipping10.00 PLN.*60.00 PLN.*Profit80.00 PLN/)
   expect(page.find('summary').text()).toContain('3 boards, 135.00 PLN')
   const [first, second] = page.findAll('tbody tr')
-  expect(first!.text()).toMatch(/2 × 60.00 PLN. Ann.*120.00 PLN.*70.00 PLN.*Cost 40.00 PLN, fee 10.00 PLN/)
+  expect(first!.text()).toMatch(/2 × 60.00 PLN. Ann.*120.00 PLN.*70.00 PLN.*Cost 40.00 PLN, commission and shipping 10.00 PLN/)
   expect(second!.find('.out').text()).toBe('at most -5.00 PLN')
 
   await first!.findAll('button')[0]!.trigger('click')
