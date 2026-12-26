@@ -289,15 +289,16 @@ test('lists how many parts and pieces a board has, and only mentions parts that 
   serve({
     'GET /api/projects': () =>
       json([
-        { ...summary, id: '1', name: 'Station', parts: 12, linesWithoutPart: 0, piecesPerBoard: 47 },
-        { ...summary, id: '2', name: 'Switch', parts: 5, linesWithoutPart: 1, piecesPerBoard: 9 },
+        { ...summary, id: '1', name: 'Station', parts: 12, linesWithoutPart: 0, piecesPerBoard: 47, sellPrice: { amount: 60, currency: 'PLN' } },
+        { ...summary, id: '2', name: 'Switch', parts: 5, linesWithoutPart: 1, piecesPerBoard: 9, sellPrice: null },
       ]),
   })
   const { page } = await open('/projects')
 
-  expect(page.findAll('th').map((th) => th.text())).toEqual(['Project', 'Different parts', 'Pieces per board', 'Actions'])
+  expect(page.findAll('th').map((th) => th.text())).toEqual(['Project', 'Different parts', 'Pieces per board', 'Sell price', 'Actions'])
+  expect(page.findAll('td[data-label="Sell price"]')[1]!.text()).toBe('Not set')
   const [station, other] = page.findAll('tbody tr')
-  expect(station!.findAll('td.number').map((td) => td.text())).toEqual(['12', '47'])
+  expect(station!.findAll('td.number').map((td) => td.text())).toEqual(['12', '47', '60.00 PLN'])
   expect(station!.text()).not.toContain('not chosen')
   expect(other!.text()).toContain('1 part not chosen yet')
 })

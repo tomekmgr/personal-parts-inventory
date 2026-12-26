@@ -31,7 +31,9 @@ async function open(path: string, boards: FinishedBoard[], entries: Sale[] = [])
     if (url === '/api/finished-boards') return json(boards)
     if (String(url).startsWith('/api/sales')) return json(sales)
     if (url === '/api/settings/prices') return json({ includeVat: true, vatRate: null })
-    return json({ projects: [{ id: 'p', name: 'Altimeter', sellPrice: { amount: 60, currency: 'PLN' } }] })
+    if (url === '/api/projects')
+      return json([{ id: 'p', name: 'Altimeter', sellPrice: { amount: 60, currency: 'PLN' } }, { id: 'q', name: 'Badge', sellPrice: null }])
+    throw new Error(`Unexpected request: ${url}`)
   })
   const router = createAppRouter(createMemoryHistory())
   await router.push(path)
@@ -73,6 +75,19 @@ test('sells boards of the project that was asked for, at its sell price', async 
       details: { soldOn: '2026-02-03', unitPrice: 60, currency: 'PLN', fee: null, note: null },
     }],
   ])
+})
+
+test('fills in the price of each project, and says so when it has none', async () => {
+  const page = await open('/sales', [board('a'), board('b', { projectId: 'q', projectName: 'Badge' })])
+  const price = () => (page.findAll('form.sale input')[2]!.element as HTMLInputElement).value
+
+  await page.find('form.sale select').setValue('p')
+  expect(price()).toBe('60')
+  expect(page.find('.hint').exists()).toBe(false)
+  await page.find('form.sale select').setValue('q')
+  expect(price()).toBe('')
+  expect(page.find('.hint').text()).toContain('Badge has no sell price yet.')
+  expect(page.find('.hint a').attributes('href')).toBe('/projects/q')
 })
 
 test('sells boards of a deleted project by its name', async () => {

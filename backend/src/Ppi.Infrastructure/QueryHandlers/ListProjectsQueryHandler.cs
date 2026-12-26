@@ -1,6 +1,7 @@
 using ErrorOr;
 using Microsoft.EntityFrameworkCore;
 using Ppi.Application.Abstractions;
+using Ppi.Application.Assembly;
 using Ppi.Application.Projects;
 
 namespace Ppi.Infrastructure.QueryHandlers;
@@ -23,6 +24,7 @@ public sealed class ListProjectsQueryHandler(PpiDbContext db)
                     + p.Lines.Count(l => l.PartId == null),
                 p.Lines.Count(l => l.PartId == null),
                 p.Lines.Sum(l => l.Quantity),
+                p.SellPrice == null ? null : new MoneyDto(p.SellPrice.Value, p.SellCurrency!),
                 p.UpdatedAt
             ))
             .ToListAsync(ct);

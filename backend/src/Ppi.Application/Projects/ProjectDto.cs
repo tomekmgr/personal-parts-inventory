@@ -1,3 +1,4 @@
+using Ppi.Application.Assembly;
 using Ppi.Application.Parts;
 using Ppi.Domain;
 
@@ -90,6 +91,7 @@ public sealed record ProjectPartDto(
 /// <param name="Parts">How many different parts one board has. Each line without a part counts as one.</param>
 /// <param name="LinesWithoutPart">How many lines still need a part.</param>
 /// <param name="PiecesPerBoard">How many pieces go on one board, of all parts together.</param>
+/// <param name="SellPrice">What one board is sold for. Null if the user didn't say.</param>
 public sealed record ProjectSummaryDto(
     Guid Id,
     string Name,
@@ -97,5 +99,6 @@ public sealed record ProjectSummaryDto(
     int Parts,
     int LinesWithoutPart,
     int PiecesPerBoard,
+    MoneyDto? SellPrice,
     DateTimeOffset UpdatedAt
 );

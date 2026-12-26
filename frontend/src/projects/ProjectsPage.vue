@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { deleteProject, listProjects, messagesOf, type ProjectSummary } from '../api'
+import { costText } from '../cost'
 
 const projects = ref<ProjectSummary[] | null>(null)
 const errors = ref<string[]>([])
@@ -58,6 +59,7 @@ onMounted(load)
         <th scope="col">Project</th>
         <th scope="col" class="number">Different parts</th>
         <th scope="col" class="number">Pieces per board</th>
+        <th scope="col" class="number">Sell price</th>
         <th scope="col"><span class="visually-hidden">Actions</span></th>
       </tr>
     </thead>
@@ -72,6 +74,10 @@ onMounted(load)
         </td>
         <td data-label="Different parts" class="number">{{ project.parts }}</td>
         <td data-label="Pieces per board" class="number">{{ project.piecesPerBoard }}</td>
+        <td data-label="Sell price" class="number">
+          <template v-if="project.sellPrice">{{ costText({ totals: [project.sellPrice], isEstimated: false }) }}</template>
+          <span v-else class="muted">Not set</span>
+        </td>
         <td class="actions">
           <button type="button" class="quiet" :aria-label="`Remove ${project.name}`" @click="askToRemove(project)">
             Remove

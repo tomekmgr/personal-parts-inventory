@@ -939,6 +939,10 @@ input[type='file'] {
 .purchase.sale .note {
   grid-column: span 5;
 }
+.purchase.sale .hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 .sums {
   display: flex;
   flex-wrap: wrap;

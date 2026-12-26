@@ -71,6 +71,7 @@ public sealed class ProjectsApiTests(ApiFixture api)
         var summary = all!.Single(p => p.Id == project.Id);
         // R1 and R2 are the same part.
         Assert.Equal((3, 1, 7), (summary.Parts, summary.LinesWithoutPart, summary.PiecesPerBoard));
+        Assert.Null(summary.SellPrice);
     }
 
     [Fact]
@@ -175,6 +176,11 @@ public sealed class ProjectsApiTests(ApiFixture api)
         Assert.Equal((second.Id, 4), (line.Part!.Id, line.Quantity));
         Assert.Equal([new("Tubing", 0.5m, "PLN"), new("Cables", 5m, "PLN")], updated.FixedCosts);
         Assert.Equal((99.9m, "PLN"), (updated.SellPrice, updated.SellCurrency));
+        var listed = await _client.GetFromJsonAsync<List<ProjectSummaryDto>>(
+            "/api/projects",
+            Cancel
+        );
+        Assert.Equal(new(99.9m, "PLN"), listed!.Single(p => p.Id == updated.Id).SellPrice);
 
         var url = $"/api/projects/{project.Id}";
         Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync(url, Cancel)).StatusCode);
