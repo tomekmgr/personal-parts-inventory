@@ -404,6 +404,8 @@ export interface DashboardProject {
   sellPrice: Money | null
   /** Per board, less than 0 for a loss. Null without a sell price, or if some of the cost is in another currency. */
   profit: Money | null
+  /** The same for all boards of the plan. Null without a plan. */
+  planProfit: Money | null
 }
 
 export interface PartToOrder {

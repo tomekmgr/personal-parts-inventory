@@ -24,7 +24,7 @@ test('plans a project and lists what to order', async ({ page }) => {
   const order = page.getByRole('row').filter({ hasText: part.name }).filter({ hasText: project.name }).last()
   await expect(order.getByRole('cell').nth(5)).toHaveText('3')
   await expect(order.getByRole('cell').last()).toHaveText('about 1.50 EUR')
-  await expect(row.getByText('4.00 EUR for all 4')).toBeVisible()
+  await expect(row.getByText('For all 4: 4.00 EUR cost')).toBeVisible()
 
   await page.getByText('Order at TME').click()
   await expect(page.getByLabel('Order list for TME')).toHaveValue(new RegExp(`^TEST-${id};3$`, 'm'))

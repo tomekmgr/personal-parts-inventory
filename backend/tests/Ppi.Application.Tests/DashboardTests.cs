@@ -89,10 +89,12 @@ public sealed class DashboardTests
         Assert.Equal([new(13.5m, "PLN")], shown.BoardCost.Totals);
         Assert.Equal([new(40.5m, "PLN")], shown.PlanCost.Totals);
         Assert.Equal(new(16.5m, "PLN"), shown.Profit);
+        Assert.Equal(new(49.5m, "PLN"), shown.PlanProfit);
         // The app doesn't convert currencies, so it can't tell the profit here.
         var other = dashboard.Projects.Single(p => p.Id == mixed.Id);
         Assert.Equal(new(30m, "PLN"), other.SellPrice);
         Assert.Null(other.Profit);
+        Assert.Null(other.PlanProfit);
     }
 
     [Fact]
