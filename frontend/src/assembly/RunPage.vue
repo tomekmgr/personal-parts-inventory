@@ -370,6 +370,26 @@ async function load() {
   }
 }
 
+/** Shows the current step and board where their lists scroll by themselves. The page stays where it is. */
+const boardList = ref<HTMLElement>()
+watch(
+  [() => step.value?.id, board, stage],
+  () => {
+    for (const [box, current] of [
+      [list.value, '.selected'],
+      [boardList.value, '[aria-pressed=true]'],
+    ] as const) {
+      const item = box?.querySelector(current)?.getBoundingClientRect()
+      if (!box || !item) continue
+      const { top, bottom } = box.getBoundingClientRect()
+      // Leaves room for the item before or after it.
+      if (item.top < top) box.scrollTop -= top - item.top + item.height
+      else if (item.bottom > bottom) box.scrollTop += item.bottom - bottom + item.height
+    }
+  },
+  { flush: 'post' },
+)
+
 onMounted(() => {
   window.addEventListener('keydown', onKey)
   void load()
@@ -403,6 +423,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         {{ allPlaced ? 'The parts cost' : 'Expected cost of parts:' }} <strong>{{ costText(run.expectedCost) }}</strong
         ><template v-if="boardCost">, {{ boardCost }} per board</template>.
         <template v-if="!allPlaced && run.cost.totals.length">Placed so far: {{ costText(run.cost) }}.</template>
+        {{ ' ' }}
       </template>
       <span v-if="run.expectedCost.withoutPrice" class="muted">
         {{ run.expectedCost.withoutPrice }}
@@ -410,90 +431,94 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         {{ run.expectedCost.withoutPrice === 1 ? "it isn't" : "they aren't" }} counted.
       </span>
     </p>
-    <div class="choices" role="group" aria-label="Session">
-      <button
-        v-for="item in stages"
-        :key="item.id"
-        type="button"
-        :aria-pressed="item.id === stage"
-        @click="selectStage(item.id)"
-      >
-        {{ item.name }} <span class="muted">{{ item.progress }}</span>
-      </button>
-    </div>
-
-    <ul v-if="stage === 'Test'" class="tests">
-      <li v-for="{ number, status, cost } in run.boards" :key="number">
-        <span>
-          <strong>Board {{ number }}</strong
-          >{{ status === 'Works' ? ', works' : status === 'SetAside' ? ', set aside' : '' }}
-          <span class="muted">
-            {{ openSteps(number, 'Top').length ? `${openSteps(number, 'Top').length} top side steps open` : 'Top side done' }}<template
-              v-if="cost.totals.length"
-              >, parts {{ costText(cost) }}</template
-            >
-          </span>
-        </span>
-        <span class="buttons">
-          <button type="button" :aria-pressed="status === 'Works'" @click="mark(number, 'Works')">Works</button>
-          <button type="button" :aria-pressed="status === 'SetAside'" @click="mark(number, 'SetAside')">
-            Set aside
+    <div class="run">
+      <div class="choose">
+        <div class="choices stages" role="group" aria-label="Session">
+          <button
+            v-for="item in stages"
+            :key="item.id"
+            type="button"
+            :aria-pressed="item.id === stage"
+            @click="selectStage(item.id)"
+          >
+            {{ item.name }} <span class="muted">{{ item.progress }}</span>
           </button>
-        </span>
-      </li>
-    </ul>
-
-    <template v-else>
-      <div class="choices boards" role="group" aria-label="Board">
-        <button
-          v-for="{ number, status } in run.boards"
-          :key="number"
-          type="button"
-          :aria-pressed="number === board"
-          :disabled="status === 'SetAside'"
-          @click="selectBoard(number)"
-        >
-          Board {{ number }}
-          <span class="muted">{{
-            status === 'SetAside'
-              ? 'Set aside'
-              : openSteps(number).length
-                ? `${steps.length - openSteps(number).length} of ${steps.length} steps`
-                : 'Done'
-          }}</span>
-        </button>
+        </div>
+        <div v-if="stage !== 'Test'" ref="boardList" class="choices boards" role="group" aria-label="Board">
+          <button
+            v-for="{ number, status } in run.boards"
+            :key="number"
+            type="button"
+            :aria-pressed="number === board"
+            :disabled="status === 'SetAside'"
+            @click="selectBoard(number)"
+          >
+            Board {{ number }}
+            <span class="muted">{{
+              status === 'SetAside'
+                ? 'Set aside'
+                : openSteps(number).length
+                  ? `${steps.length - openSteps(number).length} of ${steps.length} steps`
+                  : 'Done'
+            }}</span>
+          </button>
+        </div>
       </div>
 
-      <div v-if="shortages.length" class="errors">
-        <p v-for="[partId, { name, needed, inStock, substitutes: others }] in shortages" :key="partId">
-          Not enough {{ name }} for this session: {{ needed }} needed, {{ inStock }} in stock.
-          <template v-if="others.length">
-            You can choose a substitute in its step: {{ others.map((s) => `${numberOf(s)}, ${s.quantityInStock} in stock`).join('; ') }}.
-          </template>
-        </p>
-      </div>
-      <p v-if="toCount.length" class="notice">
-        You used more than the stock said. Count these and save the number:
-        <template v-for="([partId, name], index) in toCount" :key="partId"
-          >{{ index ? ', ' : '' }}<RouterLink :to="`/parts/${partId}`">{{ name }}</RouterLink></template
-        >.
-      </p>
+      <ul v-if="stage === 'Test'" class="tests">
+        <li v-for="{ number, status, cost } in run.boards" :key="number">
+          <span>
+            <strong>Board {{ number }}</strong
+            >{{ status === 'Works' ? ', works' : status === 'SetAside' ? ', set aside' : '' }}
+            <span class="muted">
+              {{ openSteps(number, 'Top').length ? `${openSteps(number, 'Top').length} top side steps open` : 'Top side done' }}<template
+                v-if="cost.totals.length"
+                >, parts {{ costText(cost) }}</template
+              >
+            </span>
+          </span>
+          <span class="buttons">
+            <button type="button" :aria-pressed="status === 'Works'" @click="mark(number, 'Works')">Works</button>
+            <button type="button" :aria-pressed="status === 'SetAside'" @click="mark(number, 'SetAside')">
+              Set aside
+            </button>
+          </span>
+        </li>
+      </ul>
 
-      <p v-if="!steps.length" class="empty">This session has no steps.</p>
-      <div v-else class="run">
+      <template v-else>
         <div class="bench">
-          <BoardView
-            v-if="drawing"
-            :drawing="drawing"
-            :selected="selectedReferences"
-            :placed="placedReferences"
-            :fallback="session"
-            @select="selectReference"
-          />
-          <div v-else-if="drawing === null" class="notice">
-            <label for="ibom">Choose the iBOM file to see the board here</label>
-            <input id="ibom" type="file" accept=".html,.htm" @change="addDrawing" />
+          <div v-if="shortages.length" class="errors">
+            <p v-for="[partId, { name, needed, inStock, substitutes: others }] in shortages" :key="partId">
+              Not enough {{ name }} for this session: {{ needed }} needed, {{ inStock }} in stock.
+              <template v-if="others.length">
+                You can choose a substitute in its step: {{ others.map((s) => `${numberOf(s)}, ${s.quantityInStock} in stock`).join('; ') }}.
+              </template>
+            </p>
           </div>
+          <p v-if="toCount.length" class="notice">
+            You used more than the stock said. Count these and save the number:
+            <template v-for="([partId, name], index) in toCount" :key="partId"
+              >{{ index ? ', ' : '' }}<RouterLink :to="`/parts/${partId}`">{{ name }}</RouterLink></template
+            >.
+          </p>
+          <p v-if="!steps.length" class="empty">This session has no steps.</p>
+          <template v-else>
+            <BoardView
+              v-if="drawing"
+              :drawing="drawing"
+              :selected="selectedReferences"
+              :placed="placedReferences"
+              :fallback="session"
+              @select="selectReference"
+            />
+            <div v-else-if="drawing === null" class="notice">
+              <label for="ibom">Choose the iBOM file to see the board here</label>
+              <input id="ibom" type="file" accept=".html,.htm" @change="addDrawing" />
+            </div>
+          </template>
+        </div>
+        <template v-if="steps.length">
           <section v-if="step" class="current" aria-live="polite">
             <p class="muted">Board {{ board }}</p>
             <h2>{{ step.quantity }} × {{ step.name }}</h2>
@@ -525,49 +550,48 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               <button v-if="step.part" type="button" :disabled="!step.part.quantityInStock" @click="lose">Lost one</button>
             </div>
           </section>
-        </div>
-
-        <section>
-          <div class="choices" role="group" aria-label="Way to work">
-            <button type="button" :aria-pressed="walk === 'board'" @click="walk = 'board'">Board by board</button>
-            <button type="button" :aria-pressed="walk === 'part'" @click="walk = 'part'">Same part on every board</button>
-          </div>
-          <ol ref="list" class="steps">
-            <li
-              v-for="(item, index) in ordered"
-              :key="item.id"
-              :class="{ selected: item === step, done: isDone(item), dragged: item.id === draggedId }"
-              @pointerdown="press($event, item.id)"
-            >
-              <span class="handle" title="Drag to change the order" aria-hidden="true">⠿</span>
-              <button
-                type="button"
-                class="step"
-                :aria-current="item === step ? 'step' : undefined"
-                @click="selectStep(item.id)"
+          <section class="order">
+            <div class="choices" role="group" aria-label="Way to work">
+              <button type="button" :aria-pressed="walk === 'board'" @click="walk = 'board'">Board by board</button>
+              <button type="button" :aria-pressed="walk === 'part'" @click="walk = 'part'">Same part on every board</button>
+            </div>
+            <ol ref="list" class="steps">
+              <li
+                v-for="(item, index) in ordered"
+                :key="item.id"
+                :class="{ selected: item === step, done: isDone(item), dragged: item.id === draggedId }"
+                @pointerdown="press($event, item.id)"
               >
-                <span>{{ isDone(item) ? '✓' : index + 1 }}<span v-if="isDone(item)" class="visually-hidden">Placed</span></span>
-                <strong>{{ item.name }}</strong>
-                <span>× {{ item.quantity }}</span>
-                <span class="muted">{{ item.references ?? item.value }}</span>
-              </button>
-              <button type="button" :aria-label="`Move ${item.name} up`" :disabled="!index" @click="moveUp(item.id)">↑</button>
-              <button
-                type="button"
-                :aria-label="`Move ${item.name} to the ${session === 'Top' ? 'bottom' : 'top'} side`"
-                :title="`Move to the ${session === 'Top' ? 'bottom' : 'top'} side`"
-                @click="switchSession(item.id)"
-              >
-                ⇄
-              </button>
-            </li>
-          </ol>
-          <button type="button" :disabled="!openSteps(board).length || !active.includes(board)" @click="placeRest">
-            The rest of board {{ board }} is placed
-          </button>
-        </section>
-      </div>
-    </template>
+                <span class="handle" title="Drag to change the order" aria-hidden="true">⠿</span>
+                <button
+                  type="button"
+                  class="step"
+                  :aria-current="item === step ? 'step' : undefined"
+                  @click="selectStep(item.id)"
+                >
+                  <span>{{ isDone(item) ? '✓' : index + 1 }}<span v-if="isDone(item)" class="visually-hidden">Placed</span></span>
+                  <strong>{{ item.name }}</strong>
+                  <span>× {{ item.quantity }}</span>
+                  <span class="muted">{{ item.references ?? item.value }}</span>
+                </button>
+                <button type="button" :aria-label="`Move ${item.name} up`" :disabled="!index" @click="moveUp(item.id)">↑</button>
+                <button
+                  type="button"
+                  :aria-label="`Move ${item.name} to the ${session === 'Top' ? 'bottom' : 'top'} side`"
+                  :title="`Move to the ${session === 'Top' ? 'bottom' : 'top'} side`"
+                  @click="switchSession(item.id)"
+                >
+                  ⇄
+                </button>
+              </li>
+            </ol>
+            <button type="button" :disabled="!openSteps(board).length || !active.includes(board)" @click="placeRest">
+              The rest of board {{ board }} is placed
+            </button>
+          </section>
+        </template>
+      </template>
+    </div>
   </template>
   <p v-else-if="!errors.length" class="muted">Loading run…</p>
 </template>

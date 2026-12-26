@@ -2,7 +2,7 @@ import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 
 /** How far the pointer moves before a press becomes a drag, so that a click still works. */
 const threshold = 5
-/** How close to the edge of the window the page starts to scroll, and its fastest step per frame. */
+/** How close to its edge the page or the list starts to scroll, and its fastest step per frame. */
 const edge = 70
 const fastest = 14
 
@@ -46,8 +46,13 @@ export function useDragOrder<T extends { id: string }>(items: () => T[], save: (
     let frame = 0
 
     const follow = () => {
-      const past = y < edge ? y - edge : Math.max(0, y - (window.innerHeight - edge))
-      if (past) window.scrollBy(0, Math.max(-1, Math.min(1, past / edge)) * fastest)
+      const box = list.value!
+      // The list scrolls by itself if it has a fixed height, and otherwise the page does.
+      const scrolls = box.scrollHeight > box.clientHeight && getComputedStyle(box).overflowY === 'auto'
+      const { top, bottom } = scrolls ? box.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
+      const near = Math.min(edge, (bottom - top) / 4)
+      const past = y < top + near ? y - top - near : Math.max(0, y - (bottom - near))
+      if (past) (scrolls ? box : window).scrollBy(0, Math.max(-1, Math.min(1, past / near)) * fastest)
       moveTo(y)
       frame = requestAnimationFrame(follow)
     }

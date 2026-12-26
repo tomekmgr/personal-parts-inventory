@@ -89,3 +89,31 @@ test('changes the mount order by dragging', async ({ page }) => {
   await page.request.delete(`/api/assembly-runs/${run.id}`)
   await page.request.delete(`/api/projects/${project.id}`)
 })
+
+test('fits a run in the window of a laptop', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 })
+  const name = `Laptop board ${Date.now()}`
+  const lines = Array.from({ length: 20 }, (_, index) => ({ references: `R${index + 1}`, value: `Value ${index + 1}`, quantity: 1 }))
+  const project = await (await page.request.post('/api/projects', { data: { name, lines } })).json()
+  const run = await (
+    await page.request.post('/api/assembly-runs', {
+      data: { projectId: project.id, boards: 5, steps: lines.map((line) => ({ ...line, session: 'Top' })) },
+    })
+  ).json()
+
+  await page.goto(`/assembly/${run.id}`)
+  for (const button of ['Save and close', 'Placed (Space)', 'The rest of board 1 is placed'])
+    await expect(page.getByRole('button', { name: button })).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(600)
+
+  // The list follows the current step.
+  const current = page.locator('.steps .selected')
+  for (let index = 1; index <= 12; index++) {
+    await expect(current).toContainText(`R${index}`)
+    await expect(current).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('Space')
+  }
+
+  await page.request.delete(`/api/assembly-runs/${run.id}`)
+  await page.request.delete(`/api/projects/${project.id}`)
+})
