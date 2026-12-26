@@ -56,8 +56,7 @@ async function useInstead(missing: Substitute, similar: Substitute) {
 const moneyText = (money: Money) => costText({ totals: [money], isEstimated: false })
 
 /** Parts that aren't counted yet can only make the profit smaller. */
-function profitText({ profit, boardCost, linesWithoutPart }: DashboardProject) {
-  const { amount, currency } = profit!
+function profitText({ amount, currency }: Money, { boardCost, linesWithoutPart }: DashboardProject) {
   const text = moneyText({ amount: Math.abs(amount), currency })
   const incomplete = boardCost.withoutPrice > 0 || linesWithoutPart > 0
   if (amount < 0) return `${incomplete ? 'at least ' : boardCost.isEstimated ? 'about ' : ''}${text} loss`
@@ -136,16 +135,19 @@ onMounted(load)
                 <template v-if="project.partsCost.totals.length">Parts {{ costText(project.partsCost) }}, </template>
                 {{ project.partsCost.totals.length ? 'fixed' : 'Fixed' }} {{ costText(project.fixedCost) }}
               </span>
-              <span v-if="project.plannedQuantity > 1" class="more">
-                {{ costText(project.planCost) }} for all {{ format(project.plannedQuantity) }}
-              </span>
             </template>
             <span v-if="project.boardCost.withoutPrice" class="more">
               {{ count(project.boardCost.withoutPrice, 'part') }} without a price
             </span>
             <span v-if="project.sellPrice" class="more">
               Sells for {{ moneyText(project.sellPrice) }}<template v-if="project.profit"
-                >, <span :class="{ out: project.profit.amount < 0 }">{{ profitText(project) }}</span></template
+                >, <span :class="{ out: project.profit.amount < 0 }">{{ profitText(project.profit, project) }} per board</span></template
+              >
+            </span>
+            <span v-if="project.plannedQuantity > 1 && project.planCost.totals.length" class="more">
+              For all {{ format(project.plannedQuantity) }}: {{ costText(project.planCost) }} cost<template
+                v-if="project.planProfit"
+                >, <span :class="{ out: project.planProfit.amount < 0 }">{{ profitText(project.planProfit, project) }}</span></template
               >
             </span>
           </td>

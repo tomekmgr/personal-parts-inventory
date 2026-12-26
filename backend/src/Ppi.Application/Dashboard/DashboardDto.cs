@@ -175,6 +175,7 @@ public sealed record DashboardDto(
 /// The sell price minus the cost of one board. Less than 0 for a loss. Null without a sell price, or if
 /// some of the cost is in another currency. Too high while a price or a part is missing.
 /// </param>
+/// <param name="PlanProfit">The same for all boards of the plan. Null without a plan.</param>
 public sealed record DashboardProjectDto(
     Guid Id,
     string Name,
@@ -192,7 +193,8 @@ public sealed record DashboardProjectDto(
     CostDto BoardCost,
     CostDto PlanCost,
     MoneyDto? SellPrice,
-    MoneyDto? Profit
+    MoneyDto? Profit,
+    MoneyDto? PlanProfit
 )
 {
     internal static DashboardProjectDto From(
@@ -205,6 +207,15 @@ public sealed record DashboardProjectDto(
         long? buildable = needs.Count == 0 ? null : needs.Min(n => n.Buildable);
         var boards = Math.Max(project.PlannedQuantity, 1);
         var boardCost = CostDto.From([.. PartsOf(needs, 1), .. FixedCostsOf(project, 1)]);
+        var planCost = CostDto.From(
+            project.PlannedQuantity == 0
+                ? []
+                :
+                [
+                    .. PartsOf(needs, project.PlannedQuantity),
+                    .. FixedCostsOf(project, project.PlannedQuantity),
+                ]
+        );
         var sellPrice = project.SellPrice is { } amount
             ? new MoneyDto(amount, project.SellCurrency!)
             : null;
@@ -250,17 +261,10 @@ public sealed record DashboardProjectDto(
             CostDto.From(PartsOf(needs, 1)),
             CostDto.From(FixedCostsOf(project, 1)),
             boardCost,
-            CostDto.From(
-                project.PlannedQuantity == 0
-                    ? []
-                    :
-                    [
-                        .. PartsOf(needs, project.PlannedQuantity),
-                        .. FixedCostsOf(project, project.PlannedQuantity),
-                    ]
-            ),
+            planCost,
             sellPrice,
-            ProfitOf(sellPrice, boardCost)
+            ProfitOf(sellPrice, 1, boardCost),
+            ProfitOf(sellPrice, project.PlannedQuantity, planCost)
         );
     }
 
@@ -276,14 +280,14 @@ public sealed record DashboardProjectDto(
             new(c.Amount, c.Currency, IsEstimated: false)
         ));
 
-    private static MoneyDto? ProfitOf(MoneyDto? sellPrice, CostDto cost) =>
+    private static MoneyDto? ProfitOf(MoneyDto? sellPrice, int boards, CostDto cost) =>
         sellPrice is null
         || cost.Totals.Count == 0
         || cost.Totals.Any(t => t.Currency != sellPrice.Currency)
             ? null
             : sellPrice with
             {
-                Amount = sellPrice.Amount - cost.Totals.Sum(t => t.Amount),
+                Amount = sellPrice.Amount * boards - cost.Totals.Sum(t => t.Amount),
             };
 }
 
