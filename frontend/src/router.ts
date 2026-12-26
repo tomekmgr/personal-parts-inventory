@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import AssemblyPage from './assembly/AssemblyPage.vue'
 import NewRunPage from './assembly/NewRunPage.vue'
 import RunPage from './assembly/RunPage.vue'
+import BalancePage from './balance/BalancePage.vue'
 import DashboardPage from './dashboard/DashboardPage.vue'
 import FinishedPage from './finished/FinishedPage.vue'
 import LocationPage from './locations/LocationPage.vue'
@@ -49,6 +50,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/finished', component: FinishedPage },
       { path: '/sales', component: SalesPage },
       { path: '/spending', component: SpendingPage },
+      { path: '/balance', component: BalancePage },
       { path: '/settings', component: SettingsPage },
       { path: '/:path(.*)*', redirect: '/' },
     ],

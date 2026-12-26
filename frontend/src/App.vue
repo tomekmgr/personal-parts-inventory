@@ -10,6 +10,7 @@
       <RouterLink to="/finished">Finished</RouterLink>
       <RouterLink to="/sales">Sales</RouterLink>
       <RouterLink to="/spending">Spending</RouterLink>
+      <RouterLink to="/balance">Balance</RouterLink>
       <RouterLink to="/settings">Settings</RouterLink>
     </nav>
   </header>

@@ -307,6 +307,9 @@ textarea {
 .parts .out {
   color: var(--danger);
 }
+.parts .number .more {
+  white-space: normal;
+}
 .parts .actions .button {
   margin-right: 0.4rem;
 }
@@ -952,6 +955,47 @@ input[type='file'] {
   font-weight: 650;
 }
 .sums .out {
+  color: var(--danger);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+  margin: 1rem 0 2rem;
+}
+.card {
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.card h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.card .big {
+  margin: 0.1rem 0 0.6rem;
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.card dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+.card dt {
+  color: var(--muted);
+}
+.card dd {
+  margin: 0;
+  text-align: right;
+}
+.card p:last-child {
+  margin: 0.6rem 0 0;
+}
+.card .out {
   color: var(--danger);
 }
 .stack {

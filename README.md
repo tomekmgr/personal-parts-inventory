@@ -229,6 +229,16 @@ On the **Sales** page, choose the project, how many boards you sold and the pric
 
 The oldest finished boards leave the stock first. The profit is what the buyer paid without the commission, the shipping and what those boards cost to build. If you remove a sale, its boards are in stock again.
 
+### See your balance
+
+The **Balance** page shows three numbers for each month and year, because one alone can mislead:
+
+- **Money** is what buyers paid, without commission, shipping and everything on the Spending page. If you buy parts for 50 boards and sell 5, it is negative until more boards sell.
+- **Profit on sales** is what buyers paid, without commission, shipping, the cost of the sold boards and the cost of the lost ones. Boards are lost if you set them aside, gave them away or broke them. It is also shown for each project.
+- **On the shelf** is what the parts, unfinished boards and finished boards cost that you have today.
+
+The fixed costs of a project count only in the profit. Enter what you really paid for such things on the Spending page. Commission and shipping that you entered in a sale count by themselves, so don't add them there too. If you delete a run, the boards that were set aside in it no longer count as lost.
+
 ### Your TME key
 
 The key is stored unencrypted in the app's database, so your backups contain it too. The app never shows it again after you save it.

@@ -153,6 +153,17 @@ public sealed class AssemblyRun
     /// <summary>Whether a test failed. The board gets no more parts.</summary>
     public bool IsSetAside(int board) => _phases.Any(p => p.HasFailed(board));
 
+    /// <summary>
+    /// When a board was set aside. Null if it wasn't. Tests from before the app kept their time count from
+    /// the start of the run.
+    /// </summary>
+    public DateTimeOffset? SetAsideAt(int board) =>
+        _phases
+            .SelectMany(p => p.Checks)
+            .Where(c => c.Board == board && !c.Passed)
+            .Select(c => (DateTimeOffset?)(c.CheckedAt ?? CreatedAt))
+            .Min();
+
     /// <summary>Whether every phase is done on a board.</summary>
     public bool IsFinished(int board) => _phases.All(p => IsDone(p, board));
 
