@@ -21,7 +21,9 @@ public sealed class GetDashboardQueryHandler(PpiDbContext db)
         );
         var projects = await db
             .Projects.AsNoTracking()
+            .AsSplitQuery()
             .Include(p => p.Lines)
+            .Include(p => p.FixedCosts)
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
             .ToListAsync(ct);

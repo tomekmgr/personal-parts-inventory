@@ -175,6 +175,38 @@ namespace Ppi.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ppi.Domain.FixedCost", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("FixedCosts");
+                });
+
             modelBuilder.Entity("Ppi.Domain.Part", b =>
                 {
                     b.Property<Guid>("Id")
@@ -322,6 +354,14 @@ namespace Ppi.Infrastructure.Migrations
 
                     b.Property<int>("PlannedQuantity")
                         .HasColumnType("integer");
+
+                    b.Property<string>("SellCurrency")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<decimal?>("SellPrice")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -547,6 +587,15 @@ namespace Ppi.Infrastructure.Migrations
                     b.Navigation("Part");
                 });
 
+            modelBuilder.Entity("Ppi.Domain.FixedCost", b =>
+                {
+                    b.HasOne("Ppi.Domain.Project", null)
+                        .WithMany("FixedCosts")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Ppi.Domain.Part", b =>
                 {
                     b.HasOne("Ppi.Domain.SubstituteGroup", "SubstituteGroup")
@@ -629,6 +678,8 @@ namespace Ppi.Infrastructure.Migrations
 
             modelBuilder.Entity("Ppi.Domain.Project", b =>
                 {
+                    b.Navigation("FixedCosts");
+
                     b.Navigation("Lines");
                 });
 

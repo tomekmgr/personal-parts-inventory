@@ -19,7 +19,17 @@ test('creates a project from a KiCad file and removes it', async ({ page }) => {
 
   await page.getByRole('link', { name }).click()
   await expect(page.getByLabel('References of row 1')).toHaveValue('C1,C2')
-  await page.getByRole('link', { name: 'Cancel' }).click()
+
+  await page.getByRole('button', { name: 'Add a fixed cost' }).click()
+  await page.getByLabel('Name', { exact: true }).last().fill('Cables')
+  await page.getByLabel('Cost per board').fill('5')
+  await page.getByLabel('Sell price').fill('30')
+  await page.getByRole('button', { name: 'Save project' }).click()
+  await page.getByRole('link', { name: 'Dashboard' }).click()
+  const row = page.getByRole('row').filter({ has: page.getByRole('link', { name }) })
+  await expect(row.getByText('5.00 PLN per board')).toBeVisible()
+  await expect(row.getByText('at most 25.00 PLN profit')).toBeVisible()
+  await page.getByRole('link', { name: 'Projects' }).click()
 
   await page.getByRole('button', { name: `Remove ${name}` }).click()
   await page.getByRole('button', { name: 'Remove project' }).click()

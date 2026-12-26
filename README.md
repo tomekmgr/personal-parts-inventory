@@ -166,6 +166,12 @@ If a cell has one link for each reference, such as two links for `D1,D2`, each c
 
 You can also create a project without a file, and add its parts one by one.
 
+### Add fixed costs and a sell price
+
+Some things cost money on every board, but aren't worth keeping in stock, such as cables, tubing or packaging. On the page of a project, choose **Add a fixed cost**, and enter a name and what it costs per board. A fixed cost raises the cost of a board, but isn't a step of the build and isn't on the list of parts to order. The **Assembly** page shows only what the parts cost.
+
+Enter a **Sell price** on the same page to see the profit per board on the dashboard. The app doesn't convert currencies, so it shows no profit if some costs are in another currency than the price.
+
 ### See what you can build and what to order
 
 The dashboard is the first page of the app.
@@ -173,7 +179,7 @@ The dashboard is the first page of the app.
 - **Can build** says how many boards of a project your stock is enough for, if no other project uses it. Parts that you haven't chosen yet aren't counted.
 - **Plan to build** is how many you want to build from now on. The app saves it when you leave the field or press Enter.
 - **Missing** lists what the plan still needs. Without a plan, it lists what one board needs.
-- **Cost of parts** is what the parts of one board cost, and of all the boards you plan, at the average you paid. Without that, it uses the vendor's price.
+- **Cost and profit** is what one board costs, and all the boards you plan. Parts count at the average you paid, or else at the vendor's price. The fixed costs of the project come on top. If the project has a sell price, you also see the profit per board. It says **at most** while a part isn't chosen or has no price.
 - **Parts to order** adds up what all your plans need, minus your stock. It also estimates the cost of the order, at the vendor's price if there is one.
 
 To order the missing parts, open **Order at TME** above that list. It has the TME symbol and the number of pieces for each part. Copy it, or download it as a CSV file, and load it in [TME's Quick Buy](https://www.tme.eu/en/Profile/QuickBuy/load.html). There you can check it before it goes into your cart. Parts that have no TME symbol are named below it.

@@ -211,6 +211,7 @@ test('shows the stock in the picker, and first what could replace the chosen par
     'GET /api/projects/1': () =>
       json({
         id: '1', name: 'Station', notes: null, plannedQuantity: 0, createdAt: '', updatedAt: '',
+        fixedCosts: [], sellPrice: null, sellCurrency: null,
         lines: [
           { id: 'a', references: 'C7', value: '10uF', footprint: null, partNumber: null, quantity: 1, part: part('CL10A', 0) },
         ],
@@ -247,6 +248,9 @@ test('edits a project and chooses a part for a line that had none', async () => 
       { id: 'a', references: 'C1', value: null, footprint: null, partNumber: null, quantity: 1, part: stocked },
       { id: 'b', references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, part: null },
     ],
+    fixedCosts: [{ name: 'Cables', amount: 5, currency: 'PLN' }, { name: 'Tubing', amount: 1, currency: 'PLN' }],
+    sellPrice: 99.9,
+    sellCurrency: 'PLN',
   }
   serve({
     'GET /api/projects/1': () => json(project),
@@ -261,8 +265,20 @@ test('edits a project and chooses a part for a line that had none', async () => 
   expect(page.find('dialog.picker').text()).toContain('Choose a part for J1')
   await page.find('dialog.picker li button').trigger('click')
   await labelled('Remove C1').trigger('click')
+  await labelled('Remove Tubing').trigger('click')
+  await button('Add a fixed cost').trigger('click')
+  const [name, amount] = page.findAll('fieldset.fixed-cost').at(-1)!.findAll('input')
+  expect(document.activeElement).toBe(name!.element)
+  await name!.setValue('Bare board')
+  await amount!.setValue(3.5)
   await save()
 
+  const { fixedCosts, sellPrice, sellCurrency } = sent('PUT', '/api/projects/1')
+  expect(fixedCosts).toEqual([
+    { name: 'Cables', amount: 5, currency: 'PLN' },
+    { name: 'Bare board', amount: 3.5, currency: 'PLN' },
+  ])
+  expect([sellPrice, sellCurrency]).toEqual([99.9, 'PLN'])
   expect(sent('PUT', '/api/projects/1').lines).toEqual([
     { references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, partId: 'conn', newPart: null },
   ])
