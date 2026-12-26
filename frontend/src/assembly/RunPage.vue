@@ -381,7 +381,9 @@ watch(
     ] as const) {
       const item = box?.querySelector(current)?.getBoundingClientRect()
       if (!box || !item) continue
-      const { top, bottom } = box.getBoundingClientRect()
+      // Without the border, which would hide the edge of the item.
+      const top = box.getBoundingClientRect().top + box.clientTop
+      const bottom = top + box.clientHeight
       // Leaves room for the item before or after it.
       if (item.top < top) box.scrollTop -= top - item.top + item.height
       else if (item.bottom > bottom) box.scrollTop += item.bottom - bottom + item.height
