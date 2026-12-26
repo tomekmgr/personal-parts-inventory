@@ -73,6 +73,7 @@ const line = (references: string | null, part: string | null, quantity = listRef
 })
 const project = (...lines: ProjectLine[]): Project => ({
   id: 'p', name: 'Station', notes: null, plannedQuantity: 2, createdAt: '', updatedAt: '', lines,
+  fixedCosts: [], sellPrice: null, sellCurrency: null,
 })
 const station = project(
   line('J1', 'socket'),

@@ -14,6 +14,7 @@ public sealed class GetProjectQueryHandler(PpiDbContext db)
         var project = await db
             .Projects.AsNoTrackingWithIdentityResolution()
             .AsSplitQuery()
+            .Include(p => p.FixedCosts)
             .Include(p => p.Lines)
                 .ThenInclude(l => l.Part!)
                     .ThenInclude(p => p.SubstituteGroup!)

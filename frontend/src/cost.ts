@@ -1,5 +1,8 @@
 import type { AssemblyRunSummary, Cost, Part } from './api'
 
+/** What new amounts start with. The user can change it. */
+export const usualCurrency = 'PLN'
+
 /** The price of one piece. Small parts cost fractions of a cent. */
 export const priceText = (amount: number, currency: string) =>
   `${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${currency}`
