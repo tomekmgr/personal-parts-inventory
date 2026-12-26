@@ -104,7 +104,7 @@ public sealed class PartCostTests
         part.Buy(4, 1m, "EUR", Now);
         var project = Project.Create("Weather station", null, Now).Value;
         var run = AssemblyRun
-            .Start(project, 1, [new(AssemblySession.Top, 4, part, "C1")], Now)
+            .Start(project, 1, [new("Top side", PhaseKind.Top)], [new(0, 4, part, "C1")], Now)
             .Value;
         var step = run.Steps.Single();
 

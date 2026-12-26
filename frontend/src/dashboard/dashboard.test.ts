@@ -16,7 +16,8 @@ const cost = (...amounts: number[]): Cost => ({
 })
 const project = (changes: Partial<DashboardProject>): DashboardProject => ({
   id: 'a', name: 'Weather station', plannedQuantity: 0, lines: 2, linesWithoutPart: 0, buildable: 3,
-  limitedBy: ['Capacitor'], missing: [], sharedShortage: [], substituted: [], boardCost: cost(), planCost: cost(), ...changes,
+  limitedBy: ['Capacitor'], missing: [], sharedShortage: [], substituted: [], partsCost: cost(), fixedCost: cost(), boardCost: cost(),
+  planCost: cost(), sellPrice: null, profit: null, ...changes,
 })
 
 const fetchMock = vi.fn<typeof fetch>()
@@ -158,12 +159,33 @@ test('estimates what boards and orders cost', async () => {
     similar: [],
   }))
 
-  const estimate = page.find('[data-label="Cost of parts"]').text()
+  const estimate = page.find('[data-label="Cost and profit"]').text()
   expect(estimate).toContain('about 1.50 EUR per board')
   expect(estimate).toContain('about 7.50 EUR for all 5')
   expect(estimate).toContain('1 part without a price')
   expect(page.find('[data-label="Cost"]').text()).toBe('about 2.00 EUR')
   expect(page.find('.order-cost').text()).toBe('Ordering all of it will cost about 2.00 EUR.')
+})
+
+test('shows the full cost and the profit of a board', async () => {
+  const pln = (amount: number) => ({ amount, currency: 'PLN' })
+  const known = (amount: number): Cost => ({ totals: [pln(amount)], isEstimated: false, withoutPrice: 0 })
+  const priced = { partsCost: known(8), fixedCost: known(5.5), boardCost: known(13.5), sellPrice: pln(30), profit: pln(16.5) }
+  const page = await open(() => ({
+    projects: [
+      project(priced),
+      project({ ...priced, id: 'b', linesWithoutPart: 1 }),
+      project({ ...priced, id: 'c', sellPrice: pln(10), profit: pln(-3.5) }),
+      project({ ...priced, id: 'd', profit: null }),
+    ],
+    toOrder: [], orderCost: cost(), similar: [],
+  }))
+
+  const texts = page.findAll('[data-label="Cost and profit"]').map((cell) => cell.text().replace(/\s+/g, ' '))
+  expect(texts[0]).toBe('13.50 PLN per board Parts 8.00 PLN, fixed 5.50 PLN Sells for 30.00 PLN, 16.50 PLN profit')
+  expect(texts[1]).toContain('at most 16.50 PLN profit')
+  expect(texts[2]).toContain('Sells for 10.00 PLN, 3.50 PLN loss')
+  expect(texts[3]).toMatch(/Sells for 30.00 PLN$/)
 })
 
 test('writes a list of what to order for TME, and names the parts that TME cannot find', async () => {

@@ -159,6 +159,9 @@ public sealed class ProjectsApiTests(ApiFixture api)
                         PartId = second.Id,
                     },
                 ],
+                FixedCosts = [new("Tubing", 0.5m, "PLN"), new("Cables", 5m, "pln")],
+                SellPrice = 99.9m,
+                SellCurrency = "PLN",
             },
             Cancel
         );
@@ -170,6 +173,8 @@ public sealed class ProjectsApiTests(ApiFixture api)
         Assert.Equal("Renamed", updated!.Name);
         var line = Assert.Single(updated.Lines);
         Assert.Equal((second.Id, 4), (line.Part!.Id, line.Quantity));
+        Assert.Equal([new("Tubing", 0.5m, "PLN"), new("Cables", 5m, "PLN")], updated.FixedCosts);
+        Assert.Equal((99.9m, "PLN"), (updated.SellPrice, updated.SellCurrency));
 
         var url = $"/api/projects/{project.Id}";
         Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync(url, Cancel)).StatusCode);

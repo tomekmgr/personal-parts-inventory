@@ -11,14 +11,22 @@ public sealed record AssemblyRunInput
     /// <summary>How many boards to build.</summary>
     public int? Boards { get; init; }
 
+    /// <summary>What happens on each board, in this order.</summary>
+    public IReadOnlyList<AssemblyPhaseInput?>? Phases { get; init; }
+
     /// <summary>The steps in mount order.</summary>
     public IReadOnlyList<AssemblyStepInput?>? Steps { get; init; }
 }
 
+public sealed record AssemblyPhaseInput(
+    string? Name,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<PhaseKind>))] PhaseKind? Kind
+);
+
 public sealed record AssemblyStepInput
 {
-    [JsonConverter(typeof(JsonStringEnumConverter<AssemblySession>))]
-    public AssemblySession? Session { get; init; }
+    /// <summary>The place of its phase in the list of phases, counted from 0.</summary>
+    public int? Phase { get; init; }
     public Guid? PartId { get; init; }
     public string? References { get; init; }
     public string? Value { get; init; }
@@ -38,14 +46,9 @@ public sealed record StepPartInput(Guid PartId);
 /// <summary>Every step of the run, in the new mount order.</summary>
 public sealed record MountOrderInput(IReadOnlyList<MountOrderStepInput>? Steps);
 
-public sealed record MountOrderStepInput(
-    Guid Id,
-    [property: JsonConverter(typeof(JsonStringEnumConverter<AssemblySession>))]
-        AssemblySession? Session
-);
+public sealed record MountOrderStepInput(Guid Id, Guid PhaseId);
 
-public sealed record BoardStatusInput(
-    [property: JsonConverter(typeof(JsonStringEnumConverter<BoardStatus>))] BoardStatus? Status
-);
+/// <param name="Passed">Whether the board passed the test, or the work is done. Null to remove the result.</param>
+public sealed record CheckInput(bool? Passed);
 
 public sealed record DrawingInput(string? Data);

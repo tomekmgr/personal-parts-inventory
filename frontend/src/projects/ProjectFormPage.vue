@@ -11,7 +11,9 @@ import {
   type Candidate,
   type ProjectInput,
 } from '../api'
+import { usualCurrency } from '../cost'
 import StockCount from '../parts/StockCount.vue'
+import VatNote from '../settings/VatNote.vue'
 import { tme } from '../vendors'
 import { guessColumns, readBom, readLines, type Bom, type Columns, type Field } from './bom'
 import { keyOf, labelOf } from './candidates'
@@ -36,13 +38,29 @@ interface Row {
   fromBom: boolean
 }
 
-const form = reactive({ name: '', notes: '', rows: [] as Row[] })
+interface CostRow {
+  key: number
+  name: string
+  /** An empty string while the field is empty. */
+  amount: number | ''
+  currency: string
+}
+
+const form = reactive({
+  name: '',
+  notes: '',
+  rows: [] as Row[],
+  costs: [] as CostRow[],
+  sellPrice: '' as number | '',
+  sellCurrency: usualCurrency,
+})
 const ready = ref(!props.id)
 const busy = ref<'match' | 'save' | null>(null)
 const errors = ref<string[]>([])
 const problems = ref<string[]>([])
 const errorBox = useTemplateRef('errorBox')
 const picker = useTemplateRef('picker')
+const costNames = useTemplateRef('costNames')
 let nextKey = 0
 
 const bom = ref<Bom | null>(null)
@@ -186,6 +204,17 @@ function choose(candidate: Candidate) {
   picking.chosen = known >= 0 ? known : picking.candidates.push(candidate) - 1
 }
 
+async function addCost() {
+  form.costs.push({
+    key: nextKey++,
+    name: '',
+    amount: '',
+    currency: form.costs.at(-1)?.currency || form.sellCurrency || usualCurrency,
+  })
+  await nextTick()
+  costNames.value?.at(-1)?.focus()
+}
+
 function toInput(): ProjectInput {
   return {
     name: form.name,
@@ -199,6 +228,9 @@ function toInput(): ProjectInput {
       partId: chosenOf(row)?.existing?.id ?? null,
       newPart: chosenOf(row)?.newPart ?? null,
     })),
+    fixedCosts: form.costs.map(({ name, amount, currency }) => ({ name, amount: amount || 0, currency })),
+    sellPrice: form.sellPrice === '' ? null : form.sellPrice,
+    sellCurrency: form.sellPrice === '' ? null : form.sellCurrency,
   }
 }
 
@@ -226,6 +258,9 @@ onMounted(async () => {
       warning: '',
       fromBom: false,
     }))
+    form.costs = project.fixedCosts.map((cost) => ({ key: nextKey++, ...cost }))
+    form.sellPrice = project.sellPrice ?? ''
+    form.sellCurrency = project.sellCurrency ?? usualCurrency
     ready.value = true
   } catch (error) {
     errors.value = messagesOf(error)
@@ -385,6 +420,62 @@ onMounted(async () => {
       </tbody>
     </table>
     <button type="button" class="add" @click="pick(null)">Add a part</button>
+
+    <h2>Costs and sell price of one board</h2>
+    <p class="muted">
+      Add what isn't in your inventory, such as cables, tubing or the bare board. It raises the cost, but isn't a step of
+      the build. The dashboard shows the full cost and the profit. <VatNote />
+    </p>
+    <fieldset v-for="(cost, index) in form.costs" :key="cost.key" class="fixed-cost">
+      <legend class="visually-hidden">Fixed cost {{ index + 1 }}</legend>
+      <label>
+        Name
+        <input ref="costNames" v-model="cost.name" required maxlength="100" placeholder="Cables" />
+      </label>
+      <label>
+        Cost per board
+        <input v-model="cost.amount" type="number" required min="0" max="999999999" step="any" />
+      </label>
+      <label>
+        Currency
+        <input
+          v-model="cost.currency"
+          required
+          class="currency"
+          maxlength="3"
+          pattern="[A-Za-z]{3}"
+          title="A three-letter code, such as EUR"
+          placeholder="EUR"
+        />
+      </label>
+      <button
+        type="button"
+        class="quiet"
+        :aria-label="`Remove ${cost.name || `fixed cost ${index + 1}`}`"
+        @click="form.costs.splice(index, 1)"
+      >
+        Remove
+      </button>
+    </fieldset>
+    <button type="button" class="add" @click="addCost">Add a fixed cost</button>
+    <div class="fixed-cost sell">
+      <label>
+        Sell price
+        <input v-model="form.sellPrice" type="number" min="0" max="999999999" step="any" placeholder="Not for sale" />
+      </label>
+      <label>
+        Currency
+        <input
+          v-model="form.sellCurrency"
+          :required="form.sellPrice !== ''"
+          class="currency"
+          maxlength="3"
+          pattern="[A-Za-z]{3}"
+          title="A three-letter code, such as EUR"
+          placeholder="EUR"
+        />
+      </label>
+    </div>
 
     <div class="buttons end">
       <button type="submit" class="primary" :disabled="busy !== null || (!!bom && !matched)">

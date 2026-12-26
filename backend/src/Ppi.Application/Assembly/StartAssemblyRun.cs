@@ -39,9 +39,10 @@ public sealed class StartAssemblyRunCommandHandler(
         var run = AssemblyRun.Start(
             project,
             input.Boards,
+            [.. (input.Phases ?? []).Select(p => new AssemblyPhaseDetails(p?.Name, p?.Kind))],
             [
                 .. steps.Select(s => new AssemblyStepDetails(
-                    s.Session,
+                    s.Phase,
                     s.Quantity,
                     s.PartId is { } id ? byId[id] : null,
                     s.References,

@@ -9,6 +9,7 @@ internal sealed class ProjectRepository(PpiDbContext db) : IProjectRepository
     public Task<Project?> FindAsync(Guid id, CancellationToken ct) =>
         db
             .Projects.AsSplitQuery()
+            .Include(p => p.FixedCosts)
             .Include(p => p.Lines)
                 .ThenInclude(l => l.Part!)
                     .ThenInclude(p => p.SubstituteGroup!)

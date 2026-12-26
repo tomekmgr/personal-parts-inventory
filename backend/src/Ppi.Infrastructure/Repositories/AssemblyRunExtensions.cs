@@ -13,6 +13,8 @@ internal static class AssemblyRunExtensions
         runs.AsSplitQuery()
             .Include(r => r.Project)
             .Include(r => r.Boards)
+            .Include(r => r.Phases)
+                .ThenInclude(p => p.Checks)
             .Include(r => r.Steps)
                 .ThenInclude(s => s.Part!)
                     .ThenInclude(p => p.SubstituteGroup!)

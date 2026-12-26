@@ -156,8 +156,15 @@ public sealed record DashboardDto(
 /// Parts whose own stock isn't enough for the plan, or for one board without a plan, but that have
 /// substitutes in stock. The other numbers count those too.
 /// </param>
-/// <param name="BoardCost">What the parts of one board cost today. Lines without a part aren't counted.</param>
+/// <param name="PartsCost">What the parts of one board cost today. Lines without a part aren't counted.</param>
+/// <param name="FixedCost">What one board costs besides its parts.</param>
+/// <param name="BoardCost">Both together.</param>
 /// <param name="PlanCost">The same for all boards of the plan. Empty without a plan.</param>
+/// <param name="SellPrice">What one board is sold for. Null if the user didn't say.</param>
+/// <param name="Profit">
+/// The sell price minus the cost of one board. Less than 0 for a loss. Null without a sell price, or if
+/// some of the cost is in another currency. Too high while a price or a part is missing.
+/// </param>
 public sealed record DashboardProjectDto(
     Guid Id,
     string Name,
@@ -169,8 +176,12 @@ public sealed record DashboardProjectDto(
     IReadOnlyList<MissingPartDto> Missing,
     IReadOnlyList<string> SharedShortage,
     IReadOnlyList<SubstitutedPartDto> Substituted,
+    CostDto PartsCost,
+    CostDto FixedCost,
     CostDto BoardCost,
-    CostDto PlanCost
+    CostDto PlanCost,
+    MoneyDto? SellPrice,
+    MoneyDto? Profit
 )
 {
     internal static DashboardProjectDto From(
@@ -181,6 +192,10 @@ public sealed record DashboardProjectDto(
     {
         long? buildable = needs.Count == 0 ? null : needs.Min(n => n.Buildable);
         var boards = Math.Max(project.PlannedQuantity, 1);
+        var boardCost = CostDto.From([.. PartsOf(needs, 1), .. FixedCostsOf(project, 1)]);
+        var sellPrice = project.SellPrice is { } amount
+            ? new MoneyDto(amount, project.SellCurrency!)
+            : null;
         return new(
             project.Id,
             project.Name,
@@ -219,23 +234,44 @@ public sealed record DashboardProjectDto(
                     ))
                     .Where(part => part.Substitutes.Count > 0),
             ],
-            CostOf(needs, 1),
-            CostOf(needs, project.PlannedQuantity)
+            CostDto.From(PartsOf(needs, 1)),
+            CostDto.From(FixedCostsOf(project, 1)),
+            boardCost,
+            CostDto.From(
+                project.PlannedQuantity == 0
+                    ? []
+                    :
+                    [
+                        .. PartsOf(needs, project.PlannedQuantity),
+                        .. FixedCostsOf(project, project.PlannedQuantity),
+                    ]
+            ),
+            sellPrice,
+            ProfitOf(sellPrice, boardCost)
         );
     }
 
-    private static CostDto CostOf(IReadOnlyList<PartNeed> needs, int boards) =>
-        CostDto.From(
-            boards == 0
-                ? []
-                : needs
-                    .SelectMany(n => n.Uses)
-                    .Select(use => new PricedPieces(
-                        use.Part.Id,
-                        use.PerBoard * boards,
-                        use.Part.Cost
-                    ))
-        );
+    private static IEnumerable<PricedPieces> PartsOf(IReadOnlyList<PartNeed> needs, int boards) =>
+        needs
+            .SelectMany(n => n.Uses)
+            .Select(use => new PricedPieces(use.Part.Id, use.PerBoard * boards, use.Part.Cost));
+
+    private static IEnumerable<PricedPieces> FixedCostsOf(Project project, int boards) =>
+        project.FixedCosts.Select(c => new PricedPieces(
+            c.Id,
+            boards,
+            new(c.Amount, c.Currency, IsEstimated: false)
+        ));
+
+    private static MoneyDto? ProfitOf(MoneyDto? sellPrice, CostDto cost) =>
+        sellPrice is null
+        || cost.Totals.Count == 0
+        || cost.Totals.Any(t => t.Currency != sellPrice.Currency)
+            ? null
+            : sellPrice with
+            {
+                Amount = sellPrice.Amount - cost.Totals.Sum(t => t.Amount),
+            };
 }
 
 public sealed record SubstitutedPartDto(

@@ -67,6 +67,29 @@ public sealed class DashboardTests
     }
 
     [Fact]
+    public void Adds_fixed_costs_and_compares_the_cost_with_the_sell_price()
+    {
+        var part = Part.Create(new("Paid", 10, AverageCost: 2m, CostCurrency: "PLN"), Now).Value;
+        var project = CreateProject(planned: 3, (part, 4));
+        project.SetPrices(30m, "PLN", [new("Cables", 5m, "PLN"), new("Tubing", 0.5m, "PLN")], Now);
+        var mixed = CreateProject(planned: 0, (part, 1));
+        mixed.SetPrices(30m, "PLN", [new("Case", 1m, "EUR")], Now);
+
+        var dashboard = DashboardDto.From([project, mixed], [part], []);
+
+        var shown = dashboard.Projects.Single(p => p.Id == project.Id);
+        Assert.Equal([new(8m, "PLN")], shown.PartsCost.Totals);
+        Assert.Equal([new(5.5m, "PLN")], shown.FixedCost.Totals);
+        Assert.Equal([new(13.5m, "PLN")], shown.BoardCost.Totals);
+        Assert.Equal([new(40.5m, "PLN")], shown.PlanCost.Totals);
+        Assert.Equal(new(16.5m, "PLN"), shown.Profit);
+        // The app doesn't convert currencies, so it can't tell the profit here.
+        var other = dashboard.Projects.Single(p => p.Id == mixed.Id);
+        Assert.Equal(new(30m, "PLN"), other.SellPrice);
+        Assert.Null(other.Profit);
+    }
+
+    [Fact]
     public void Without_a_plan_lists_what_is_missing_for_one_board_but_orders_nothing()
     {
         var dashboard = Show(CreateProject(planned: 0, (_capacitor, 12)));
@@ -120,7 +143,7 @@ public sealed class DashboardTests
     {
         var project = CreateProject(planned: 5, (_capacitor, 2));
         var run = AssemblyRun
-            .Start(project, 3, [new(AssemblySession.Top, 2, _capacitor)], Now)
+            .Start(project, 3, [new("Top side", PhaseKind.Top)], [new(0, 2, _capacitor)], Now)
             .Value;
         run.Place(run.Steps.Single().Id, 1, Now);
 
@@ -147,7 +170,9 @@ public sealed class DashboardTests
         _capacitor.AddSubstitute(substitute);
         var first = CreateProject(planned: 10, (_capacitor, 2));
         var second = CreateProject(planned: 10, (_capacitor, 1), (substitute, 2));
-        var run = AssemblyRun.Start(first, 1, [new(AssemblySession.Top, 1, substitute)], Now).Value;
+        var run = AssemblyRun
+            .Start(first, 1, [new("Top side", PhaseKind.Top)], [new(0, 1, substitute)], Now)
+            .Value;
 
         var dashboard = DashboardDto.From([first, second], [_capacitor, substitute], [run]);
 

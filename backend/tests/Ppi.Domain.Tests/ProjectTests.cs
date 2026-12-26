@@ -33,6 +33,38 @@ public sealed class ProjectTests
     }
 
     [Fact]
+    public void SetPrices_replaces_all_of_them_or_changes_nothing()
+    {
+        var project = CreateProject();
+        Assert.False(project.SetPrices(99.9m, " pln ", [new(" Cables ", 5m, "pln")], Now).IsError);
+
+        var wrong = project.SetPrices(
+            1m,
+            null,
+            [new("Tubing", 1m, "PLN"), new("Box", null, "PLN"), new(" ", -1m, "PLN")],
+            Now
+        );
+
+        Assert.Equal(
+            [
+                "Sell price: Enter a currency for the price.",
+                "Box: Enter what it costs per board.",
+                "Fixed cost 3: Enter a name.",
+                "Fixed cost 3: The price must be between 0 and 999,999,999.",
+            ],
+            wrong.Errors.Select(e => e.Description)
+        );
+        Assert.Equal((99.9m, "PLN"), (project.SellPrice, project.SellCurrency));
+        var cost = Assert.Single(project.FixedCosts);
+        Assert.Equal(("Cables", 5m, "PLN"), (cost.Name, cost.Amount, cost.Currency));
+
+        Assert.False(project.SetPrices(null, "PLN", [], Now).IsError);
+        Assert.Null(project.SellPrice);
+        Assert.Null(project.SellCurrency);
+        Assert.Empty(project.FixedCosts);
+    }
+
+    [Fact]
     public void Plan_sets_how_many_to_build_and_survives_an_update()
     {
         var project = CreateProject();

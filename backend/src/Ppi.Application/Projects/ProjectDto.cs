@@ -3,6 +3,8 @@ using Ppi.Domain;
 
 namespace Ppi.Application.Projects;
 
+/// <param name="FixedCosts">What each board costs besides its parts.</param>
+/// <param name="SellPrice">What one board is sold for, or null.</param>
 public sealed record ProjectDto(
     Guid Id,
     string Name,
@@ -10,7 +12,10 @@ public sealed record ProjectDto(
     int PlannedQuantity,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<ProjectLineDto> Lines
+    IReadOnlyList<ProjectLineDto> Lines,
+    IReadOnlyList<FixedCostDto> FixedCosts,
+    decimal? SellPrice,
+    string? SellCurrency
 )
 {
     public static ProjectDto From(Project project) =>
@@ -33,9 +38,19 @@ public sealed record ProjectDto(
                         l.Quantity,
                         l.Part is null ? null : ProjectPartDto.From(l.Part)
                     )),
-            ]
+            ],
+            [
+                .. project
+                    .FixedCosts.OrderBy(c => c.Position)
+                    .Select(c => new FixedCostDto(c.Name, c.Amount, c.Currency)),
+            ],
+            project.SellPrice,
+            project.SellCurrency
         );
 }
+
+/// <param name="Amount">What it adds to the cost of one board.</param>
+public sealed record FixedCostDto(string Name, decimal Amount, string Currency);
 
 /// <param name="Quantity">How many pieces one board needs.</param>
 /// <param name="Part">The part from the inventory, or null while none is chosen.</param>

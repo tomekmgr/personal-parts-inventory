@@ -6,6 +6,7 @@ namespace Ppi.Domain;
 public sealed class Project
 {
     private readonly List<ProjectLine> _lines = [];
+    private readonly List<FixedCost> _fixedCosts = [];
 
     // For EF Core.
     private Project() { }
@@ -16,9 +17,16 @@ public sealed class Project
 
     /// <summary>How many boards the user wants to build from now on. 0 while there is no plan.</summary>
     public int PlannedQuantity { get; private set; }
+
+    /// <summary>What the user sells one board for. Null if they didn't say.</summary>
+    public decimal? SellPrice { get; private set; }
+    public string? SellCurrency { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public IReadOnlyCollection<ProjectLine> Lines => _lines.AsReadOnly();
+
+    /// <summary>What each board costs besides its parts.</summary>
+    public IReadOnlyCollection<FixedCost> FixedCosts => _fixedCosts.AsReadOnly();
 
     /// <summary>Creates a project, or returns every rule that the values break.</summary>
     public static ErrorOr<Project> Create(string? name, string? notes, DateTimeOffset now)
@@ -49,6 +57,43 @@ public sealed class Project
 
         Name = cleanName!;
         Notes = cleanNotes;
+        UpdatedAt = now;
+        return Result.Updated;
+    }
+
+    /// <summary>
+    /// Replaces the sell price and the fixed costs, or changes nothing and returns every rule that they break.
+    /// </summary>
+    public ErrorOr<Updated> SetPrices(
+        decimal? sellPrice,
+        string? sellCurrency,
+        IReadOnlyCollection<FixedCostDetails> fixedCosts,
+        DateTimeOffset now
+    )
+    {
+        if (fixedCosts.Count > ProjectLimits.FixedCosts)
+        {
+            return ProjectErrors.TooManyFixedCosts;
+        }
+
+        var price = Price.Create(sellPrice, sellCurrency);
+        var costs = fixedCosts.Select((cost, index) => FixedCost.Create(Id, cost, index)).ToList();
+        List<Error> errors =
+        [
+            .. price.ErrorsOrEmptyList.Select(e =>
+                Error.Validation(e.Code, $"Sell price: {e.Description}")
+            ),
+            .. costs.SelectMany(c => c.ErrorsOrEmptyList),
+        ];
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        SellPrice = price.Value?.Amount;
+        SellCurrency = price.Value?.Currency;
+        _fixedCosts.Clear();
+        _fixedCosts.AddRange(costs.Select(c => c.Value));
         UpdatedAt = now;
         return Result.Updated;
     }

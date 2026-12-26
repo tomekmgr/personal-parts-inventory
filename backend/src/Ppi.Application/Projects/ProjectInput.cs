@@ -1,3 +1,4 @@
+using ErrorOr;
 using Ppi.Application.Parts;
 using Ppi.Domain;
 
@@ -9,7 +10,35 @@ public sealed record ProjectInput
     public string? Name { get; init; }
     public string? Notes { get; init; }
     public IReadOnlyList<ProjectLineInput?>? Lines { get; init; }
+
+    /// <summary>What each board costs besides its parts.</summary>
+    public IReadOnlyList<FixedCostInput?>? FixedCosts { get; init; }
+
+    /// <summary>What one board is sold for. Leave it out if it isn't for sale.</summary>
+    public decimal? SellPrice { get; init; }
+
+    /// <summary>A three-letter code, such as EUR. Required with a price.</summary>
+    public string? SellCurrency { get; init; }
+
+    internal ErrorOr<Updated> SetPricesOf(Project project, DateTimeOffset now) =>
+        project.SetPrices(
+            SellPrice,
+            SellCurrency,
+            [
+                .. (FixedCosts ?? []).Select(c => new FixedCostDetails(
+                    c?.Name,
+                    c?.Amount,
+                    c?.Currency
+                )),
+            ],
+            now
+        );
 }
+
+/// <summary>Something that each board costs besides its parts, such as cables or tubing.</summary>
+/// <param name="Amount">What it adds to the cost of one board.</param>
+/// <param name="Currency">A three-letter code, such as EUR.</param>
+public sealed record FixedCostInput(string? Name, decimal? Amount, string? Currency);
 
 public sealed record ProjectLineInput
 {

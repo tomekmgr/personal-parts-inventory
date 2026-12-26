@@ -10,7 +10,7 @@ public static class PartVendorErrors
     public static Error UnitPriceOutOfRange { get; } =
         Error.Validation(
             "PartVendor.UnitPriceOutOfRange",
-            "The unit price must be between 0 and 999,999,999."
+            "The price must be between 0 and 999,999,999."
         );
 
     public static Error CurrencyRequired { get; } =
