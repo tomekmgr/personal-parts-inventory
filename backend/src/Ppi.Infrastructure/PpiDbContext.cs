@@ -18,6 +18,7 @@ public sealed class PpiDbContext(DbContextOptions<PpiDbContext> options) : DbCon
     public DbSet<FinishedBoard> FinishedBoards => Set<FinishedBoard>();
     public DbSet<PartVendor> PartVendors => Set<PartVendor>();
     public DbSet<Purchase> Purchases => Set<Purchase>();
+    public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<ReceivedBag> ReceivedBags => Set<ReceivedBag>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>

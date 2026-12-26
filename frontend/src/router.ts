@@ -15,6 +15,7 @@ import ProjectFormPage from './projects/ProjectFormPage.vue'
 import ProjectsPage from './projects/ProjectsPage.vue'
 import ScanPage from './scan/ScanPage.vue'
 import SettingsPage from './settings/SettingsPage.vue'
+import SpendingPage from './spending/SpendingPage.vue'
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   return createRouter({
@@ -45,6 +46,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       { path: '/assembly/new', component: NewRunPage },
       { path: '/assembly/:id', component: RunPage, props: true },
       { path: '/finished', component: FinishedPage },
+      { path: '/spending', component: SpendingPage },
       { path: '/settings', component: SettingsPage },
       { path: '/:path(.*)*', redirect: '/' },
     ],

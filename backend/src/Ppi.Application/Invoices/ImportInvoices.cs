@@ -9,6 +9,8 @@ namespace Ppi.Application.Invoices;
 /// <param name="PartId">The part in the inventory. Null to add <paramref name="NewPart"/>.</param>
 /// <param name="Location">Where the part is kept now. Null to leave it where it is.</param>
 /// <param name="UnitPrice">What one piece cost. Null to estimate it.</param>
+/// <param name="IssuedOn">The date of the invoice. Null for today.</param>
+/// <param name="PaidQuantity">How many pieces were paid for, if some were used already. Null for all.</param>
 public sealed record InvoiceItemToAdd(
     InvoiceItem? Item,
     Guid? PartId,
@@ -16,20 +18,28 @@ public sealed record InvoiceItemToAdd(
     int? Quantity,
     string? Location,
     decimal? UnitPrice,
-    string? Currency
+    string? Currency,
+    DateOnly? IssuedOn = null,
+    int? PaidQuantity = null
 );
 
 /// <summary>
 /// Adds the items of a vendor's invoices to the stock, and their parts to the inventory if they are new.
+/// Other costs on the invoices, such as delivery, are added to the spending.
 /// Saves all of them, or none if any is invalid or was added before.
 /// </summary>
-public sealed record ImportInvoicesCommand(string? Vendor, IReadOnlyList<InvoiceItemToAdd?>? Items)
-    : ICommand<List<PartDto>>;
+public sealed record ImportInvoicesCommand(
+    string? Vendor,
+    IReadOnlyList<InvoiceItemToAdd?>? Items,
+    IReadOnlyList<InvoiceCost?>? Costs = null
+) : ICommand<List<PartDto>>;
 
 public sealed class ImportInvoicesCommandHandler(
     IPartRepository parts,
     IVendorRepository vendors,
     IReceivedBagRepository bags,
+    IPurchaseRepository purchases,
+    IExpenseRepository expenses,
     IUnitOfWork unitOfWork,
     TimeProvider clock
 ) : ICommandHandler<ImportInvoicesCommand, List<PartDto>>
@@ -40,12 +50,13 @@ public sealed class ImportInvoicesCommandHandler(
     )
     {
         var items = (command.Items ?? []).OfType<InvoiceItemToAdd>().ToList();
-        if (items.Count == 0)
+        var costs = (command.Costs ?? []).OfType<InvoiceCost>().ToList();
+        if (items.Count + costs.Count == 0)
         {
             return InvoiceErrors.NothingToImport;
         }
 
-        if (items.Count > InvoiceErrors.MaxItems)
+        if (items.Count + costs.Count > InvoiceErrors.MaxItems)
         {
             return InvoiceErrors.TooMany;
         }
@@ -54,8 +65,16 @@ public sealed class ImportInvoicesCommandHandler(
             .Select(i => ReceivedBag.InvoiceLineOf(i.Item?.InvoiceNumber, i.Item?.ItemNumber))
             .OfType<string>()
             .ToList();
-        var added = (await bags.FindInvoiceLinesAsync(lines, ct)).ToHashSet();
-        if (lines.Where(line => !added.Add(line)).Distinct().ToList() is [_, ..] repeated)
+        var costLines = costs.Select(c => c.Line).OfType<string>().ToList();
+        HashSet<string> added =
+        [
+            .. await bags.FindInvoiceLinesAsync(lines, ct),
+            .. await expenses.FindInvoiceLinesAsync(costLines, ct),
+        ];
+        if (
+            lines.Concat(costLines).Where(line => !added.Add(line)).Distinct().ToList()
+            is [_, ..] repeated
+        )
         {
             return repeated.ConvertAll(InvoiceErrors.AlreadyAdded);
         }
@@ -85,7 +104,9 @@ public sealed class ImportInvoicesCommandHandler(
                 item.Location,
                 now,
                 item.UnitPrice,
-                item.Currency
+                item.Currency,
+                item.IssuedOn,
+                item.PaidQuantity
             );
             if (received.IsError)
             {
@@ -100,9 +121,38 @@ public sealed class ImportInvoicesCommandHandler(
             }
         }
 
+        foreach (var cost in costs)
+        {
+            var expense = Expense.CreateFromInvoice(
+                cost.InvoiceNumber,
+                cost.ItemNumber,
+                new(
+                    cost.IssuedOn ?? DateOnly.FromDateTime(now.UtcDateTime),
+                    cost.Name,
+                    cost.Amount,
+                    cost.Currency
+                ),
+                now
+            );
+            if (expense.IsError)
+            {
+                errors.AddRange(expense.Errors);
+                continue;
+            }
+
+            expenses.Add(expense.Value);
+        }
+
         if (errors.Count > 0)
         {
             return errors;
+        }
+
+        // Only left from parts that were deleted since. The new purchases take their place, or the
+        // money would count twice.
+        foreach (var purchase in await purchases.FindByInvoiceLinesAsync(lines, ct))
+        {
+            purchases.Remove(purchase);
         }
 
         await unitOfWork.SaveChangesAsync(ct);

@@ -37,4 +37,15 @@ public sealed class InvoicesController(IDispatcher dispatcher) : ControllerBase
             errors => errors.ToProblem()
         );
     }
+
+    /// <summary>Gives items that were imported before the date of their invoice.</summary>
+    [HttpPut("dates")]
+    public async Task<IActionResult> SetDates(
+        DateInvoicePurchasesCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(command, cancellationToken);
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
 }

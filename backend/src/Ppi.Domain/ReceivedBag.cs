@@ -45,6 +45,18 @@ public sealed class ReceivedBag
         DateTimeOffset now,
         decimal? unitPrice = null,
         string? currency = null
+    ) => Create(part, sku, orderNumber, quantity, location, unitPrice, currency, null, now);
+
+    private static ErrorOr<ReceivedBag> Create(
+        Part part,
+        string? sku,
+        string? orderNumber,
+        int? quantity,
+        string? location,
+        decimal? unitPrice,
+        string? currency,
+        PurchaseOrigin? origin,
+        DateTimeOffset now
     )
     {
         var cleanSku = Text.Clean(sku);
@@ -69,7 +81,7 @@ public sealed class ReceivedBag
             return errors;
         }
 
-        var received = part.Receive(quantity, location, unitPrice, currency, now);
+        var received = part.Receive(quantity, location, unitPrice, currency, now, origin);
         return received.IsError
             ? received.Errors
             : new ReceivedBag
@@ -80,6 +92,7 @@ public sealed class ReceivedBag
                 Sku = cleanSku!,
                 Quantity = quantity!.Value,
                 ReceivedAt = now,
+                InvoiceLine = origin?.InvoiceLine,
             };
     }
 
@@ -89,6 +102,8 @@ public sealed class ReceivedBag
     /// </summary>
     /// <param name="orderNumber">The order without its line, such as "12345678".</param>
     /// <param name="unitPrice">What one piece cost, or null to estimate it.</param>
+    /// <param name="issuedOn">The date of the invoice. Null for today.</param>
+    /// <param name="paidQuantity">How many pieces were paid for, if some were used already. Null for all.</param>
     public static ErrorOr<ReceivedBag> CreateFromInvoice(
         Part part,
         string? invoiceNumber,
@@ -99,7 +114,9 @@ public sealed class ReceivedBag
         string? location,
         DateTimeOffset now,
         decimal? unitPrice = null,
-        string? currency = null
+        string? currency = null,
+        DateOnly? issuedOn = null,
+        int? paidQuantity = null
     )
     {
         if (InvoiceLineOf(invoiceNumber, itemNumber) is not { } line)
@@ -108,6 +125,26 @@ public sealed class ReceivedBag
         }
 
         List<Error> errors = [];
+        CheckInvoiceLine(errors, line);
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        return Create(
+            part,
+            sku,
+            orderNumber,
+            quantity,
+            Text.Clean(location) ?? part.Location,
+            unitPrice,
+            currency,
+            new(issuedOn, paidQuantity, line),
+            now
+        );
+    }
+
+    internal static void CheckInvoiceLine(List<Error> errors, string line) =>
         Text.CheckLength(
             errors,
             line,
@@ -115,28 +152,6 @@ public sealed class ReceivedBag
             "ReceivedBag.InvoiceLine",
             "invoice number"
         );
-        if (errors.Count > 0)
-        {
-            return errors;
-        }
-
-        var bag = Create(
-            part,
-            sku,
-            orderNumber,
-            quantity,
-            Text.Clean(location) ?? part.Location,
-            now,
-            unitPrice,
-            currency
-        );
-        if (!bag.IsError)
-        {
-            bag.Value.InvoiceLine = line;
-        }
-
-        return bag;
-    }
 
     /// <summary>What <see cref="InvoiceLine"/> holds for an item. Null if a number is missing.</summary>
     public static string? InvoiceLineOf(string? invoiceNumber, string? itemNumber) =>
