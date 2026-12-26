@@ -365,6 +365,8 @@ export interface ProjectSummary {
   /** How many pieces go on one board, of all parts together. */
   piecesPerBoard: number
   updatedAt: string
+  /** What one board is sold for. Null if the user didn't say. */
+  sellPrice: Money | null
 }
 
 /** How far the stock goes for one project, as if no other project used it. */

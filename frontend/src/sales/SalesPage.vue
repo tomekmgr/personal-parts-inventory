@@ -4,13 +4,13 @@ import { useRoute } from 'vue-router'
 import {
   addSale,
   deleteSale,
-  getDashboard,
   getSales,
   listFinishedBoards,
+  listProjects,
   messagesOf,
   updateSale,
-  type DashboardProject,
   type FinishedBoard,
+  type ProjectSummary,
   type Sale,
   type SaleDetails,
   type Sales,
@@ -24,7 +24,7 @@ const route = useRoute()
 const sales = ref<Sales | null>(null)
 /** Null until they are loaded. */
 const boards = ref<FinishedBoard[] | null>(null)
-const projects = ref<DashboardProject[]>([])
+const projects = ref<ProjectSummary[]>([])
 const errors = ref<string[]>([])
 const busy = ref(false)
 
@@ -44,6 +44,7 @@ const removing = ref<Sale | null>(null)
 const removeDialog = useTemplateRef('removeDialog')
 
 const stocks = computed(() => stockByProject(boards.value ?? []))
+const withoutPrice = computed(() => projects.value.find((project) => project.id === added.project && !project.sellPrice))
 const chosen = computed(() => stocks.value.find((stock) => stock.key === added.project))
 
 const textOf = (totals: Sales['income']) => costText({ totals, isEstimated: false })
@@ -75,7 +76,7 @@ const months = computed(() => {
 
 async function load(year?: number) {
   try {
-    ;[sales.value, boards.value] = await Promise.all([getSales(year), listFinishedBoards()])
+    ;[sales.value, projects.value, boards.value] = await Promise.all([getSales(year), listProjects(), listFinishedBoards()])
     errors.value = []
   } catch (error) {
     errors.value = messagesOf(error)
@@ -157,11 +158,6 @@ async function remove() {
 
 onMounted(async () => {
   await load()
-  try {
-    projects.value = (await getDashboard()).projects
-  } catch {
-    // Only the suggested price needs them.
-  }
   const asked = stocks.value.find((stock) => stock.key === route.query.project)
   if (asked && !added.project) {
     added.project = asked.key
@@ -221,6 +217,11 @@ onMounted(async () => {
       Note <input v-model="added.note" maxlength="500" placeholder="Such as who bought it" />
     </label>
     <button type="submit" class="primary" :disabled="busy">Add sale</button>
+    <p v-if="withoutPrice" class="muted hint">
+      {{ withoutPrice.name }} has no sell price yet.
+      <RouterLink :to="`/projects/${withoutPrice.id}`">Set it in the project</RouterLink>, and the price is filled in here next
+      time.
+    </p>
   </form>
   <p v-else-if="boards">
     There is nothing to sell now. Finish a board in an assembly run, or add those that you have to the
