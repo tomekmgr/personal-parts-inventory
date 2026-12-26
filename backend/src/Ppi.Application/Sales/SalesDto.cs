@@ -37,9 +37,7 @@ public sealed record SalesDto(
             year,
             sales.Sum(s => s.Boards.Count),
             SaleMoney.Total(sales.Select(SaleMoney.Income)),
-            SaleMoney.Total(
-                sales.Where(s => s.Fee > 0).Select(s => new MoneyDto(s.Fee, s.Currency))
-            ),
+            SaleMoney.FeesOf(sales),
             SaleMoney.CostOf(sales.SelectMany(s => s.Boards)),
             SaleMoney.ProfitOf(sales),
             [
@@ -96,6 +94,18 @@ public sealed record SaleDto(
 internal static class SaleMoney
 {
     public static MoneyDto Income(Sale sale) => new(sale.Income, sale.Currency);
+
+    public static MoneyDto Minus(MoneyDto money) => money with { Amount = -money.Amount };
+
+    public static IReadOnlyList<MoneyDto> FeesOf(IEnumerable<Sale> sales) =>
+        Total(sales.Where(s => s.Fee > 0).Select(s => new MoneyDto(s.Fee, s.Currency)));
+
+    public static CostDto Total(IReadOnlyList<CostDto> costs) =>
+        new(
+            Total(costs.SelectMany(c => c.Totals)),
+            costs.Any(c => c.IsEstimated),
+            costs.Sum(c => c.WithoutPrice)
+        );
 
     public static IReadOnlyList<MoneyDto> Total(IEnumerable<MoneyDto> amounts) =>
         [

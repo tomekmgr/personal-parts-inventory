@@ -132,6 +132,39 @@ export interface Sales {
   entries: Sale[]
 }
 
+/** What sales earned, whatever was spent on parts that are still there. */
+export interface SalesResult {
+  /** How many boards were sold. */
+  boards: number
+  income: Cost['totals']
+  fees: Cost['totals']
+  cost: Cost
+  /** How many boards were set aside, given away or broken. */
+  lost: number
+  losses: Cost
+  /** What the boards cost that the user keeps. The profit doesn't count them. */
+  ownUse: Cost
+  profit: Cost['totals']
+}
+
+export interface BalancePeriod {
+  /** What was paid for parts and everything else. */
+  spent: Cost['totals']
+  /** What the buyers paid without the fees and everything that was spent. */
+  money: Cost['totals']
+  sales: SalesResult
+  /** The id is null if the project was deleted. */
+  projects: { id: string | null; name: string; sales: SalesResult }[]
+}
+
+export interface Balance {
+  allTime: BalancePeriod
+  /** Only those in which something happened, newest first. A month counts from 1. */
+  years: { year: number; total: BalancePeriod; months: { month: number; total: BalancePeriod }[] }[]
+  /** What everything that the user has today cost. */
+  shelf: { total: Cost; parts: Cost; building: Cost; finished: Cost }
+}
+
 export interface PartCost {
   partId: string
   amount: number
@@ -673,6 +706,7 @@ export const takeOutBoard = (id: string, leave: { reason: LeaveReason; date: str
   request<void>(`${finishedPath(id)}/leave`, send('PUT', leave))
 export const putBackBoard = (id: string) => request<void>(`${finishedPath(id)}/leave`, { method: 'DELETE' })
 export const deleteFinishedBoard = (id: string) => request<void>(finishedPath(id), { method: 'DELETE' })
+export const getBalance = () => request<Balance>('/api/balance')
 /** What was sold in a year, or in the last year that has sales. */
 export const getSales = (year?: number) => request<Sales>(`/api/sales${year ? `?year=${year}` : ''}`)
 const salePath = (id: string) => `/api/sales/${encodeURIComponent(id)}`
