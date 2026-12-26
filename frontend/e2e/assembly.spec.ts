@@ -72,6 +72,17 @@ test('builds boards from an iBOM file and takes the parts out of stock', async (
   await expect(row).toContainText('1 of 2 finished, 1 set aside')
   await expect(row).toContainText('1.25 EUR')
 
+  // The finished board is in stock, at the cost of its parts. The one that was set aside isn't.
+  await page.getByRole('link', { name: 'Finished', exact: true }).click()
+  const group = page.locator('details').filter({ hasText: project.name })
+  await expect(group.locator('summary')).toContainText('1 board, 0.75 EUR')
+  if ((await group.getAttribute('open')) === null) await group.locator('summary').click()
+  await group.getByRole('button', { name: 'Take out' }).click()
+  await page.getByLabel('Reason').selectOption('Own use')
+  await page.getByRole('dialog').getByRole('button', { name: 'Take out' }).click()
+  await expect(group).toHaveCount(1)
+  await expect(group.locator('summary')).toContainText('Left without a sale')
+
   await page.request.delete(`/api/projects/${project.id}`)
   await page.request.delete(`/api/parts/${part.id}`)
 })

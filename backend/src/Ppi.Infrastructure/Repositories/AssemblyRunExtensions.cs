@@ -12,6 +12,7 @@ internal static class AssemblyRunExtensions
     public static IQueryable<AssemblyRun> IncludeAll(this IQueryable<AssemblyRun> runs) =>
         runs.AsSplitQuery()
             .Include(r => r.Project)
+                .ThenInclude(p => p.FixedCosts)
             .Include(r => r.Boards)
             .Include(r => r.Phases)
                 .ThenInclude(p => p.Checks)

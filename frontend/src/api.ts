@@ -295,6 +295,8 @@ export interface DashboardProject {
   lines: number
   /** Lines without a part aren't counted in the numbers below. */
   linesWithoutPart: number
+  /** How many finished boards are in stock. */
+  finished: number
   /** How many boards the stock is enough for. Null if no line has a part. */
   buildable: number | null
   /** Names of the parts that run out first. */
@@ -391,7 +393,7 @@ export interface AssemblyRun {
   projectId: string
   projectName: string
   createdAt: string
-  boards: { number: number; /** It failed a test, and gets no more parts. */ isSetAside: boolean; cost: Cost }[]
+  boards: { number: number; /** It failed a test, and gets no more parts. */ isSetAside: boolean; /** Every phase is done. */ isFinished: boolean; cost: Cost }[]
   /** In their order. */
   phases: Phase[]
   /** In mount order. */
@@ -410,10 +412,41 @@ export interface AssemblyRunSummary {
   boards: number
   /** How many boards have every phase done. */
   finished: number
+  /** How many of those were never put in the stock of finished boards. */
+  notInStock: number
   setAside: number
   cost: Cost
   /** The same, plus today's cost of the parts that are still to place. */
   expectedCost: Cost
+}
+
+export type LeaveReason = 'GivenAway' | 'OwnUse' | 'Broken'
+
+/** One finished board that is or was in stock. */
+export interface FinishedBoard {
+  id: string
+  /** Null if the project was deleted. */
+  projectId: string | null
+  projectName: string
+  /** Null if the user added it by hand, or if the run was deleted. */
+  runId: string | null
+  /** Its number in the run. Null if the user added it by hand. */
+  boardNumber: number | null
+  /** Such as "2026-06-29". */
+  finishedOn: string
+  /** What its parts and fixed costs were when it was finished. */
+  cost: Cost
+  /** How it left the stock without a sale. Null while it is there. */
+  left: { date: string; reason: LeaveReason; note: string | null } | null
+}
+
+export interface FinishedBoardsInput {
+  projectId: string
+  quantity: number
+  finishedOn: string
+  /** What one board cost. Null if the user doesn't know. */
+  cost: number | null
+  currency: string | null
 }
 
 export type AssemblyStepInput = Pick<AssemblyStep, 'references' | 'value' | 'quantity'> & {
@@ -580,6 +613,18 @@ export const listRuns = () => request<AssemblyRunSummary[]>('/api/assembly-runs'
 export const getRun = (id: string) => request<AssemblyRun>(runPath(id))
 export const startRun = (projectId: string, boards: number, phases: PhaseInput[], steps: AssemblyStepInput[]) =>
   request<AssemblyRun>('/api/assembly-runs', send('POST', { projectId, boards, phases, steps }))
+/** Puts the finished boards of a run in stock that aren't there yet. */
+export const stockFinishedBoards = (runId: string) =>
+  request<void>(`${runPath(runId)}/finished-boards`, { method: 'POST' })
+const finishedPath = (id: string) => `/api/finished-boards/${encodeURIComponent(id)}`
+/** Lists the oldest boards of each project first. */
+export const listFinishedBoards = () => request<FinishedBoard[]>('/api/finished-boards')
+export const addFinishedBoards = (boards: FinishedBoardsInput) =>
+  request<void>('/api/finished-boards', send('POST', boards))
+export const takeOutBoard = (id: string, leave: { reason: LeaveReason; date: string; note: string | null }) =>
+  request<void>(`${finishedPath(id)}/leave`, send('PUT', leave))
+export const putBackBoard = (id: string) => request<void>(`${finishedPath(id)}/leave`, { method: 'DELETE' })
+export const deleteFinishedBoard = (id: string) => request<void>(finishedPath(id), { method: 'DELETE' })
 export const placeParts = (id: string, placements: Placement[]) =>
   request<AssemblyRun>(`${runPath(id)}/place`, send('POST', { placements }))
 export const unplaceParts = (id: string, placements: Placement[]) =>

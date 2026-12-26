@@ -266,7 +266,7 @@ const noCost: Cost = { totals: [], isEstimated: false, withoutPrice: 0 }
 const newRun = (): AssemblyRun => ({
   cost: noCost, expectedCost: noCost,
   id: 'r', projectId: 'p', projectName: 'Station', createdAt: '2026-01-02T03:04:05Z',
-  boards: [1, 2].map((number) => ({ number, isSetAside: false, cost: noCost })),
+  boards: [1, 2].map((number) => ({ number, isSetAside: false, isFinished: false, cost: noCost })),
   phases: phases.map(({ key, name, kind }) => ({ id: key, name, kind, checks: [] })),
   steps: [step('U1', 'Top'), step('C1', 'Top', { quantity: 2 }), step('J1', 'Bottom')],
 })
@@ -538,7 +538,7 @@ test('lists the expected cost of a new run', async () => {
 test('builds again with the flow of a chosen run', async () => {
   const flow = (id: string, order: string[], boards: number): AssemblyRun => ({
     ...newRun(), id,
-    boards: Array.from({ length: boards }, (_, index) => ({ number: index + 1, isSetAside: false, cost: noCost })),
+    boards: Array.from({ length: boards }, (_, index) => ({ number: index + 1, isSetAside: false, isFinished: false, cost: noCost })),
     steps: order.map((references) => step(references, references === 'D1' ? 'Bottom' : 'Top')),
   })
   const order = ['J1', 'C1, C2, C3', 'U2', 'D1', 'U1']

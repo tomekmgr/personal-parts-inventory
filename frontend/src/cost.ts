@@ -31,6 +31,18 @@ export function boardCostText({ boards, setAside, expectedCost }: Pick<AssemblyR
   })
 }
 
+/** What several things cost together. */
+export function addCosts(costs: Cost[]): Cost {
+  const totals = new Map<string, number>()
+  for (const { amount, currency } of costs.flatMap((cost) => cost.totals))
+    totals.set(currency, (totals.get(currency) ?? 0) + amount)
+  return {
+    totals: [...totals].sort().map(([currency, amount]) => ({ currency, amount })),
+    isEstimated: costs.some((cost) => cost.isEstimated),
+    withoutPrice: costs.reduce((sum, cost) => sum + cost.withoutPrice, 0),
+  }
+}
+
 /** What the server estimates the cost from as long as the user didn't enter a price. */
 export const listedPrice = (vendors: Pick<Part['vendors'][number], 'unitPrice' | 'currency'>[]) =>
   vendors.find((vendor) => vendor.unitPrice !== null)

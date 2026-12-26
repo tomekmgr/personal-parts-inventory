@@ -15,7 +15,7 @@ const cost = (...amounts: number[]): Cost => ({
   totals: amounts.map((amount) => ({ amount, currency: 'EUR' })), isEstimated: true, withoutPrice: 0,
 })
 const project = (changes: Partial<DashboardProject>): DashboardProject => ({
-  id: 'a', name: 'Weather station', plannedQuantity: 0, lines: 2, linesWithoutPart: 0, buildable: 3,
+  id: 'a', name: 'Weather station', plannedQuantity: 0, lines: 2, linesWithoutPart: 0, finished: 0, buildable: 3,
   limitedBy: ['Capacitor'], missing: [], sharedShortage: [], substituted: [], partsCost: cost(), fixedCost: cost(), boardCost: cost(),
   planCost: cost(), sellPrice: null, profit: null, ...changes,
 })
@@ -42,7 +42,7 @@ afterEach(() => {
 test('shows how many can be built and what is not counted', async () => {
   const page = await open(() => ({
     projects: [
-      project({ linesWithoutPart: 2 }),
+      project({ linesWithoutPart: 2, finished: 4 }),
       project({ id: 'b', name: 'Lamp', buildable: null, linesWithoutPart: 1, limitedBy: [] }),
     ],
     toOrder: [],
@@ -52,6 +52,7 @@ test('shows how many can be built and what is not counted', async () => {
   const [station, lamp] = page.findAll('tbody tr')
   expect(station!.find('strong').text()).toBe('3')
   expect(station!.text()).toContain('2 parts not chosen yet, so not counted')
+  expect(station!.text()).toContain('4 finished in stock')
   expect(station!.text()).toContain('Runs out first: Capacitor.')
   expect(lamp!.text()).toContain('Unknown')
   expect(page.text()).toContain('No plans yet')

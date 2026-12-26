@@ -359,6 +359,35 @@ textarea {
   padding-left: 1.2rem;
 }
 
+.stocked {
+  margin-top: 1rem;
+}
+.stocked summary {
+  padding: 0.4rem 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.stocked summary .muted {
+  font-weight: 400;
+}
+.stock-boards {
+  display: grid;
+  grid-template-columns: 2fr 6rem 10rem 1fr 6rem auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+.stock-boards > * {
+  min-width: 0;
+}
+.dialog-fields {
+  display: grid;
+  gap: 0.75rem;
+}
+.dialog-fields .buttons {
+  margin-top: 0.5rem;
+}
+
 .more {
   display: block;
   color: var(--muted);
@@ -1009,6 +1038,15 @@ dialog::backdrop {
   .purchase.expense {
     grid-template-columns: 1fr 1fr;
   }
+  .stock-boards {
+    grid-template-columns: 1fr 1fr;
+  }
+  .stock-boards label:first-child {
+    grid-column: 1 / -1;
+  }
+  .stock-boards button {
+    justify-self: start;
+  }
   .fixed-cost {
     grid-template-columns: 1fr 6rem;
   }
@@ -1291,7 +1329,7 @@ dialog::backdrop {
   .lines td[data-label='Per board']::before {
     display: block;
   }
-  .parts .actions button {
+  .parts .actions .quiet:first-child {
     margin-left: -0.9rem;
   }
 }

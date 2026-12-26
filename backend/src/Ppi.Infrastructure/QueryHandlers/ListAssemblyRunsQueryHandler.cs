@@ -20,6 +20,12 @@ public sealed class ListAssemblyRunsQueryHandler(PpiDbContext db)
             .OrderByDescending(r => r.CreatedAt)
             .ThenByDescending(r => r.Id)
             .ToListAsync(ct);
-        return runs.ConvertAll(AssemblyRunSummaryDto.From);
+        var stocked = (
+            await db
+                .FinishedBoards.Where(b => b.RunId != null)
+                .Select(b => new { b.RunId, b.BoardNumber })
+                .ToListAsync(ct)
+        ).ToLookup(b => b.RunId!.Value, b => b.BoardNumber!.Value);
+        return runs.ConvertAll(run => AssemblyRunSummaryDto.From(run, stocked[run.Id]));
     }
 }

@@ -32,6 +32,7 @@ public sealed record AssemblyRunDto(
                     .Select(b => new AssemblyBoardDto(
                         b.Number,
                         run.IsSetAside(b.Number),
+                        run.IsFinished(b.Number),
                         CostDto.From(run.PlacedPieces(b.Number))
                     )),
             ],
@@ -69,8 +70,9 @@ public sealed record AssemblyRunDto(
 }
 
 /// <param name="IsSetAside">Whether the board failed a test. It gets no more parts.</param>
+/// <param name="IsFinished">Whether every phase is done on the board.</param>
 /// <param name="Cost">What the parts cost that were placed on the board so far.</param>
-public sealed record AssemblyBoardDto(int Number, bool IsSetAside, CostDto Cost);
+public sealed record AssemblyBoardDto(int Number, bool IsSetAside, bool IsFinished, CostDto Cost);
 
 /// <param name="Checks">The boards that were tested, or on which the work is marked as done.</param>
 public sealed record AssemblyPhaseDto(
@@ -119,6 +121,7 @@ public sealed record AssemblyPartDto(
 }
 
 /// <param name="Finished">How many boards have every phase done.</param>
+/// <param name="NotInStock">How many of those were never put in the stock of finished boards.</param>
 /// <param name="SetAside">How many boards were set aside.</param>
 /// <param name="Cost">What the parts cost that were placed so far, also on boards that were set aside.</param>
 /// <param name="ExpectedCost">The same, plus today's cost of the parts that the run still has to place.</param>
@@ -129,23 +132,29 @@ public sealed record AssemblyRunSummaryDto(
     DateTimeOffset CreatedAt,
     int Boards,
     int Finished,
+    int NotInStock,
     int SetAside,
     CostDto Cost,
     CostDto ExpectedCost
 )
 {
-    public static AssemblyRunSummaryDto From(AssemblyRun run) =>
-        new(
+    /// <param name="stocked">The numbers of its boards that are or were in the stock of finished boards.</param>
+    public static AssemblyRunSummaryDto From(AssemblyRun run, IEnumerable<int> stocked)
+    {
+        var finished = run.FinishedBoards();
+        return new(
             run.Id,
             run.ProjectId,
             run.Project.Name,
             run.CreatedAt,
             run.Boards.Count,
-            run.Boards.Count(b => run.IsFinished(b.Number)),
+            finished.Count,
+            finished.Except(stocked).Count(),
             run.Boards.Count(b => run.IsSetAside(b.Number)),
             CostDto.From(run.PlacedPieces()),
             CostDto.From(run.AllPieces())
         );
+    }
 }
 
 /// <param name="Data">Null if the run has no picture of its board.</param>
