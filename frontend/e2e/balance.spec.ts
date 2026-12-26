@@ -11,7 +11,7 @@ test('shows what a year brought in', async ({ page }) => {
   })
 
   await page.goto('/')
-  await page.getByRole('link', { name: 'Balance' }).click()
+  await page.getByRole('link', { name: 'Balance', exact: true }).click()
   await page.getByLabel('Year').selectOption('2018')
   await expect(page.getByRole('row').filter({ hasText: 'May' })).toBeVisible()
   const row = page.getByRole('row').filter({ hasText: name })

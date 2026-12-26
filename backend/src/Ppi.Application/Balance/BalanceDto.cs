@@ -126,8 +126,9 @@ public sealed record BalancePeriodDto(
             SalesResultDto.From(entries),
             [
                 .. entries
-                    .Where(e => e.Sale is not null || e.Lost is not null)
+                    .Where(e => e.Project is not null)
                     .GroupBy(e => e.Project!)
+                    .Where(g => g.Any(e => e.Sale is not null || e.Lost is not null))
                     .OrderBy(g => g.Key.Name, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(g => g.Key.Id)
                     .Select(g => new ProjectResultDto(
