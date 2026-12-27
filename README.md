@@ -339,3 +339,5 @@ Api uses Application and Infrastructure, Infrastructure uses Application, and Ap
 ## License
 
 [AGPL-3.0](LICENSE)
+
+The icons are from [Lucide](https://lucide.dev) (ISC license, some of them MIT from Feather). The license texts of all packages in the frontend are in `licenses.txt`, which the build makes and the app serves at `/licenses.txt`.
