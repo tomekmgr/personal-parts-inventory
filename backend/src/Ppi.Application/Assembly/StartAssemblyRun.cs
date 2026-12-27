@@ -46,7 +46,8 @@ public sealed class StartAssemblyRunCommandHandler(
                     s.Quantity,
                     s.PartId is { } id ? byId[id] : null,
                     s.References,
-                    s.Value
+                    s.Value,
+                    s.UnitsEach
                 )),
             ],
             clock.GetUtcNow()

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { countParts, getLocation, messagesOf, type LocationContents } from '../api'
+import { amountText } from '../parts/units'
 
 const props = defineProps<{ name: string }>()
 
@@ -86,11 +87,11 @@ watch(
             <span v-if="part.manufacturerPartNumber" class="code">{{ part.manufacturerPartNumber }}</span>
             {{ part.package }}
           </span>
-          <span>{{ part.quantityInStock.toLocaleString() }} in stock</span>
+          <span>{{ amountText(part.quantityInStock, part) }} in stock</span>
           <span v-if="part.needsCount" class="recount">Count again</span>
         </span>
         <label>
-          Counted
+          Counted{{ part.unit ? ` (${part.unit})` : '' }}
           <input
             v-model="counts[part.id]"
             type="number"
@@ -98,7 +99,7 @@ watch(
             min="0"
             max="2147483647"
             step="1"
-            :aria-label="`Counted pieces of ${part.name}`"
+            :aria-label="`Counted ${part.unit ?? 'pieces'} of ${part.name}`"
           />
         </label>
       </li>

@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { addSubstitute, getDashboard, messagesOf, planProject, type Dashboard, type DashboardProject, type Money, type Substitute } from '../api'
 import { costText } from '../cost'
 import { numberOf } from '../parts/partLabel'
+import { amountText } from '../parts/units'
 import StockCount from '../parts/StockCount.vue'
 import VendorLinks from '../parts/VendorLinks.vue'
 import TmeOrder from './TmeOrder.vue'
@@ -163,8 +164,15 @@ onMounted(load)
               <ul>
                 <li v-for="part in project.missing" :key="part.partId">
                   <RouterLink :to="`/parts/${part.partId}`">{{ part.name }}</RouterLink
-                  >: {{ format(part.missing) }} missing, {{ format(part.available) }} of {{ format(part.needed) }}
-                  available
+                  >:
+                  <template v-if="part.unit">
+                    {{ format(part.missing) }} × {{ amountText(part.packSize, part) }} missing.
+                    {{ amountText(part.needed, part) }} needed, {{ format(part.available) }} available, but rests that are
+                    too short don't count
+                  </template>
+                  <template v-else>
+                    {{ format(part.missing) }} missing, {{ format(part.available) }} of {{ format(part.needed) }} available
+                  </template>
                 </li>
               </ul>
             </details>
@@ -245,9 +253,11 @@ onMounted(load)
             </td>
             <td data-label="For">{{ projects.join(', ') }}</td>
             <td data-label="Vendors"><VendorLinks :part="part" /></td>
-            <td data-label="Needed" class="number">{{ format(needed) }}</td>
+            <td data-label="Needed" class="number">{{ amountText(needed, part) }}</td>
             <td data-label="In stock" class="number"><StockCount :part="part" /></td>
-            <td data-label="To order" class="number out">{{ format(missing) }}</td>
+            <td data-label="To order" class="number out">
+              {{ part.unit ? `${format(missing)} × ${amountText(part.packSize, part)}` : format(missing) }}
+            </td>
             <td data-label="Cost" class="number">{{ costText(cost) || 'No price' }}</td>
           </tr>
         </tbody>

@@ -33,6 +33,9 @@ public sealed class AssemblyStep
 
     /// <summary>How many pieces go on each board.</summary>
     public int Quantity { get; private set; }
+
+    /// <summary>How many units of an itemized part each piece takes, such as 6 pins. Otherwise 1.</summary>
+    public int UnitsEach { get; private set; } = 1;
     public IReadOnlyCollection<AssemblyPlacement> Placements => _placements.AsReadOnly();
 
     internal static ErrorOr<AssemblyStep> Create(
@@ -68,6 +71,9 @@ public sealed class AssemblyStep
             errors.Add(ProjectErrors.LineQuantityOutOfRange);
         }
 
+        var unitsEach = details.Part?.CheckUnitsEach(details.UnitsEach) ?? 1;
+        errors.AddRange(unitsEach.ErrorsOrEmptyList);
+
         Text.CheckLength(
             errors,
             references,
@@ -94,6 +100,7 @@ public sealed class AssemblyStep
             References = references,
             Value = value,
             Quantity = details.Quantity!.Value,
+            UnitsEach = unitsEach.Value,
         };
     }
 
@@ -103,8 +110,8 @@ public sealed class AssemblyStep
     {
         if (!IsPlacedOn(board))
         {
-            var taken = Part?.Take(Quantity, now) ?? 0;
-            _placements.Add(AssemblyPlacement.Create(Id, board, Part, taken));
+            var taken = Part?.Take(Quantity, UnitsEach, now) ?? 0;
+            _placements.Add(AssemblyPlacement.Create(Id, board, Part, UnitsEach, taken));
         }
     }
 
@@ -112,7 +119,7 @@ public sealed class AssemblyStep
     {
         if (_placements.Find(p => p.Board == board) is { } placement)
         {
-            placement.Part?.PutBack(placement.Taken, placement.Cost, now);
+            placement.Part?.PutBack(placement.Taken, placement.UnitsEach, placement.Cost, now);
             _placements.Remove(placement);
         }
     }
@@ -128,6 +135,21 @@ public sealed class AssemblyStep
         Part = part;
         PartId = part.Id;
         return Result.Updated;
+    }
+
+    /// <summary>Follows a part that is now itemized.</summary>
+    /// <param name="unitsEach">What each piece takes on the boards on which the step is still open.</param>
+    internal void Itemize(Part part, int unitsEach)
+    {
+        foreach (var placement in _placements.Where(p => p.PartId == part.Id))
+        {
+            placement.Itemize(part.PackSize);
+        }
+
+        if (PartId == part.Id)
+        {
+            UnitsEach = unitsEach;
+        }
     }
 
     internal void Move(Guid phaseId, int position)

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Ppi.Application.Abstractions;
 using Ppi.Application.Import;
 using Ppi.Application.Parts;
+using Ppi.Domain;
 
 namespace Ppi.Infrastructure.QueryHandlers;
 
@@ -26,6 +27,7 @@ public sealed class ListVendorPricesQueryHandler(PpiDbContext db, PartSources so
             {
                 p.Id,
                 p.QuantityInStock,
+                p.PackSize,
                 Symbol = p
                     .Vendors.Where(v => v.Vendor.NormalizedName == source.Vendor && v.Sku != null)
                     .OrderBy(v => v.Position)
@@ -46,10 +48,13 @@ public sealed class ListVendorPricesQueryHandler(PpiDbContext db, PartSources so
         {
             if (
                 offers.Value.TryGetValue(part.Symbol!, out var offer)
-                && offer.For(part.QuantityInStock) is { } amount
+                && offer.For((part.QuantityInStock + part.PackSize - 1) / part.PackSize)
+                    is { } amount
             )
             {
-                prices.Add(new(part.Id, amount, offer.Currency));
+                prices.Add(
+                    new(part.Id, Math.Round(amount / part.PackSize, Price.Decimals), offer.Currency)
+                );
             }
         }
 

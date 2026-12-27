@@ -10,6 +10,7 @@ internal sealed class ProjectLineConfiguration : IEntityTypeConfiguration<Projec
     {
         builder.ToTable(t => t.HasCheckConstraint("CK_ProjectLines_Quantity", "\"Quantity\" >= 1"));
 
+        builder.Property(l => l.UnitsEach).HasDefaultValue(1).HasSentinel(1);
         builder.Property(l => l.Id).ValueGeneratedNever();
         builder.Property(l => l.References).HasMaxLength(ProjectLimits.References);
         builder.Property(l => l.Value).HasMaxLength(ProjectLimits.LineText);

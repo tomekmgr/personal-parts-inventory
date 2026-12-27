@@ -29,6 +29,9 @@ public sealed class ProjectLine
     /// <summary>How many pieces one board needs.</summary>
     public int Quantity { get; private set; }
 
+    /// <summary>How many units of an itemized part each piece takes, such as 6 pins. Otherwise 1.</summary>
+    public int UnitsEach { get; private set; } = 1;
+
     /// <summary>Keeps the lines in the order the user entered them.</summary>
     public int Position { get; private set; }
 
@@ -54,6 +57,12 @@ public sealed class ProjectLine
         };
 
         List<Error> errors = [];
+        if (part?.CheckUnitsEach(details.UnitsEach) is { } unitsEach)
+        {
+            errors.AddRange(unitsEach.ErrorsOrEmptyList);
+            line.UnitsEach = unitsEach.IsError ? 1 : unitsEach.Value;
+        }
+
         if (part is null && (line.References ?? line.Value ?? line.PartNumber) is null)
         {
             errors.Add(ProjectErrors.LineEmpty);
@@ -87,5 +96,24 @@ public sealed class ProjectLine
             "part number"
         );
         return errors.Count > 0 ? errors : line;
+    }
+
+    /// <summary>
+    /// Follows a change of how the part is itemized. Without a number, the line keeps its own if that is
+    /// still possible, or else takes a whole one as it was bought.
+    /// </summary>
+    /// <param name="wasItemized">Whether the part was itemized before the change.</param>
+    public ErrorOr<Updated> ChangeUnitsEach(int? unitsEach, bool wasItemized)
+    {
+        var packSize = Part!.PackSize;
+        var kept = wasItemized && UnitsEach <= packSize ? UnitsEach : packSize;
+        var each = Part.CheckUnitsEach(unitsEach ?? kept);
+        if (each.IsError)
+        {
+            return each.Errors;
+        }
+
+        UnitsEach = each.Value;
+        return Result.Updated;
     }
 }

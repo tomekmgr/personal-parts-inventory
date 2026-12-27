@@ -16,9 +16,13 @@ public sealed class AssemblyPlacement
     public Part? Part { get; private set; }
 
     /// <summary>
-    /// How many pieces came out of stock. Less than the step needs if the stock count was too low.
+    /// How much came out of stock, in pieces or in the units of an itemized part. Less than the step needs
+    /// if the stock count was too low, and more if the rest of a strip was thrown away.
     /// </summary>
     public int Taken { get; private set; }
+
+    /// <summary>How many units of an itemized part each piece took. Otherwise 1.</summary>
+    public int UnitsEach { get; private set; } = 1;
 
     /// <summary>
     /// What one piece cost on average when it was placed. It never changes, so that later prices don't
@@ -29,19 +33,33 @@ public sealed class AssemblyPlacement
     public bool CostIsEstimated { get; private set; }
     public Cost? Cost => UnitCost is { } amount ? new(amount, Currency!, CostIsEstimated) : null;
 
-    internal static AssemblyPlacement Create(Guid stepId, int board, Part? part, int taken)
+    internal static AssemblyPlacement Create(
+        Guid stepId,
+        int board,
+        Part? part,
+        int unitsEach,
+        int taken
+    )
     {
-        var cost = part?.Cost;
+        var cost = part?.CostOf(unitsEach);
         return new()
         {
             StepId = stepId,
             Board = board,
             PartId = part?.Id,
             Part = part,
+            UnitsEach = unitsEach,
             Taken = taken,
             UnitCost = cost?.Amount,
             Currency = cost?.Currency,
             CostIsEstimated = cost?.IsEstimated ?? false,
         };
+    }
+
+    /// <summary>Follows a part that is now itemized. What was placed before was whole.</summary>
+    internal void Itemize(int packSize)
+    {
+        Taken = (int)Math.Min((long)Taken * packSize, int.MaxValue);
+        UnitsEach = packSize;
     }
 }

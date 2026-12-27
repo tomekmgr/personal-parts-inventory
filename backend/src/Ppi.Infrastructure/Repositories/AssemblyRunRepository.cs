@@ -9,6 +9,16 @@ internal sealed class AssemblyRunRepository(PpiDbContext db) : IAssemblyRunRepos
     public Task<AssemblyRun?> FindAsync(Guid id, CancellationToken ct) =>
         db.AssemblyRuns.IncludeAll().FirstOrDefaultAsync(r => r.Id == id, ct);
 
+    public Task<List<AssemblyRun>> FindUsingPartAsync(Guid partId, CancellationToken ct) =>
+        db
+            .AssemblyRuns.AsSplitQuery()
+            .Include(r => r.Steps)
+                .ThenInclude(s => s.Placements)
+            .Where(r =>
+                r.Steps.Any(s => s.PartId == partId || s.Placements.Any(p => p.PartId == partId))
+            )
+            .ToListAsync(ct);
+
     public void Add(AssemblyRun run) => db.AssemblyRuns.Add(run);
 
     public void Remove(AssemblyRun run) => db.AssemblyRuns.Remove(run);

@@ -16,10 +16,24 @@ public sealed record PurchaseDto(
     DateOnly BoughtOn
 );
 
+/// <summary>Lists where projects use a part.</summary>
+public sealed record ListPartUsesQuery(Guid PartId) : IQuery<List<PartUseDto>>;
+
+/// <param name="LineId">The line of the project's bill of materials.</param>
+/// <param name="Quantity">How many pieces one board needs.</param>
+/// <param name="UnitsEach">How many units of an itemized part each piece takes. Otherwise 1.</param>
+public sealed record PartUseDto(
+    Guid LineId,
+    string ProjectName,
+    string? References,
+    int Quantity,
+    int UnitsEach
+);
+
 /// <summary>Asks a vendor what it charges today for the parts that have its SKU.</summary>
 public sealed record ListVendorPricesQuery(string Vendor) : IQuery<List<PartPriceDto>>;
 
-/// <param name="Amount">The price of one piece if you buy as many as there are in stock.</param>
+/// <param name="Amount">The price of one piece, or of one unit of an itemized part, if you buy as many as there are in stock.</param>
 public sealed record PartPriceDto(Guid PartId, decimal Amount, string Currency);
 
 /// <summary>Finds parts that seem to have the same parameters, with the largest stock first.</summary>

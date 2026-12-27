@@ -21,10 +21,15 @@ export interface Part {
   package: string | null
   location: string | null
   notes: string | null
+  /** In pieces, or in units if the part is itemized. */
   quantityInStock: number
+  /** How many units one bought piece gives, such as 40 pins. 1 if the part isn't itemized. */
+  packSize: number
+  /** What the units are called, such as "pins". Null if the part isn't itemized. */
+  unit: string | null
   /** More pieces were used than the stock said. Saving the part clears it. */
   needsCount: boolean
-  /** What one piece in stock cost. Null if the user never entered a price, so it is estimated from the vendors. */
+  /** What one piece or unit in stock cost. Null if the user never entered a price, so it is estimated from the vendors. */
   averageCost: number | null
   costCurrency: string | null
   /** The average also counts pieces whose price the user didn't enter. */
@@ -38,12 +43,29 @@ export interface Part {
 
 export type PartInput = Omit<
   Part,
-  'id' | 'needsCount' | 'costIsEstimated' | 'createdAt' | 'updatedAt' | 'vendors' | 'substitutes'
+  'id' | 'packSize' | 'unit' | 'needsCount' | 'costIsEstimated' | 'createdAt' | 'updatedAt' | 'vendors' | 'substitutes'
 > & {
   vendors: Omit<PartVendor, 'vendorId'>[]
 }
 
-/** Pieces that were added to the stock, and the price of each. */
+/** Where a project uses a part. */
+export interface PartUse {
+  lineId: string
+  projectName: string
+  references: string | null
+  /** How many pieces one board needs. */
+  quantity: number
+  /** How many units of an itemized part each piece takes. Otherwise 1. */
+  unitsEach: number
+}
+
+export interface ItemizeInput {
+  packSize: number
+  unit: string
+  uses: { lineId: string; unitsEach: number }[]
+}
+
+/** What was bought and added to the stock, and the price of each. */
 export interface Purchase {
   id: string
   quantity: number
@@ -315,7 +337,7 @@ export interface PartsPage {
 /** What a project shows of a part in the inventory. */
 export type ProjectPart = Pick<
   Part,
-  'id' | 'name' | 'manufacturerPartNumber' | 'manufacturer' | 'package' | 'quantityInStock' | 'substitutes'
+  'id' | 'name' | 'manufacturerPartNumber' | 'manufacturer' | 'package' | 'quantityInStock' | 'packSize' | 'unit' | 'substitutes'
 >
 
 /** One line of a project's bill of materials. */
@@ -329,6 +351,8 @@ export interface ProjectLine {
   partNumber: string | null
   /** How many pieces one board needs. */
   quantity: number
+  /** How many units of an itemized part each piece takes, such as 6 pins. Otherwise 1. */
+  unitsEach: number
   /** Null while no part is chosen. */
   part: ProjectPart | null
 }
@@ -387,8 +411,9 @@ export interface DashboardProject {
   /**
    * What the plan still needs. Without a plan, what one board still needs.
    * Available is the stock without the pieces that assembly runs still need.
+   * Itemized parts are needed and available in units, but missing is how many to buy.
    */
-  missing: { partId: string; name: string; needed: number; available: number; missing: number }[]
+  missing: { partId: string; name: string; needed: number; available: number; missing: number; packSize: number; unit: string | null }[]
   /** Names of parts that are enough for this plan, but not for all plans together. */
   sharedShortage: string[]
   /** Parts that have too few pieces themselves, and the substitutes that the numbers above count too. */
@@ -410,7 +435,9 @@ export interface DashboardProject {
 
 export interface PartToOrder {
   part: Part
+  /** In pieces, or in units if the part is itemized. */
   needed: number
+  /** How many to buy. */
   missing: number
   /** What the missing pieces will probably cost. */
   cost: Cost
@@ -451,9 +478,11 @@ export interface AssemblyStep {
   value: string | null
   /** How many pieces go on each board. */
   quantity: number
+  /** How many units of an itemized part each piece takes, such as 6 pins. Otherwise 1. */
+  unitsEach: number
   /** Null if there is no part in the inventory to count. */
   part:
-    | Pick<Part, 'id' | 'manufacturerPartNumber' | 'package' | 'location' | 'quantityInStock' | 'needsCount' | 'substitutes'>
+    | Pick<Part, 'id' | 'manufacturerPartNumber' | 'package' | 'location' | 'quantityInStock' | 'packSize' | 'unit' | 'needsCount' | 'substitutes'>
     | null
   /** The numbers of the boards on which the step is done. */
   placedOn: number[]
@@ -534,7 +563,7 @@ export interface FinishedBoardsInput {
   currency: string | null
 }
 
-export type AssemblyStepInput = Pick<AssemblyStep, 'references' | 'value' | 'quantity'> & {
+export type AssemblyStepInput = Pick<AssemblyStep, 'references' | 'value' | 'quantity' | 'unitsEach'> & {
   /** The index of its phase. */
   phase: number
   partId: string | null
@@ -547,7 +576,9 @@ export type NewPart = Omit<PartInput, 'quantityInStock'> & { quantityInStock: nu
 export interface ProjectInput {
   name: string
   notes: string | null
-  lines: (Omit<ProjectLine, 'id' | 'part'> & {
+  lines: (Omit<ProjectLine, 'id' | 'part' | 'unitsEach'> & {
+    /** Null if the part isn't itemized. */
+    unitsEach: number | null
     partId: string | null
     /** A part to add to the inventory for this line. */
     newPart: NewPart | null
@@ -610,6 +641,16 @@ async function readMessages(response: Response): Promise<string[]> {
 function send(method: 'POST' | 'PUT', body: unknown): RequestInit {
   return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
 }
+
+/** Lists where projects use a part. */
+export const listPartUses = (id: string) => request<PartUse[]>(`/api/parts/${encodeURIComponent(id)}/uses`)
+
+/** Counts a part in units that are cut from what is bought, such as the pins of a strip. */
+export const itemizePart = (id: string, input: ItemizeInput) =>
+  request<Part>(`/api/parts/${encodeURIComponent(id)}/itemize`, send('PUT', input))
+
+export const stopItemizing = (id: string) =>
+  request<Part>(`/api/parts/${encodeURIComponent(id)}/itemize`, { method: 'DELETE' })
 
 /** Finds every part whose text contains the search. An empty search finds all parts. */
 export const listParts = async (search: string, signal?: AbortSignal) =>

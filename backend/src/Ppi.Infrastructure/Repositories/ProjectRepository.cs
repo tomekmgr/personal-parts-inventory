@@ -23,6 +23,14 @@ internal sealed class ProjectRepository(PpiDbContext db) : IProjectRepository
             .Select(p => p.Name)
             .ToListAsync(ct);
 
+    public Task<List<Project>> FindUsingPartAsync(Guid partId, CancellationToken ct) =>
+        db
+            .Projects.Include(p => p.Lines)
+                .ThenInclude(l => l.Part)
+            .Where(p => p.Lines.Any(l => l.PartId == partId))
+            .OrderBy(p => p.Name)
+            .ToListAsync(ct);
+
     public void Add(Project project) => db.Projects.Add(project);
 
     public void Remove(Project project) => db.Projects.Remove(project);

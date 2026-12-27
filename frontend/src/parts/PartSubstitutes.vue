@@ -3,6 +3,7 @@ import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { addSubstitute, findSimilar, getPart, messagesOf, removeSubstitute, type Candidate, type Part } from '../api'
 import PartPicker from '../projects/PartPicker.vue'
 import { numberOf } from './partLabel'
+import { amountText } from './units'
 
 /** Shows what can be used instead of a part, and lets the user change it. Changes are saved right away. */
 const props = defineProps<{ part: Part }>()
@@ -14,7 +15,10 @@ const busy = ref(false)
 const picker = useTemplateRef('picker')
 
 const suggestions = computed(() =>
-  similar.value.filter((item) => item.id !== part.value.id && !part.value.substitutes.some((s) => s.id === item.id)),
+  similar.value
+    .filter((item) => item.id !== part.value.id && !part.value.substitutes.some((s) => s.id === item.id))
+    // Pins and centimetres can't be counted together.
+    .filter((item) => item.packSize === part.value.packSize && item.unit === part.value.unit),
 )
 
 /** The part itself and the substitutes that it already has can't be added. */
@@ -58,7 +62,7 @@ onMounted(async () => {
           <RouterLink :to="`/parts/${item.id}`">{{ numberOf(item) }}</RouterLink>
           <span v-if="item.name !== numberOf(item)" class="muted">{{ item.name }}</span>
         </span>
-        <span>{{ item.quantityInStock.toLocaleString() }} in stock</span>
+        <span>{{ amountText(item.quantityInStock, part) }} in stock</span>
         <button
           type="button"
           class="quiet"
@@ -74,7 +78,7 @@ onMounted(async () => {
           <RouterLink :to="`/parts/${item.id}`">{{ numberOf(item) }}</RouterLink>
           <span class="muted">Similar parameters: {{ item.name }}</span>
         </span>
-        <span>{{ item.quantityInStock.toLocaleString() }} in stock</span>
+        <span>{{ amountText(item.quantityInStock, part) }} in stock</span>
         <button type="button" :disabled="busy" :aria-label="`Use ${numberOf(item)} as a substitute`" @click="add(item.id)">
           Use as substitute
         </button>

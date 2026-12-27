@@ -37,6 +37,7 @@ public sealed record ProjectDto(
                         l.Footprint,
                         l.PartNumber,
                         l.Quantity,
+                        l.UnitsEach,
                         l.Part is null ? null : ProjectPartDto.From(l.Part)
                     )),
             ],
@@ -54,6 +55,7 @@ public sealed record ProjectDto(
 public sealed record FixedCostDto(string Name, decimal Amount, string Currency);
 
 /// <param name="Quantity">How many pieces one board needs.</param>
+/// <param name="UnitsEach">How many units of an itemized part each piece takes. Otherwise 1.</param>
 /// <param name="Part">The part from the inventory, or null while none is chosen.</param>
 public sealed record ProjectLineDto(
     Guid Id,
@@ -62,6 +64,7 @@ public sealed record ProjectLineDto(
     string? Footprint,
     string? PartNumber,
     int Quantity,
+    int UnitsEach,
     ProjectPartDto? Part
 );
 
@@ -73,6 +76,8 @@ public sealed record ProjectPartDto(
     string? Manufacturer,
     string? Package,
     int QuantityInStock,
+    int PackSize,
+    string? Unit,
     IReadOnlyList<SubstituteDto> Substitutes
 )
 {
@@ -84,6 +89,8 @@ public sealed record ProjectPartDto(
             part.Manufacturer,
             part.Package,
             part.QuantityInStock,
+            part.PackSize,
+            part.Unit,
             SubstituteDto.ListFor(part)
         );
 }

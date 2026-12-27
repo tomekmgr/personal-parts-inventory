@@ -880,6 +880,14 @@ textarea {
 .lines input[type='number'] {
   min-width: 5.5rem;
 }
+.lines .units-each {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  white-space: nowrap;
+}
+
 .lines .footprint {
   display: block;
   font-size: 0.85rem;

@@ -242,20 +242,27 @@ public sealed class AssemblyRun
         return Result.Updated;
     }
 
-    /// <summary>How many pieces of each part the run still has to place. Boards set aside don't count.</summary>
-    public Dictionary<Guid, long> RemainingParts()
+    /// <summary>
+    /// Follows a part that was itemized just now. Boards that are done used it whole. Open ones need what
+    /// the project says now, or a whole one if the project doesn't use the part any more.
+    /// </summary>
+    /// <param name="unitsEach">What each piece takes, as far as the project says.</param>
+    public void Itemize(Part part, int? unitsEach) =>
+        _steps.ForEach(s => s.Itemize(part, unitsEach ?? part.PackSize));
+
+    /// <summary>The pieces of each part that the run still has to place. Boards set aside don't count.</summary>
+    public ILookup<Guid, Cut> RemainingParts()
     {
         var active = _boards.Select(b => b.Number).Where(n => !IsSetAside(n)).ToHashSet();
         return _steps
             .Where(s => s.PartId is not null)
-            .GroupBy(s => s.PartId!.Value)
-            .ToDictionary(
-                g => g.Key,
-                g =>
-                    g.Sum(s =>
-                        (long)s.Quantity
+            .ToLookup(
+                s => s.PartId!.Value,
+                s => new Cut(
+                    s.UnitsEach,
+                    (long)s.Quantity
                         * (active.Count - s.Placements.Count(p => active.Contains(p.Board)))
-                    )
+                )
             );
     }
 

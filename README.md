@@ -150,6 +150,16 @@ Some items start unticked, because their pieces may be in your stock already: yo
 
 New parts get their details from TME, if you saved a TME key in **Settings**. Without a key, they get what the file says.
 
+### Cut pieces from strips and tubing
+
+Some parts are bought whole and used in pieces, such as a strip of 40 pins, or a metre of tubing. On the page of the part, choose **Itemize this part**, and enter what one bought piece gives, such as 40 pins or 100 cm. The app converts the stock and its cost, and asks how much each piece needs in the projects that use the part.
+
+- **You buy whole ones.** Invoices, scanned bags, vendor prices and the order list count strips. One strip adds 40 pins to the stock.
+- **You use pieces.** In a project, the row says how many pieces a board needs, and how much each one takes, such as 1 × 6 pins.
+- **Rests that are too short are thrown away.** Pieces can't be joined, so a strip of 40 pins gives 6 pieces of 6 pins, and 4 pins are left. They stay in stock until you start the next strip, because another project may need a short piece. Each piece costs its share of the whole strip, with the waste.
+
+Parts can only replace each other if they are itemized the same way. When an assembly run uses the part, you can't change how much one bought piece gives any more.
+
 ### See what you spend
 
 The **Spending** page lists all money you spent, by month and year. What you paid for parts is there by itself: from invoices with the date of the invoice, and otherwise with the day on which you added the pieces. Parts without a price that you entered aren't there, because the app doesn't know what you paid.

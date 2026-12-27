@@ -16,7 +16,7 @@ const kicadFile = `"Reference","Value","Datasheet","Footprint","Qty","DNP","Item
 `
 
 const stocked: ProjectPart = {
-  id: 'cap', name: 'Capacitor', manufacturerPartNumber: 'T491', manufacturer: 'KEMET', package: null, quantityInStock: 40, substitutes: [],
+  id: 'cap', name: 'Capacitor', manufacturerPartNumber: 'T491', manufacturer: 'KEMET', package: null, quantityInStock: 40, packSize: 1, unit: null, substitutes: [],
 }
 const fromTme = (number: string): NewPart => ({
   name: `Part ${number}`,
@@ -184,10 +184,10 @@ test('creates a project from a KiCad file', async () => {
   const project = sent('POST', '/api/projects')
   expect(project.name).toBe('Station v5')
   expect(project.lines).toEqual([
-    { references: 'C1,C2', value: '10uF', footprint: 'C_0603', partNumber: 'T491', quantity: 2, partId: 'cap', newPart: null },
-    { references: 'C5', value: '2,2uF', footprint: 'C_0603', partNumber: 'CL10A105', quantity: 4, partId: null, newPart: fromTme('CL10A105') },
-    { references: 'U1', value: 'STM32C071', footprint: 'QFN', partNumber: 'STM32C071K6U6', quantity: 1, partId: null, newPart: fromTme('STM32C031C6U6') },
-    { references: 'J1', value: 'Conn "x6"', footprint: 'Socket', partNumber: null, quantity: 1, partId: null, newPart: null },
+    { references: 'C1,C2', value: '10uF', footprint: 'C_0603', partNumber: 'T491', quantity: 2, unitsEach: null, partId: 'cap', newPart: null },
+    { references: 'C5', value: '2,2uF', footprint: 'C_0603', partNumber: 'CL10A105', quantity: 4, unitsEach: null, partId: null, newPart: fromTme('CL10A105') },
+    { references: 'U1', value: 'STM32C071', footprint: 'QFN', partNumber: 'STM32C071K6U6', quantity: 1, unitsEach: null, partId: null, newPart: fromTme('STM32C031C6U6') },
+    { references: 'J1', value: 'Conn "x6"', footprint: 'Socket', partNumber: null, quantity: 1, unitsEach: null, partId: null, newPart: null },
   ])
   expect(router.currentRoute.value.path).toBe('/projects')
 })
@@ -213,7 +213,7 @@ test('shows the stock in the picker, and first what could replace the chosen par
         id: '1', name: 'Station', notes: null, plannedQuantity: 0, createdAt: '', updatedAt: '',
         fixedCosts: [], sellPrice: null, sellCurrency: null,
         lines: [
-          { id: 'a', references: 'C7', value: '10uF', footprint: null, partNumber: null, quantity: 1, part: part('CL10A', 0) },
+          { id: 'a', references: 'C7', value: '10uF', footprint: null, partNumber: null, quantity: 1, unitsEach: 1, part: part('CL10A', 0) },
         ],
       }),
     'GET /api/parts': () => json({ items: [part('CL10A', 0), part('0603X', 41), part('T491', 32)] }),
@@ -245,8 +245,8 @@ test('edits a project and chooses a part for a line that had none', async () => 
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     lines: [
-      { id: 'a', references: 'C1', value: null, footprint: null, partNumber: null, quantity: 1, part: stocked },
-      { id: 'b', references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, part: null },
+      { id: 'a', references: 'C1', value: null, footprint: null, partNumber: null, quantity: 1, unitsEach: 1, part: stocked },
+      { id: 'b', references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, unitsEach: 1, part: null },
     ],
     fixedCosts: [{ name: 'Cables', amount: 5, currency: 'PLN' }, { name: 'Tubing', amount: 1, currency: 'PLN' }],
     sellPrice: 99.9,
@@ -280,7 +280,7 @@ test('edits a project and chooses a part for a line that had none', async () => 
   ])
   expect([sellPrice, sellCurrency]).toEqual([99.9, 'PLN'])
   expect(sent('PUT', '/api/projects/1').lines).toEqual([
-    { references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, partId: 'conn', newPart: null },
+    { references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, unitsEach: null, partId: 'conn', newPart: null },
   ])
 })
 
@@ -301,4 +301,27 @@ test('lists how many parts and pieces a board has, and only mentions parts that 
   expect(station!.findAll('td.number').map((td) => td.text())).toEqual(['12', '47', '60.00 PLN'])
   expect(station!.text()).not.toContain('not chosen')
   expect(other!.text()).toContain('1 part not chosen yet')
+})
+
+test('asks how much each piece takes of an itemized part', async () => {
+  const strip = { ...stocked, id: 'strip', name: 'Pin strip', manufacturerPartNumber: null, quantityInStock: 80, packSize: 40, unit: 'pins' }
+  serve({
+    'GET /api/parts': () => json({ items: [strip] }),
+    'GET /api/parts/similar': () => json([]),
+    'POST /api/projects': () => json({ id: '1' }, 201),
+    'GET /api/projects': () => json([]),
+  })
+  const { page, button, labelled, save } = await open('/projects/new')
+  await page.find('input[placeholder="Weather station"]').setValue('Altimeter')
+  await button('Add a part').trigger('click')
+  await flushPromises()
+  expect(page.find('dialog.picker li').text()).toContain('80 pins in stock')
+  await page.find('dialog.picker li button').trigger('click')
+
+  const each = labelled('pins for each piece of row 1')
+  expect(each.attributes()).toMatchObject({ required: '', max: '40' })
+  await each.setValue(6)
+  await save()
+
+  expect(sent('POST', '/api/projects').lines).toMatchObject([{ quantity: 1, unitsEach: 6, partId: 'strip' }])
 })

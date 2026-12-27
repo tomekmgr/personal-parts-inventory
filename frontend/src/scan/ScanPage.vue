@@ -5,6 +5,7 @@ import { ApiError, messagesOf, readBag, receiveBag, type Part, type ScannedBag }
 import { listedPrice } from '../cost'
 import VatNote from '../settings/VatNote.vue'
 import { locationIn, locationPath } from '../locations/address'
+import { amountText } from '../parts/units'
 
 const router = useRouter()
 
@@ -260,7 +261,9 @@ onBeforeUnmount(() => {
       <span class="code">{{ known.manufacturerPartNumber }}</span>
       {{ known.manufacturer }}
     </p>
-    <p v-if="bag.existing">You have {{ pieces(bag.existing.quantityInStock) }} in stock.</p>
+    <p v-if="bag.existing">You have {{ bag.existing.unit ? amountText(bag.existing.quantityInStock, bag.existing) : pieces(bag.existing.quantityInStock) }} in stock.
+      <template v-if="bag.existing.unit">Each piece adds {{ amountText(bag.existing.packSize, bag.existing) }}.</template>
+    </p>
     <p v-else>This part is new. It will be added to your inventory.</p>
     <p v-if="bag.problem" class="notice">
       {{ bag.problem }} The part will only have the details from the label. You can add more later.
@@ -368,7 +371,7 @@ onBeforeUnmount(() => {
         <span>
           <RouterLink :to="`/parts/${item.part.id}`">{{ item.part.name }}</RouterLink>
           <span class="muted">
-            {{ item.part.quantityInStock.toLocaleString() }} in stock<template v-if="item.part.location">
+            {{ amountText(item.part.quantityInStock, item.part) }} in stock<template v-if="item.part.location">
               · {{ item.part.location }}</template
             >
           </span>

@@ -46,7 +46,11 @@ internal static class AssemblyRunCostExtensions
             .Concat(
                 run.Steps.SelectMany(s =>
                     run.Boards.Where(b => !run.IsSetAside(b.Number) && !s.IsPlacedOn(b.Number))
-                        .Select(_ => new PricedPieces(s.Id, s.Quantity, s.Part?.Cost))
+                        .Select(_ => new PricedPieces(
+                            s.Id,
+                            s.Quantity,
+                            s.Part?.CostOf(s.UnitsEach)
+                        ))
                 )
             );
 }

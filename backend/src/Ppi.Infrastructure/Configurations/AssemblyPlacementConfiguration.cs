@@ -11,6 +11,7 @@ internal sealed class AssemblyPlacementConfiguration : IEntityTypeConfiguration<
         // The key also makes sure that a step can't take its parts twice for the same board.
         builder.ToTable("AssemblyPlacements");
         builder.HasKey(p => new { p.StepId, p.Board });
+        builder.Property(p => p.UnitsEach).HasDefaultValue(1).HasSentinel(1);
         builder.Property(p => p.Board).ValueGeneratedNever();
         builder.Property(p => p.UnitCost).HasPrecision(18, Price.Decimals);
         builder.Property(p => p.Currency).HasMaxLength(3);

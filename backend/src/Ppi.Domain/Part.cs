@@ -19,7 +19,21 @@ public sealed class Part
     public string? Package { get; private set; }
     public string? Location { get; private set; }
     public string? Notes { get; private set; }
+
+    /// <summary>In pieces, or in <see cref="Unit"/> if the part is itemized.</summary>
     public int QuantityInStock { get; private set; }
+
+    /// <summary>
+    /// How many units one bought piece gives, such as 40 pins for a strip. 1 if the part isn't itemized.
+    /// Vendors, purchases, bags and invoices count what is bought. The stock and its cost count units.
+    /// </summary>
+    public int PackSize { get; private set; } = 1;
+
+    /// <summary>What the units are called, such as "pins" or "cm". Null if the part isn't itemized.</summary>
+    public string? Unit { get; private set; }
+
+    /// <summary>Whether pieces are cut from what is bought.</summary>
+    public bool IsItemized => PackSize > 1;
 
     /// <summary>
     /// Whether more pieces were used than the stock said, so the user should count them.
@@ -28,7 +42,7 @@ public sealed class Part
     public bool NeedsCount { get; private set; }
 
     /// <summary>
-    /// What one piece in stock cost on average, as far as the user said. It stays when the stock runs out.
+    /// What one piece or unit in stock cost on average, as far as the user said. It stays when the stock runs out.
     /// Null if the user never entered a price.
     /// </summary>
     public decimal? AverageCost { get; private set; }
@@ -50,7 +64,7 @@ public sealed class Part
         AverageCost is { } average ? new(average, CostCurrency!, CostIsEstimated) : VendorPrice;
 
     /// <summary>
-    /// What one more piece will probably cost: the price of the first vendor that has one, or else what the
+    /// What one more piece or unit will probably cost: the price of the first vendor that has one, or else what the
     /// user paid before. Null if there is neither. Needs the vendors to be loaded.
     /// </summary>
     public Cost? ReorderCost =>
@@ -58,7 +72,7 @@ public sealed class Part
 
     private Cost? VendorPrice =>
         _vendors.Where(v => v.UnitPrice is not null).MinBy(v => v.Position) is { } vendor
-            ? new(vendor.UnitPrice!.Value, vendor.Currency!, true)
+            ? new(vendor.UnitPrice!.Value / PackSize, vendor.Currency!, true)
             : null;
 
     public Guid? SubstituteGroupId { get; private set; }
@@ -70,8 +84,20 @@ public sealed class Part
     /// <summary>The same for all parts that can replace each other. They share their stock.</summary>
     public Guid PoolId => SubstituteGroupId ?? Id;
 
-    /// <summary>How many pieces there are, together with the parts that can replace this one.</summary>
-    public long PooledStock => QuantityInStock + Substitutes.Sum(p => (long)p.QuantityInStock);
+    /// <summary>What there is of this part.</summary>
+    public CutStock Stock => CutStock.Of(PackSize, QuantityInStock);
+
+    /// <summary>
+    /// What there is, together with the parts that can replace this one. Of several that were started, only
+    /// the longest counts, because they can't be joined.
+    /// </summary>
+    public CutStock PooledStock =>
+        Substitutes
+            .Select(p => p.Stock)
+            .Aggregate(
+                Stock,
+                (sum, next) => new(PackSize, sum.Packs + next.Packs, Math.Max(sum.Open, next.Open))
+            );
 
     /// <summary>Creates a part, or returns every rule that the details break.</summary>
     public static ErrorOr<Part> Create(PartDetails details, DateTimeOffset now)
@@ -149,22 +175,120 @@ public sealed class Part
     }
 
     /// <summary>
-    /// Takes pieces out of stock, and returns how many there were. If the user has more in hand than
-    /// the stock says, the stock stops at 0 and the part has to be counted.
+    /// From now on counts units instead of what is bought, such as the 40 pins of a strip, or changes how
+    /// many there are in one. Converts the stock and its cost, or changes nothing and returns every rule
+    /// that the values break. The pieces that projects and assembly runs need have to be converted too.
     /// </summary>
-    internal int Take(int quantity, DateTimeOffset now)
+    public ErrorOr<Updated> Itemize(int? packSize, string? unit, DateTimeOffset now)
     {
-        var taken = Math.Min(quantity, QuantityInStock);
+        var cleanUnit = Text.Clean(unit);
+        List<Error> errors = [];
+        if (packSize is null or < 2 or > PartLimits.PackSize)
+        {
+            errors.Add(PartErrors.PackSizeOutOfRange);
+        }
+        else if (Stock.Packs * packSize.Value + Stock.Open > int.MaxValue)
+        {
+            errors.Add(ReceivedBagErrors.TooMany);
+        }
+
+        if (cleanUnit is null)
+        {
+            errors.Add(PartErrors.UnitRequired);
+        }
+
+        Text.CheckLength(errors, cleanUnit, PartLimits.Unit, "Part.Unit", "unit");
+        if (SubstituteGroupId is not null && (packSize != PackSize || cleanUnit != Unit))
+        {
+            errors.Add(PartErrors.ItemizedWithSubstitutes);
+        }
+
+        if (errors.Count > 0)
+        {
+            return errors;
+        }
+
+        Resize(packSize!.Value, now);
+        Unit = cleanUnit;
+        return Result.Updated;
+    }
+
+    /// <summary>
+    /// Counts what is bought again. What is left of the one that was started isn't counted any more.
+    /// </summary>
+    public ErrorOr<Updated> StopItemizing(DateTimeOffset now)
+    {
+        if (IsItemized && SubstituteGroupId is not null)
+        {
+            return PartErrors.ItemizedWithSubstitutes;
+        }
+
+        Resize(1, now);
+        Unit = null;
+        return Result.Updated;
+    }
+
+    private void Resize(int packSize, DateTimeOffset now)
+    {
+        var open = packSize == 1 ? 0 : Math.Min(Stock.Open, packSize);
+        QuantityInStock = (int)(Stock.Packs * packSize + open);
+        AverageCost = AverageCost is { } cost ? Price.Round(cost * PackSize / packSize) : null;
+        PackSize = packSize;
+        UpdatedAt = now;
+    }
+
+    /// <summary>Checks how many units each piece of this part takes on a board. Always 1 if it isn't itemized.</summary>
+    internal ErrorOr<int> CheckUnitsEach(int? unitsEach)
+    {
+        if (!IsItemized)
+        {
+            return 1;
+        }
+
+        return unitsEach is { } each && each >= 1 && each <= PackSize
+            ? each
+            : PartErrors.UnitsEachOutOfRange(PackSize, Unit!);
+    }
+
+    /// <summary>
+    /// What a cut piece costs, with its share of what is thrown away: a strip of 40 pins gives 6 pieces
+    /// of 6 pins, so each costs a sixth of the strip.
+    /// </summary>
+    public Cost? CostOf(int unitsEach) =>
+        Cost is { } cost
+            ? cost with
+            {
+                Amount = Price.Round(cost.Amount * UnitsUsedFor(unitsEach)),
+            }
+            : null;
+
+    private decimal UnitsUsedFor(int unitsEach) =>
+        (decimal)PackSize / (PackSize / Math.Min(unitsEach, PackSize));
+
+    /// <summary>
+    /// Takes pieces out of stock, and returns by how much that lowers it. That includes what was left of a
+    /// strip and is too short. If the user has more in hand than the stock says, the stock stops at 0 and
+    /// the part has to be counted.
+    /// </summary>
+    internal int Take(int quantity, int unitsEach, DateTimeOffset now)
+    {
+        var left = Stock.Take([new(unitsEach, quantity)]);
+        var taken = left.Missing > 0 ? QuantityInStock : QuantityInStock - (int)left.Units;
         QuantityInStock -= taken;
-        NeedsCount |= taken < quantity;
+        NeedsCount |= left.Missing > 0;
         UpdatedAt = now;
         return taken;
     }
 
-    /// <summary>Puts pieces back in stock.</summary>
-    /// <param name="cost">What they cost when they were taken, if known.</param>
-    internal void PutBack(int quantity, Cost? cost, DateTimeOffset now)
+    /// <summary>Puts back what <see cref="Take"/> took.</summary>
+    /// <param name="cost">What each piece cost when it was taken, if known.</param>
+    internal void PutBack(int quantity, int unitsEach, Cost? cost, DateTimeOffset now)
     {
+        if (cost is not null)
+        {
+            cost = cost with { Amount = Price.Round(cost.Amount / UnitsUsedFor(unitsEach)) };
+        }
+
         // Without an average, the estimate still holds. Another currency can't be averaged.
         if (AverageCost is not null && cost is not null && cost.Currency == CostCurrency)
         {
@@ -213,7 +337,7 @@ public sealed class Part
         return Result.Updated;
     }
 
-    /// <summary>Adds pieces that the user bought, and averages their price with the cost of the others.</summary>
+    /// <summary>Adds what the user bought, and averages their price with the cost of the others.</summary>
     /// <param name="boughtOn">The day on which the money was spent. Null for today.</param>
     public ErrorOr<Updated> Buy(
         int? quantity,
@@ -285,7 +409,7 @@ public sealed class Part
         {
             errors.Add(ReceivedBagErrors.QuantityRequired);
         }
-        else if ((long)QuantityInStock + quantity.Value > int.MaxValue)
+        else if (QuantityInStock + (long)quantity.Value * PackSize > int.MaxValue)
         {
             errors.Add(ReceivedBagErrors.TooMany);
         }
@@ -306,17 +430,18 @@ public sealed class Part
 
     private void AddPieces(int quantity, Price? price, PurchaseOrigin? origin, DateTimeOffset now)
     {
+        var units = quantity * PackSize;
         if (price is not null)
         {
             _purchases.Add(Purchase.Create(this, quantity, price, origin, now));
-            BlendCost(quantity, new(price.Amount, price.Currency, false));
+            BlendCost(units, new(Price.Round(price.Amount / PackSize), price.Currency, false));
         }
         else if (AverageCost is not null)
         {
             CostIsEstimated = true;
         }
 
-        QuantityInStock += quantity;
+        QuantityInStock += units;
         UpdatedAt = now;
     }
 
@@ -401,6 +526,11 @@ public sealed class Part
         if (other.Id == Id)
         {
             return PartErrors.SubstituteForItself;
+        }
+
+        if (PackSize != other.PackSize || Unit != other.Unit)
+        {
+            return PartErrors.SubstituteUnitDiffers;
         }
 
         if (SubstituteGroupId is not null && SubstituteGroupId == other.SubstituteGroupId)

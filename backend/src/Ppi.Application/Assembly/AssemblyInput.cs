@@ -33,6 +33,9 @@ public sealed record AssemblyStepInput
 
     /// <summary>How many pieces go on each board.</summary>
     public int? Quantity { get; init; }
+
+    /// <summary>How many units each piece takes, such as 6 pins. Needed if the part is itemized.</summary>
+    public int? UnitsEach { get; init; }
 }
 
 /// <summary>Steps on boards to mark as placed, or as not placed.</summary>

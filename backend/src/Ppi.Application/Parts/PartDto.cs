@@ -2,7 +2,10 @@ using Ppi.Domain;
 
 namespace Ppi.Application.Parts;
 
-/// <param name="AverageCost">What one piece in stock cost. Null if the user never entered a price.</param>
+/// <param name="QuantityInStock">In pieces, or in units if the part is itemized.</param>
+/// <param name="PackSize">How many units one bought piece gives. 1 if the part isn't itemized.</param>
+/// <param name="Unit">What the units are called, such as "pins". Null if the part isn't itemized.</param>
+/// <param name="AverageCost">What one piece or unit in stock cost. Null if the user never entered a price.</param>
 /// <param name="CostIsEstimated">Whether the average also counts pieces whose price the user didn't enter.</param>
 public sealed record PartDto(
     Guid Id,
@@ -14,6 +17,8 @@ public sealed record PartDto(
     string? Location,
     string? Notes,
     int QuantityInStock,
+    int PackSize,
+    string? Unit,
     bool NeedsCount,
     decimal? AverageCost,
     string? CostCurrency,
@@ -35,6 +40,8 @@ public sealed record PartDto(
             part.Location,
             part.Notes,
             part.QuantityInStock,
+            part.PackSize,
+            part.Unit,
             part.NeedsCount,
             part.AverageCost,
             part.CostCurrency,

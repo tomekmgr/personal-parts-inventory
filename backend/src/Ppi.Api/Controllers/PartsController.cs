@@ -172,6 +172,52 @@ public sealed class PartsController(IDispatcher dispatcher) : ControllerBase
         return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
     }
 
+    /// <summary>Lists where projects use a part.</summary>
+    [HttpGet("{id:guid}/uses")]
+    public async Task<ActionResult<List<PartUseDto>>> ListUses(
+        Guid id,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchQueryAsync(
+            new ListPartUsesQuery(id),
+            cancellationToken
+        );
+        return result.Match<ActionResult<List<PartUseDto>>>(
+            uses => uses,
+            errors => errors.ToProblem()
+        );
+    }
+
+    /// <summary>Counts a part in units that are cut from what is bought, such as the pins of a strip.</summary>
+    [HttpPut("{id:guid}/itemize")]
+    public async Task<ActionResult<PartDto>> Itemize(
+        Guid id,
+        ItemizeInput input,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new ItemizePartCommand(id, input),
+            cancellationToken
+        );
+        return result.Match<ActionResult<PartDto>>(part => part, errors => errors.ToProblem());
+    }
+
+    /// <summary>Counts a part as it is bought again.</summary>
+    [HttpDelete("{id:guid}/itemize")]
+    public async Task<ActionResult<PartDto>> StopItemizing(
+        Guid id,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new StopItemizingPartCommand(id),
+            cancellationToken
+        );
+        return result.Match<ActionResult<PartDto>>(part => part, errors => errors.ToProblem());
+    }
+
     /// <summary>Lists what was paid for a part, newest first.</summary>
     [HttpGet("{id:guid}/purchases")]
     public async Task<ActionResult<List<PurchaseDto>>> ListPurchases(

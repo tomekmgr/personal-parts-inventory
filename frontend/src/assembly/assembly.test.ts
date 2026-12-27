@@ -67,8 +67,9 @@ const line = (references: string | null, part: string | null, quantity = listRef
   footprint: null,
   partNumber: null,
   quantity,
+  unitsEach: 1,
   part: part
-    ? { id: part, name: part, manufacturerPartNumber: null, manufacturer: null, package: null, quantityInStock: 5, substitutes: [] }
+    ? { id: part, name: part, manufacturerPartNumber: null, manufacturer: null, package: null, quantityInStock: 5, packSize: 1, unit: null, substitutes: [] }
     : null,
 })
 const project = (...lines: ProjectLine[]): Project => ({
@@ -87,8 +88,8 @@ const summary = (steps: { phase: number; references: string | null; quantity: nu
   steps.map((step) => `${of[step.phase]!.kind} ${step.quantity} ${step.references}`)
 
 const step = (id: string, phaseId: string, changes: Partial<AssemblyStep> = {}): AssemblyStep => ({
-  id, phaseId, name: `Part ${id}`, references: id, value: null, quantity: 1, placedOn: [],
-  part: { id: `part ${id}`, manufacturerPartNumber: null, package: '0603', location: 'Drawer 1', quantityInStock: 10, needsCount: false, substitutes: [] },
+  id, phaseId, name: `Part ${id}`, references: id, value: null, quantity: 1, unitsEach: 1, placedOn: [],
+  part: { id: `part ${id}`, manufacturerPartNumber: null, package: '0603', location: 'Drawer 1', quantityInStock: 10, packSize: 1, unit: null, needsCount: false, substitutes: [] },
   ...changes,
 })
 
@@ -770,5 +771,20 @@ test('lets the user set the phases of a new run', async () => {
     { name: 'Packaging', kind: 'Other' }, { name: 'Final test', kind: 'Test' },
   ])
   expect(started!.steps.map(({ phase, partId }) => [phase, partId])).toEqual([[0, 'capacitor'], [2, 'box']])
+  wrapper.unmount()
+})
+
+test('says how much to cut for each piece of an itemized part', async () => {
+  const run = newRun()
+  const strip = { ...step('J1', 'Top').part!, quantityInStock: 44, packSize: 40, unit: 'pins' }
+  run.steps = [step('J1', 'Top', { quantity: 2, unitsEach: 6, part: strip })]
+  serve(run)
+  const { wrapper, click, current } = await open('/assembly/r')
+
+  expect(current()).toBe('Board 1: 2 × 6 pins of Part J1')
+  expect(wrapper.find('.current').text()).toContain('44 pins in stock')
+  expect(wrapper.find('.errors').exists()).toBe(false)
+  await click('Lost one')
+  expect(run.steps[0]!.part!.quantityInStock).toBe(38)
   wrapper.unmount()
 })

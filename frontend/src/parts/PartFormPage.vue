@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vu
 import { useRouter } from 'vue-router'
 import { createPart, getPart, listVendors, messagesOf, updatePart, type Part, type PartInput } from '../api'
 import { listedPrice, priceText } from '../cost'
+import PartItemize from './PartItemize.vue'
 import PartPurchases from './PartPurchases.vue'
 import PartSubstitutes from './PartSubstitutes.vue'
 
@@ -55,7 +56,7 @@ const estimate = computed(() =>
 const costHelp = computed(() => {
   if (number(form.averageCost) === null) {
     return estimate.value
-      ? `Empty, so estimated from the vendor's price: ${priceText(estimate.value.unitPrice!, estimate.value.currency!)}.`
+      ? `Empty, so estimated from the vendor's price: ${priceText(estimate.value.unitPrice! / (saved.value?.packSize ?? 1), estimate.value.currency!)}.`
       : 'Used for the cost of your builds.'
   }
   return saved.value?.costIsEstimated && saved.value.averageCost === form.averageCost
@@ -63,7 +64,10 @@ const costHelp = computed(() => {
     : ''
 })
 
-/** Shows what buying changed. The other fields keep what the user typed. */
+/** Such as " (pins)", for a part that is counted in them. */
+const inUnits = computed(() => (saved.value?.unit ? ` (${saved.value.unit})` : ''))
+
+/** Shows what buying or itemizing changed. The other fields keep what the user typed. */
 function showStock(part: Part) {
   saved.value = part
   form.quantityInStock = part.quantityInStock
@@ -169,7 +173,7 @@ onMounted(async () => {
         <input v-model="form.name" required maxlength="200" placeholder="10 kΩ resistor" />
       </label>
       <label>
-        Quantity in stock
+        Quantity in stock{{ inUnits }}
         <input v-model="form.quantityInStock" type="number" required min="0" max="2147483647" step="1" />
       </label>
       <label>
@@ -181,7 +185,7 @@ onMounted(async () => {
       <label>Package <input v-model="form.package" maxlength="100" placeholder="0805" /></label>
       <label>Location <input v-model="form.location" maxlength="100" placeholder="Drawer 3" /></label>
       <label class="new-row">
-        Average cost per piece
+        Average cost per {{ inUnits ? `unit${inUnits}` : 'piece' }}
         <input
           v-model="form.averageCost"
           type="number"
@@ -217,7 +221,7 @@ onMounted(async () => {
       </label>
       <label>SKU <input v-model="vendor.sku" maxlength="100" class="code" /></label>
       <label>
-        Unit price
+        {{ inUnits ? 'Price per bought piece' : 'Unit price' }}
         <input v-model="vendor.unitPrice" type="number" min="0" max="999999999" step="any" />
       </label>
       <label>
@@ -255,6 +259,7 @@ onMounted(async () => {
 
   <template v-if="saved">
     <PartPurchases :part="saved" @bought="showStock" />
-    <PartSubstitutes :part="saved" />
+    <PartItemize :part="saved" @changed="showStock" />
+    <PartSubstitutes :key="`${saved.packSize} ${saved.unit}`" :part="saved" />
   </template>
 </template>
