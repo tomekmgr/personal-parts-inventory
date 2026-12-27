@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowUpIcon, PlusIcon, XIcon } from '@lucide/vue'
 import { nextTick, ref } from 'vue'
 import type { PhaseKind } from '../api'
 import { useDragOrder } from './dragOrder'
@@ -76,13 +77,13 @@ const stepsOf = (key: string, steps: number[]) => steps[phases.value.findIndex((
         <span class="muted">
           {{ kinds[phase.kind] }}<template v-if="phase.kind !== 'Test'">, {{ stepsOf(phase.key, steps) || 'no' }} {{ stepsOf(phase.key, steps) === 1 ? 'step' : 'steps' }}</template>
         </span>
-        <button type="button" :aria-label="`Move ${phase.name} up`" :disabled="!index" @click="moveUp(phase.key)">↑</button>
-        <button type="button" :aria-label="`Remove ${phase.name}`" :disabled="phases.length === 1" @click="remove(phase.key)">✕</button>
+        <button type="button" :aria-label="`Move ${phase.name} up`" :disabled="!index" @click="moveUp(phase.key)"><ArrowUpIcon /></button>
+        <button type="button" :aria-label="`Remove ${phase.name}`" :disabled="phases.length === 1" @click="remove(phase.key)"><XIcon /></button>
       </li>
     </ol>
     <div class="buttons" role="group" aria-label="Add a phase">
       <span class="muted">Add:</span>
-      <button v-for="choice in choices" :key="choice.label" type="button" @click="add(choice)">{{ choice.label }}</button>
+      <button v-for="choice in choices" :key="choice.label" type="button" @click="add(choice)"><PlusIcon /> {{ choice.label }}</button>
     </div>
   </fieldset>
 </template>

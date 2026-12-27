@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeftIcon, PlusIcon, SaveIcon, SearchIcon, Trash2Icon, XIcon } from '@lucide/vue'
 import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -275,7 +276,7 @@ onMounted(async () => {
     <p v-for="message in errors" :key="message">{{ message }}</p>
   </div>
   <p v-if="!ready && !errors.length" class="muted">Loading project…</p>
-  <RouterLink v-if="!ready && errors.length" to="/projects" class="button">Back to projects</RouterLink>
+  <RouterLink v-if="!ready && errors.length" to="/projects" class="button"><ArrowLeftIcon /> Back to projects</RouterLink>
 
   <form v-if="ready" @submit.prevent="save">
     <div class="fields">
@@ -328,6 +329,7 @@ onMounted(async () => {
           :disabled="busy !== null || !bomLines.lines.length"
           @click="findParts"
         >
+          <SearchIcon />
           {{ busy === 'match' ? 'Finding parts…' : matched ? 'Find parts again' : 'Find parts' }}
         </button>
       </template>
@@ -386,6 +388,7 @@ onMounted(async () => {
             </select>
             <p v-if="warningFor(row)" class="out">{{ warningFor(row) }}</p>
             <button type="button" class="quiet" :aria-label="`Find a part for ${describe(row)}`" @click="pick(row)">
+              <SearchIcon />
               {{ row.candidates.length ? 'Find another part' : 'Find a part' }}
             </button>
           </td>
@@ -413,13 +416,14 @@ onMounted(async () => {
               :aria-label="`Remove ${describe(row)}`"
               @click="form.rows.splice(index, 1)"
             >
+              <Trash2Icon />
               Remove
             </button>
           </td>
         </tr>
       </tbody>
     </table>
-    <button type="button" class="add" @click="pick(null)">Add a part</button>
+    <button type="button" class="add" @click="pick(null)"><PlusIcon /> Add a part</button>
 
     <h2>Costs and sell price of one board</h2>
     <p class="muted">
@@ -454,10 +458,11 @@ onMounted(async () => {
         :aria-label="`Remove ${cost.name || `fixed cost ${index + 1}`}`"
         @click="form.costs.splice(index, 1)"
       >
+        <Trash2Icon />
         Remove
       </button>
     </fieldset>
-    <button type="button" class="add" @click="addCost">Add a fixed cost</button>
+    <button type="button" class="add" @click="addCost"><PlusIcon /> Add a fixed cost</button>
     <div class="fixed-cost sell">
       <label>
         Sell price
@@ -479,9 +484,10 @@ onMounted(async () => {
 
     <div class="buttons end">
       <button type="submit" class="primary" :disabled="busy !== null || (!!bom && !matched)">
+        <SaveIcon />
         {{ busy === 'save' ? 'Saving…' : 'Save project' }}
       </button>
-      <RouterLink to="/projects" class="button">Cancel</RouterLink>
+      <RouterLink to="/projects" class="button"><XIcon /> Cancel</RouterLink>
       <span v-if="bom && !matched" class="muted" role="status">Choose “Find parts” before you save.</span>
     </div>
   </form>

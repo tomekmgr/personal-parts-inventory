@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PencilIcon, PlusIcon, RotateCwIcon, SaveIcon, Trash2Icon, XIcon } from '@lucide/vue'
 import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import {
   addExpense,
@@ -128,7 +129,7 @@ onMounted(() => load())
 
   <div v-if="errors.length" class="errors" role="alert">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="!spending" type="button" @click="load()">Try again</button>
+    <button v-if="!spending" type="button" @click="load()"><RotateCwIcon /> Try again</button>
   </div>
 
   <form class="purchase expense" aria-label="Add spending" @submit.prevent="add">
@@ -150,7 +151,7 @@ onMounted(() => load())
         placeholder="EUR"
       />
     </label>
-    <button type="submit" :disabled="busy">Add</button>
+    <button type="submit" :disabled="busy"><PlusIcon /> Add</button>
   </form>
 
   <template v-if="spending?.entries.length || spending?.years.length">
@@ -193,8 +194,9 @@ onMounted(() => load())
             </td>
             <td data-label="Amount" class="number">{{ textOf([entry]) }}</td>
             <td class="actions">
-              <button type="button" class="quiet" :aria-label="`Edit ${entry.name}`" @click="edit(entry)">Edit</button>
+              <button type="button" class="quiet" :aria-label="`Edit ${entry.name}`" @click="edit(entry)"><PencilIcon /> Edit</button>
               <button type="button" class="quiet" :aria-label="`Remove ${entry.name}`" @click="askToRemove(entry)">
+                <Trash2Icon />
                 Remove
               </button>
             </td>
@@ -231,8 +233,8 @@ onMounted(() => load())
         </label>
       </template>
       <div class="buttons">
-        <button type="submit" class="primary" :disabled="busy">Save</button>
-        <button type="button" @click="editDialog?.close()">Cancel</button>
+        <button type="submit" class="primary" :disabled="busy"><SaveIcon /> Save</button>
+        <button type="button" @click="editDialog?.close()"><XIcon /> Cancel</button>
       </div>
     </form>
   </dialog>
@@ -245,8 +247,8 @@ onMounted(() => load())
       You can't undo it.
     </p>
     <div class="buttons">
-      <button type="button" class="danger" :disabled="busy" @click="remove">Remove spending</button>
-      <button type="button" autofocus @click="removeDialog?.close()">Cancel</button>
+      <button type="button" class="danger" :disabled="busy" @click="remove"><Trash2Icon /> Remove spending</button>
+      <button type="button" autofocus @click="removeDialog?.close()"><XIcon /> Cancel</button>
     </div>
   </dialog>
 </template>

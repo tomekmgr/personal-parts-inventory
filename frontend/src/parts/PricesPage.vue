@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeftIcon, RefreshCwIcon, RotateCwIcon, SaveIcon } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { correctCosts, listParts, listVendorPrices, messagesOf, type Part } from '../api'
 import { listedPrice, priceText } from '../cost'
@@ -99,7 +100,7 @@ onMounted(() => run(null, load))
 
   <div v-if="errors.length" ref="errorBox" class="errors" role="alert" tabindex="-1">
     <p v-for="text in errors" :key="text">{{ text }}</p>
-    <button v-if="!rows" type="button" @click="run(null, load)">Try again</button>
+    <button v-if="!rows" type="button" @click="run(null, load)"><RotateCwIcon /> Try again</button>
   </div>
 
   <form v-if="rows?.length" @submit.prevent="save">
@@ -109,6 +110,7 @@ onMounted(() => run(null, load))
     </p>
     <div class="buttons">
       <button type="button" :disabled="busy !== null" @click="fill">
+        <RefreshCwIcon />
         {{ busy === 'tme' ? 'Asking TME…' : 'Fill empty prices from TME' }}
       </button>
       <span role="status" class="muted">{{ message }}</span>
@@ -158,9 +160,10 @@ onMounted(() => run(null, load))
     </table>
     <div class="buttons end">
       <button type="submit" class="primary" :disabled="busy !== null || !changed.length">
+        <SaveIcon />
         {{ busy === 'save' ? 'Saving…' : `Save ${changed.length ? count(changed.length) : 'prices'}` }}
       </button>
-      <RouterLink to="/parts" class="button">Back to parts</RouterLink>
+      <RouterLink to="/parts" class="button"><ArrowLeftIcon /> Back to parts</RouterLink>
     </div>
   </form>
   <p v-else-if="rows" class="empty">No parts yet.</p>

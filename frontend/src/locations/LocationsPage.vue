@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PrinterIcon, RotateCwIcon, SquareIcon, SquareCheckIcon } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { listLocations, messagesOf, type Location } from '../api'
 import { locationPath } from './address'
@@ -49,7 +50,7 @@ onMounted(load)
 
     <div v-if="errors.length" class="errors" role="alert">
       <p v-for="message in errors" :key="message">{{ message }}</p>
-      <button type="button" @click="load">Try again</button>
+      <button type="button" @click="load"><RotateCwIcon /> Try again</button>
     </div>
 
     <template v-if="labels?.length">
@@ -70,8 +71,8 @@ onMounted(load)
         </li>
       </ul>
       <div class="buttons">
-        <button type="button" @click="chooseAll(true)">Select all</button>
-        <button type="button" @click="chooseAll(false)">Select none</button>
+        <button type="button" @click="chooseAll(true)"><SquareCheckIcon /> Select all</button>
+        <button type="button" @click="chooseAll(false)"><SquareIcon /> Select none</button>
       </div>
 
       <h2>Labels</h2>
@@ -83,6 +84,7 @@ onMounted(load)
           </select>
         </label>
         <button type="button" class="primary" :disabled="!chosen.length" @click="print">
+          <PrinterIcon />
           Print {{ chosen.length.toLocaleString() }} {{ chosen.length === 1 ? 'label' : 'labels' }}
         </button>
       </div>

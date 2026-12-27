@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CameraIcon, ImageIcon, PackagePlusIcon, RotateCwIcon, XIcon } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { ApiError, messagesOf, readBag, receiveBag, type Part, type ScannedBag } from '../api'
@@ -242,7 +243,7 @@ onBeforeUnmount(() => {
 
   <div v-if="errors.length" ref="errorBox" class="errors" role="alert" tabindex="-1">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="failedCode" type="button" :disabled="busy !== null" @click="read(failedCode)">Try again</button>
+    <button v-if="failedCode" type="button" :disabled="busy !== null" @click="read(failedCode)"><RotateCwIcon /> Try again</button>
   </div>
 
   <div v-if="busy === 'read'" class="current scanned">
@@ -250,7 +251,7 @@ onBeforeUnmount(() => {
     <progress aria-label="Looking up"></progress>
     <p class="muted">The code is read. You can lower your phone.</p>
     <div class="buttons">
-      <button type="button" @click="stopSearching">Cancel</button>
+      <button type="button" @click="stopSearching"><XIcon /> Cancel</button>
     </div>
   </div>
 
@@ -331,9 +332,11 @@ onBeforeUnmount(() => {
     </div>
     <div class="buttons">
       <button type="submit" :class="{ primary: !repeated }" :disabled="busy !== null">
+        <PackagePlusIcon />
         {{ busy === 'save' ? 'Adding…' : `Add ${left === null ? '' : `${left.toLocaleString()} `}${repeated ? 'again' : 'to stock'}` }}
       </button>
       <button type="button" :class="{ primary: repeated }" :disabled="busy !== null" @click="cancel">
+        <XIcon />
         {{ repeated ? "Don't add" : 'Cancel' }}
       </button>
     </div>
@@ -352,9 +355,11 @@ onBeforeUnmount(() => {
     </p>
     <div class="buttons">
       <button v-if="camera === 'off'" type="button" :disabled="busy !== null" @click="startCamera">
+        <CameraIcon />
         Start camera
       </button>
       <label class="button photo">
+        <ImageIcon />
         Take or choose a photo
         <input type="file" accept="image/*" class="visually-hidden" :disabled="busy !== null" @change="readFile" />
       </label>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PlusIcon, RotateCwIcon, Trash2Icon, XIcon } from '@lucide/vue'
 import { onMounted, ref } from 'vue'
 import { deleteProject, listProjects, messagesOf, type ProjectSummary } from '../api'
 import { costText } from '../cost'
@@ -45,12 +46,12 @@ onMounted(load)
 <template>
   <div class="page-head">
     <h1>Projects</h1>
-    <RouterLink to="/projects/new" class="button primary">New project</RouterLink>
+    <RouterLink to="/projects/new" class="button primary"><PlusIcon /> New project</RouterLink>
   </div>
 
   <div v-if="errors.length" class="errors" role="alert">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="!projects" type="button" @click="load">Try again</button>
+    <button v-if="!projects" type="button" @click="load"><RotateCwIcon /> Try again</button>
   </div>
 
   <table v-if="projects?.length" class="parts">
@@ -80,6 +81,7 @@ onMounted(load)
         </td>
         <td class="actions">
           <button type="button" class="quiet" :aria-label="`Remove ${project.name}`" @click="askToRemove(project)">
+            <Trash2Icon />
             Remove
           </button>
         </td>
@@ -95,8 +97,8 @@ onMounted(load)
     <h2 id="remove-title">Remove {{ removing?.name }}?</h2>
     <p>This deletes the project and its list of parts. The parts stay in your inventory. You can't undo it.</p>
     <div class="buttons">
-      <button type="button" class="danger" :disabled="busy" @click="remove">Remove project</button>
-      <button type="button" autofocus @click="dialog?.close()">Cancel</button>
+      <button type="button" class="danger" :disabled="busy" @click="remove"><Trash2Icon /> Remove project</button>
+      <button type="button" autofocus @click="dialog?.close()"><XIcon /> Cancel</button>
     </div>
   </dialog>
 </template>

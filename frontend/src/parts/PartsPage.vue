@@ -1,4 +1,17 @@
 <script setup lang="ts">
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ImportIcon,
+  MapPinIcon,
+  PlusIcon,
+  ReceiptTextIcon,
+  RotateCwIcon,
+  ScanLineIcon,
+  TagIcon,
+  Trash2Icon,
+  XIcon,
+} from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { deletePart, listPartsPage, messagesOf, type Part, type PartsPage } from '../api'
@@ -111,18 +124,18 @@ onBeforeUnmount(() => {
   <div class="page-head">
     <h1>Parts</h1>
     <div class="buttons">
-      <RouterLink to="/parts/prices" class="button">Prices</RouterLink>
-      <RouterLink to="/locations" class="button">Locations</RouterLink>
-      <RouterLink to="/scan" class="button">Scan</RouterLink>
-      <RouterLink to="/parts/invoices" class="button">Import invoices</RouterLink>
-      <RouterLink to="/parts/import" class="button">Import from TME</RouterLink>
-      <RouterLink to="/parts/new" class="button primary">Add part</RouterLink>
+      <RouterLink to="/parts/prices" class="button"><TagIcon /> Prices</RouterLink>
+      <RouterLink to="/locations" class="button"><MapPinIcon /> Locations</RouterLink>
+      <RouterLink to="/scan" class="button"><ScanLineIcon /> Scan</RouterLink>
+      <RouterLink to="/parts/invoices" class="button"><ReceiptTextIcon /> Import invoices</RouterLink>
+      <RouterLink to="/parts/import" class="button"><ImportIcon /> Import from TME</RouterLink>
+      <RouterLink to="/parts/new" class="button primary"><PlusIcon /> Add part</RouterLink>
     </div>
   </div>
 
   <div v-if="errors.length" class="errors" role="alert">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="!shown" type="button" @click="load">Try again</button>
+    <button v-if="!shown" type="button" @click="load"><RotateCwIcon /> Try again</button>
   </div>
 
   <template v-if="shown">
@@ -165,6 +178,7 @@ onBeforeUnmount(() => {
           </td>
           <td class="actions">
             <button type="button" class="quiet" :aria-label="`Remove ${part.name}`" @click="askToRemove(part)">
+              <Trash2Icon />
               Remove
             </button>
           </td>
@@ -184,9 +198,9 @@ onBeforeUnmount(() => {
         </select>
       </label>
       <div v-if="pages > 1" class="buttons">
-        <button type="button" :disabled="shown.page === 1" @click="turnTo(shown.page - 1)">Previous</button>
+        <button type="button" :disabled="shown.page === 1" @click="turnTo(shown.page - 1)"><ChevronLeftIcon /> Previous</button>
         <span>Page {{ shown.page }} of {{ pages }}</span>
-        <button type="button" :disabled="shown.page >= pages" @click="turnTo(shown.page + 1)">Next</button>
+        <button type="button" :disabled="shown.page >= pages" @click="turnTo(shown.page + 1)">Next <ChevronRightIcon /></button>
       </div>
     </nav>
   </template>
@@ -196,8 +210,8 @@ onBeforeUnmount(() => {
     <h2 id="remove-title">Remove {{ removing?.name }}?</h2>
     <p>This deletes the part, its stock count and its vendor details. You can't undo it.</p>
     <div class="buttons">
-      <button type="button" class="danger" :disabled="busy" @click="remove">Remove part</button>
-      <button type="button" autofocus @click="dialog?.close()">Cancel</button>
+      <button type="button" class="danger" :disabled="busy" @click="remove"><Trash2Icon /> Remove part</button>
+      <button type="button" autofocus @click="dialog?.close()"><XIcon /> Cancel</button>
     </div>
   </dialog>
 </template>
