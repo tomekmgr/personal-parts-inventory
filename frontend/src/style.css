@@ -1188,6 +1188,10 @@ dialog::backdrop {
     align-items: baseline;
     gap: 0 1rem;
   }
+  /* On a second line, the buttons would take height from the list of steps. */
+  main:has(.run) .page-head .buttons {
+    flex: none;
+  }
   main:has(.run) :is(h1, .saved, .cost) {
     margin: 0;
   }

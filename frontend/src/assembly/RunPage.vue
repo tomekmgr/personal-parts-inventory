@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import {
   ArrowUpIcon,
-  CheckIcon,
   CheckCheckIcon,
+  CheckIcon,
   CircleQuestionMarkIcon,
   CircleXIcon,
-  CircuitBoardIcon,
-  LayersIcon,
   RepeatIcon,
   ReplaceIcon,
   RotateCwIcon,
@@ -616,8 +614,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </section>
           <section class="order">
             <div class="choices" role="group" aria-label="Way to work">
-              <button type="button" :aria-pressed="walk === 'board'" @click="walk = 'board'"><CircuitBoardIcon /> Board by board</button>
-              <button type="button" :aria-pressed="walk === 'part'" @click="walk = 'part'"><LayersIcon /> Same part on every board</button>
+              <button type="button" :aria-pressed="walk === 'board'" @click="walk = 'board'">Board by board</button>
+              <button type="button" :aria-pressed="walk === 'part'" @click="walk = 'part'">Same part on every board</button>
             </div>
             <ol ref="list" class="steps">
               <li
