@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PencilIcon, SaveIcon, ScissorsIcon, XIcon } from '@lucide/vue'
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { itemizePart, listPartUses, messagesOf, stopItemizing, type Part, type PartUse } from '../api'
 import { amountText, wholeAndOpen } from './units'
@@ -112,8 +113,11 @@ const stop = () =>
         </ul>
       </template>
       <div class="buttons">
-        <button type="submit" class="primary" :disabled="busy">{{ busy ? 'Saving…' : 'Save itemizing' }}</button>
-        <button type="button" @click="mode = null">Cancel</button>
+        <button type="submit" class="primary" :disabled="busy">
+          <SaveIcon />
+          {{ busy ? 'Saving…' : 'Save itemizing' }}
+        </button>
+        <button type="button" @click="mode = null"><XIcon /> Cancel</button>
       </div>
     </form>
     <div v-else-if="mode === 'stop'" class="notice">
@@ -124,13 +128,16 @@ const stop = () =>
         >. In your projects, each piece then takes a whole one.
       </p>
       <div class="buttons">
-        <button type="button" class="danger" :disabled="busy" @click="stop">Stop itemizing</button>
-        <button type="button" @click="mode = null">Cancel</button>
+        <button type="button" class="danger" :disabled="busy" @click="stop"><XIcon /> Stop itemizing</button>
+        <button type="button" @click="mode = null"><XIcon /> Cancel</button>
       </div>
     </div>
     <div v-else class="buttons">
-      <button type="button" :disabled="busy" @click="open">{{ isItemized ? 'Change' : 'Itemize this part' }}</button>
-      <button v-if="isItemized" type="button" class="quiet" @click="mode = 'stop'">Stop itemizing</button>
+      <button type="button" :disabled="busy" @click="open">
+        <component :is="isItemized ? PencilIcon : ScissorsIcon" />
+        {{ isItemized ? 'Change' : 'Itemize this part' }}
+      </button>
+      <button v-if="isItemized" type="button" class="quiet" @click="mode = 'stop'"><XIcon /> Stop itemizing</button>
     </div>
   </section>
 </template>
