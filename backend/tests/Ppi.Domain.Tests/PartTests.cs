@@ -156,7 +156,7 @@ public sealed class PartTests
 
         Assert.Equal([second, third], first.Substitutes);
         Assert.Equal([first, second], third.Substitutes);
-        Assert.Equal(36, second.PooledStock);
+        Assert.Equal(36, second.PooledStock.Units);
         Assert.Equal(first.PoolId, third.PoolId);
     }
 

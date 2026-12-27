@@ -33,46 +33,47 @@ public sealed record DashboardDto(
         var projectsById = projects.ToDictionary(p => p.Id);
         var runNeeds = runs.SelectMany(run =>
                 run.RemainingParts()
-                    .Select(need =>
-                        (
-                            Project: projectsById[run.ProjectId],
-                            Part: byId[need.Key],
-                            Needed: need.Value
-                        )
+                    .SelectMany(
+                        need => need,
+                        (need, cut) =>
+                            (
+                                Project: projectsById[run.ProjectId],
+                                Part: byId[need.Key],
+                                Needed: cut
+                            )
                     )
             )
             .ToList();
         // Runs come first: what they still have to place isn't there for new boards.
-        var reserved = runNeeds
-            .GroupBy(use => use.Part.PoolId)
-            .ToDictionary(uses => uses.Key, uses => uses.Sum(use => use.Needed));
+        var reserved = runNeeds.ToLookup(use => use.Part.PoolId, use => use.Needed);
         var needs = projects.ToDictionary(p => p.Id, p => NeedsOf(p, byId, reserved));
 
         var toOrder = projects
             .SelectMany(project =>
                 needs[project.Id]
                     .SelectMany(need => need.Uses)
-                    .Select(use =>
-                        (Project: project, use.Part, Needed: use.PerBoard * project.PlannedQuantity)
+                    .SelectMany(
+                        use => use.For(project.PlannedQuantity),
+                        (use, cut) => (Project: project, use.Part, Needed: cut)
                     )
             )
             .Concat(runNeeds)
-            .Where(use => use.Needed > 0)
+            .Where(use => use.Needed.Count > 0)
             .GroupBy(use => use.Part.PoolId)
             .Select(uses =>
             {
-                var needed = uses.Sum(use => use.Needed);
                 // Of parts that can replace each other, the one that is asked for the most.
                 var part = uses.GroupBy(use => use.Part)
-                    .OrderByDescending(same => same.Sum(use => use.Needed))
+                    .OrderByDescending(same => UnitsOf(same.Select(use => use.Needed)))
                     .ThenBy(same => same.Key.Id)
                     .First()
                     .Key;
+                var missing = part.PooledStock.Take(uses.Select(use => use.Needed)).Missing;
                 return new PartToOrderDto(
                     PartDto.From(part),
-                    needed,
-                    needed - part.PooledStock,
-                    CostDto.From([new(part.Id, needed - part.PooledStock, part.ReorderCost)]),
+                    UnitsOf(uses.Select(use => use.Needed)),
+                    missing,
+                    CostDto.From([new(part.Id, missing * part.PackSize, part.ReorderCost)]),
                     [.. uses.Select(use => use.Project).Distinct().Select(p => p.Name)]
                 );
             })
@@ -102,7 +103,7 @@ public sealed record DashboardDto(
         var orderCost = CostDto.From(
             toOrder.Select(order => new PricedPieces(
                 order.Part.Id,
-                order.Missing,
+                order.Missing * order.Part.PackSize,
                 byId[order.Part.Id].ReorderCost
             ))
         );
@@ -123,6 +124,8 @@ public sealed record DashboardDto(
                 parts.Where(p =>
                     p.QuantityInStock > 0
                     && p.PoolId != missing.PoolId
+                    && p.PackSize == missing.PackSize
+                    && p.Unit == missing.Unit
                     && PartSimilarity.AreAlike(missing.Name, missing.Package, p.Name, p.Package)
                 )
             )
@@ -132,24 +135,33 @@ public sealed record DashboardDto(
     private static List<PartNeed> NeedsOf(
         Project project,
         Dictionary<Guid, Part> parts,
-        Dictionary<Guid, long> reserved
+        ILookup<Guid, Cut> reserved
     ) =>
         [
             .. project
                 .Lines.Where(l => l.PartId is not null)
                 .GroupBy(l => parts[l.PartId!.Value])
-                .Select(lines => new PartUse(lines.Key, lines.Sum(l => (long)l.Quantity)))
+                .Select(lines => new PartUse(
+                    lines.Key,
+                    [.. lines.Select(l => new Cut(l.UnitsEach, l.Quantity))]
+                ))
                 .GroupBy(use => use.Part.PoolId)
                 .Select(uses => new PartNeed(
-                    [.. uses.OrderByDescending(use => use.PerBoard).ThenBy(use => use.Part.Id)],
-                    Math.Max(
-                        0,
-                        uses.First().Part.PooledStock - reserved.GetValueOrDefault(uses.Key)
-                    )
+                    [
+                        .. uses.OrderByDescending(use => UnitsOf(use.PerBoard))
+                            .ThenBy(use => use.Part.Id),
+                    ],
+                    AfterRuns(uses.First().Part.PooledStock.Take(reserved[uses.Key]))
                 ))
                 .OrderBy(need => need.Part.Name)
                 .ThenBy(need => need.Part.Id),
         ];
+
+    /// <summary>Nothing is left for new boards if the runs need more than there is.</summary>
+    private static CutStock AfterRuns(CutStock left) =>
+        left.Missing > 0 ? CutStock.Of(left.PackSize, 0) : left;
+
+    internal static long UnitsOf(IEnumerable<Cut> cuts) => cuts.Sum(c => c.UnitsEach * c.Count);
 }
 
 /// <param name="Finished">How many finished boards are in stock.</param>
@@ -234,9 +246,11 @@ public sealed record DashboardProjectDto(
                     .Select(n => new MissingPartDto(
                         n.Part.Id,
                         n.Part.Name,
-                        n.PerBoard * boards,
-                        n.Available,
-                        n.MissingFor(boards)
+                        DashboardDto.UnitsOf(n.For(boards)),
+                        n.Available.Units,
+                        n.MissingFor(boards),
+                        n.Part.PackSize,
+                        n.Part.Unit
                     )),
             ],
             [
@@ -251,7 +265,7 @@ public sealed record DashboardProjectDto(
             [
                 .. needs
                     .SelectMany(n => n.Uses)
-                    .Where(use => use.PerBoard * boards > use.Part.QuantityInStock)
+                    .Where(use => use.Part.Stock.Take(use.For(boards)).Missing > 0)
                     .Select(use => new SubstitutedPartDto(
                         SubstituteDto.From(use.Part),
                         [.. SubstituteDto.ListFor(use.Part).Where(s => s.QuantityInStock > 0)]
@@ -271,7 +285,11 @@ public sealed record DashboardProjectDto(
     private static IEnumerable<PricedPieces> PartsOf(IReadOnlyList<PartNeed> needs, int boards) =>
         needs
             .SelectMany(n => n.Uses)
-            .Select(use => new PricedPieces(use.Part.Id, use.PerBoard * boards, use.Part.Cost));
+            .SelectMany(
+                use => use.For(boards),
+                (use, cut) =>
+                    new PricedPieces(use.Part.Id, cut.Count, use.Part.CostOf(cut.UnitsEach))
+            );
 
     private static IEnumerable<PricedPieces> FixedCostsOf(Project project, int boards) =>
         project.FixedCosts.Select(c => new PricedPieces(
@@ -300,15 +318,21 @@ public sealed record SubstitutedPartDto(
 /// <param name="Similar">A part in stock that seems to have the same parameters.</param>
 public sealed record SimilarPartDto(SubstituteDto Missing, SubstituteDto Similar);
 
+/// <param name="Needed">In pieces, or in units if the part is itemized. So is what is available.</param>
 /// <param name="Available">What is in stock, with substitutes and without the pieces that assembly runs still need.</param>
+/// <param name="Missing">How many to buy. One of an itemized part gives as many units as the pack size says.</param>
 public sealed record MissingPartDto(
     Guid PartId,
     string Name,
     long Needed,
     long Available,
-    long Missing
+    long Missing,
+    int PackSize,
+    string? Unit
 );
 
+/// <param name="Needed">In pieces, or in units if the part is itemized.</param>
+/// <param name="Missing">How many to buy. One of an itemized part gives as many units as the pack size says.</param>
 /// <param name="Cost">What the missing pieces will probably cost.</param>
 /// <param name="Projects">The names of the projects that need the part for a run or a plan.</param>
 public sealed record PartToOrderDto(
@@ -319,19 +343,23 @@ public sealed record PartToOrderDto(
     IReadOnlyList<string> Projects
 );
 
-/// <summary>How many pieces of a part one board needs, over all lines of the project.</summary>
-internal sealed record PartUse(Part Part, long PerBoard);
+/// <summary>The pieces of a part that one board needs, over all lines of the project.</summary>
+internal sealed record PartUse(Part Part, IReadOnlyList<Cut> PerBoard)
+{
+    public IEnumerable<Cut> For(int boards) =>
+        PerBoard.Select(cut => cut with { Count = cut.Count * boards });
+}
 
 /// <summary>What one board needs of parts that can replace each other. Usually that is one part.</summary>
 /// <param name="Uses">The parts that the project asks for, the most needed one first.</param>
 /// <param name="Available">What is in stock of all of them and their substitutes, without the pieces that assembly runs still need.</param>
-internal sealed record PartNeed(IReadOnlyList<PartUse> Uses, long Available)
+internal sealed record PartNeed(IReadOnlyList<PartUse> Uses, CutStock Available)
 {
     public Part Part => Uses[0].Part;
 
-    public long PerBoard { get; } = Uses.Sum(use => use.PerBoard);
+    public long Buildable { get; } = Available.TimesFor([.. Uses.SelectMany(use => use.PerBoard)]);
 
-    public long Buildable => Available / PerBoard;
+    public IEnumerable<Cut> For(int boards) => Uses.SelectMany(use => use.For(boards));
 
-    public long MissingFor(int boards) => PerBoard * boards - Available;
+    public long MissingFor(int boards) => Available.Take(For(boards)).Missing;
 }

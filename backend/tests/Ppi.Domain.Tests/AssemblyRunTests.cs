@@ -48,7 +48,7 @@ public sealed class AssemblyRunTests
         Assert.Equal(5, _capacitor.QuantityInStock);
         Assert.Equal([1, 2, 3], run.Boards.Select(b => b.Number));
         Assert.Equal(["Capacitor", "Capacitor", "J1"], run.Steps.Select(s => s.Name));
-        Assert.Equal(9, run.RemainingParts()[_capacitor.Id]);
+        Assert.Equal(9, run.RemainingParts()[_capacitor.Id].Sum(c => c.Count));
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public sealed class AssemblyRunTests
         run.Place(step, 1, Now);
         run.Place(step, 1, Now);
         Assert.Equal(3, _capacitor.QuantityInStock);
-        Assert.Equal(7, run.RemainingParts()[_capacitor.Id]);
+        Assert.Equal(7, run.RemainingParts()[_capacitor.Id].Sum(c => c.Count));
 
         run.Unplace(step, 1, Now);
         run.Unplace(step, 1, Now);
@@ -132,7 +132,7 @@ public sealed class AssemblyRunTests
         run.Check(PhaseOf(run, "Test 1"), 2, false, Now);
 
         Assert.Equal(AssemblyErrors.BoardSetAside, run.Place(StepOf(run, "C3"), 2, Now).FirstError);
-        Assert.Equal(6, run.RemainingParts()[_capacitor.Id]);
+        Assert.Equal(6, run.RemainingParts()[_capacitor.Id].Sum(c => c.Count));
         run.Check(PhaseOf(run, "Test 1"), 2, true, Now);
         Assert.False(run.Place(StepOf(run, "C3"), 2, Now).IsError);
     }

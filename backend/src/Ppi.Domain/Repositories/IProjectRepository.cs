@@ -8,6 +8,9 @@ public interface IProjectRepository
     /// <summary>Returns the names of the projects that use a part.</summary>
     Task<List<string>> FindNamesUsingPartAsync(Guid partId, CancellationToken ct);
 
+    /// <summary>Finds the projects that use a part, with their lines, ready to be changed.</summary>
+    Task<List<Project>> FindUsingPartAsync(Guid partId, CancellationToken ct);
+
     void Add(Project project);
 
     void Remove(Project project);

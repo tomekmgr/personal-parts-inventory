@@ -22,6 +22,39 @@ public static class PartErrors
     public static Error PriceRequired { get; } =
         Error.Validation("Part.PriceRequired", "Enter what you paid for one piece.");
 
+    public static Error PackSizeOutOfRange { get; } =
+        Error.Validation(
+            "Part.PackSizeOutOfRange",
+            $"One bought piece must give between 2 and {PartLimits.PackSize:N0}."
+        );
+
+    public static Error UnitRequired { get; } =
+        Error.Validation("Part.UnitRequired", "Enter what you count, such as pins or cm.");
+
+    public static Error ItemizedWithSubstitutes { get; } =
+        Error.Conflict(
+            "Part.ItemizedWithSubstitutes",
+            "This part has substitutes, which are counted together with it. Remove them first."
+        );
+
+    public static Error ItemizedInRun { get; } =
+        Error.Conflict(
+            "Part.ItemizedInRun",
+            "An assembly run uses this part, so this can't change any more. Add another part instead."
+        );
+
+    public static Error SubstituteUnitDiffers { get; } =
+        Error.Conflict(
+            "Part.SubstituteUnitDiffers",
+            "These parts are itemized differently, so they can't be counted together."
+        );
+
+    public static Error UnitsEachOutOfRange(int packSize, string unit) =>
+        Error.Validation(
+            "Part.UnitsEachOutOfRange",
+            $"Enter how many {unit} each piece needs, between 1 and {packSize:N0}."
+        );
+
     public static Error CostCurrencyDiffers(string currency) =>
         Error.Validation(
             "Part.CostCurrencyDiffers",

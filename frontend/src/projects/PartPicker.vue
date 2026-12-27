@@ -2,6 +2,7 @@
 import { SearchIcon, XIcon } from '@lucide/vue'
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { findSimilar, getPart, listParts, lookUpParts, messagesOf, type Candidate, type Part } from '../api'
+import { amountText } from '../parts/units'
 import { tme } from '../vendors'
 import { keyOf, labelOf, partOf } from './candidates'
 
@@ -159,7 +160,7 @@ onBeforeUnmount(stop)
             <button type="button" @click="choose(candidate)">
               <span>{{ labelOf(candidate) }}</span>
               <span v-if="candidate.existing" class="stock" :class="{ out: !candidate.existing.quantityInStock }">
-                {{ candidate.existing.quantityInStock.toLocaleString() }} in stock
+                {{ amountText(candidate.existing.quantityInStock, candidate.existing) }} in stock
               </span>
             </button>
           </li>

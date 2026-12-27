@@ -145,6 +145,11 @@ namespace Ppi.Infrastructure.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)");
 
+                    b.Property<int>("UnitsEach")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.HasKey("StepId", "Board");
 
                     b.HasIndex("PartId");
@@ -198,6 +203,11 @@ namespace Ppi.Infrastructure.Migrations
 
                     b.Property<Guid>("RunId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("UnitsEach")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<string>("Value")
                         .HasMaxLength(300)
@@ -389,6 +399,11 @@ namespace Ppi.Infrastructure.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<int>("PackSize")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Package")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -398,6 +413,10 @@ namespace Ppi.Infrastructure.Migrations
 
                     b.Property<Guid?>("SubstituteGroupId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -410,6 +429,8 @@ namespace Ppi.Infrastructure.Migrations
 
                     b.ToTable("Parts", t =>
                         {
+                            t.HasCheckConstraint("CK_Parts_PackSize", "\"PackSize\" >= 1");
+
                             t.HasCheckConstraint("CK_Parts_QuantityInStock", "\"QuantityInStock\" >= 0");
                         });
                 });
@@ -539,6 +560,11 @@ namespace Ppi.Infrastructure.Migrations
                     b.Property<string>("References")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
+
+                    b.Property<int>("UnitsEach")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<string>("Value")
                         .HasMaxLength(300)

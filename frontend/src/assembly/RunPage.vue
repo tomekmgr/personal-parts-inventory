@@ -33,6 +33,7 @@ import {
 } from '../api'
 import { boardCostText, costText } from '../cost'
 import { numberOf } from '../parts/partLabel'
+import { amountText, isEnough } from '../parts/units'
 import BoardView from './BoardView.vue'
 import { useDragOrder } from './dragOrder'
 import type { Drawing } from './drawing'
@@ -92,6 +93,10 @@ const showsBoard = computed(
       )),
 )
 
+/** Such as "2 × 6 pins", or "2" for a part that isn't itemized. */
+const piecesOf = ({ quantity, unitsEach, part }: AssemblyStep) =>
+  part?.unit ? `${quantity} × ${amountText(unitsEach, part)}` : `${quantity}`
+
 /** What the user can take for the current step instead. */
 const substitutes = computed(() =>
   step.value && !isDone(step.value) ? (step.value.part?.substitutes.filter((part) => part.quantityInStock > 0) ?? []) : [],
@@ -99,14 +104,14 @@ const substitutes = computed(() =>
 
 /** Parts that this phase needs more of than there are. */
 const shortages = computed(() => {
-  const needs = new Map<string, { name: string; needed: number; inStock: number; substitutes: Substitute[] }>()
-  for (const { part, name, quantity, placedOn } of steps.value) {
+  const needs = new Map<string, { name: string; part: NonNullable<AssemblyStep['part']>; cuts: { each: number; count: number }[]; substitutes: Substitute[] }>()
+  for (const { part, name, quantity, unitsEach, placedOn } of steps.value) {
     if (!part) continue
-    const need = needs.get(part.id) ?? { name, needed: 0, inStock: part.quantityInStock, substitutes: part.substitutes.filter((s) => s.quantityInStock > 0) }
-    need.needed += quantity * active.value.filter((number) => !placedOn.includes(number)).length
+    const need = needs.get(part.id) ?? { name, part, cuts: [], substitutes: part.substitutes.filter((s) => s.quantityInStock > 0) }
+    need.cuts.push({ each: unitsEach, count: quantity * active.value.filter((number) => !placedOn.includes(number)).length })
     needs.set(part.id, need)
   }
-  return [...needs].filter(([, need]) => need.needed > need.inStock)
+  return [...needs].filter(([, need]) => !isEnough(need.part, need.cuts))
 })
 const toCount = computed(() => {
   const parts = run.value?.steps.filter((item) => item.part?.needsCount).map((item) => [item.part!.id, item.name] as const)
@@ -253,8 +258,10 @@ async function adjust(partId: string, amount: number) {
 
 const lose = () =>
   enqueue(async () => {
-    const part = step.value?.part
-    if (part) await change(() => adjust(part.id, -1), () => adjust(part.id, 1))
+    const { part, unitsEach } = step.value ?? {}
+    if (!part || !unitsEach) return
+    const lost = Math.min(unitsEach, part.quantityInStock)
+    await change(() => adjust(part.id, -lost), () => adjust(part.id, lost))
   })
 
 const swapPart = (partId: string) =>
@@ -550,10 +557,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <template v-else>
         <div class="bench">
           <div v-if="shortages.length" class="errors">
-            <p v-for="[partId, { name, needed, inStock, substitutes: others }] in shortages" :key="partId">
-              Not enough {{ name }} for this phase: {{ needed }} needed, {{ inStock }} in stock.
+            <p v-for="[partId, { name, part, cuts, substitutes: others }] in shortages" :key="partId">
+              Not enough {{ name }} for this phase: {{ amountText(cuts.reduce((sum, cut) => sum + cut.each * cut.count, 0), part) }} needed,
+              {{ amountText(part.quantityInStock, part) }} in stock.
+              <template v-if="part.unit">Rests that are too short don't count.</template>
               <template v-if="others.length">
-                You can choose a substitute in its step: {{ others.map((s) => `${numberOf(s)}, ${s.quantityInStock} in stock`).join('; ') }}.
+                You can choose a substitute in its step: {{ others.map((s) => `${numberOf(s)}, ${amountText(s.quantityInStock, part)} in stock`).join('; ') }}.
               </template>
             </p>
           </div>
@@ -582,16 +591,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <template v-if="steps.length">
           <section v-if="step" class="current" aria-live="polite">
             <p class="muted">Board {{ board }}</p>
-            <h2>{{ step.quantity }} × {{ step.name }}</h2>
+            <h2>{{ piecesOf(step) }} {{ step.part?.unit ? 'of' : '×' }} {{ step.name }}</h2>
             <p v-if="step.references" class="references">{{ step.references }}</p>
             <p v-if="details" class="muted">{{ details }}</p>
-            <p>{{ step.part ? `${step.part.quantityInStock.toLocaleString()} in stock` : 'Not in your inventory' }}</p>
+            <p>{{ step.part ? `${amountText(step.part.quantityInStock, step.part)} in stock` : 'Not in your inventory' }}</p>
             <ul v-if="substitutes.length" class="substitutes">
               <li v-for="part in substitutes" :key="part.id">
                 <span>
                   Or {{ numberOf(part) }}
                   <span class="muted">{{
-                    [`${part.quantityInStock.toLocaleString()} in stock`, part.location].filter(Boolean).join(', ')
+                    [`${amountText(part.quantityInStock, step.part!)} in stock`, part.location].filter(Boolean).join(', ')
                   }}</span>
                 </span>
                 <button type="button" :aria-label="`Use ${numberOf(part)} instead`" @click="swapPart(part.id)"><ReplaceIcon /> Use this</button>
@@ -633,7 +642,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                 >
                   <span>{{ isDone(item) ? '✓' : index + 1 }}<span v-if="isDone(item)" class="visually-hidden">Placed</span></span>
                   <strong>{{ item.name }}</strong>
-                  <span>× {{ item.quantity }}</span>
+                  <span>{{ item.part?.unit ? piecesOf(item) : `× ${item.quantity}` }}</span>
                   <span class="muted">{{ item.references ?? item.value }}</span>
                 </button>
                 <button type="button" :aria-label="`Move ${item.name} up`" :disabled="!index" @click="moveUp(item.id)"><ArrowUpIcon /></button>

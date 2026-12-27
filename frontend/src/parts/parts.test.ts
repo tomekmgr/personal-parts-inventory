@@ -4,6 +4,7 @@ import { createMemoryHistory } from 'vue-router'
 import App from '../App.vue'
 import { createAppRouter } from '../router'
 import type { Part } from '../api'
+import { isEnough } from './units'
 
 const timer: Part = {
   id: '1',
@@ -15,6 +16,8 @@ const timer: Part = {
   location: null,
   notes: null,
   quantityInStock: 12,
+  packSize: 1,
+  unit: null,
   needsCount: false,
   averageCost: null,
   costCurrency: null,
@@ -175,7 +178,7 @@ test('edits a part, keeping what was not changed', async () => {
   await page.find('form').trigger('submit')
   await flushPromises()
 
-  const { id, needsCount, costIsEstimated, createdAt, updatedAt, substitutes, vendors, ...unchanged } = timer
+  const { packSize, unit, id, needsCount, costIsEstimated, createdAt, updatedAt, substitutes, vendors, ...unchanged } = timer
   const { vendorId, ...mouser } = vendors[0]!
   expect(sentBody('PUT')).toEqual({ ...unchanged, quantityInStock: 7, vendors: [mouser] })
 })
@@ -305,4 +308,47 @@ test('offers only other parts as a new substitute', async () => {
   await flushPromises()
 
   expect(page.findAll('dialog.picker li').map((item) => item.text())).toEqual(['LM3: NE555 timer12 in stock'])
+})
+
+test('itemizes a part, and asks what each piece takes in projects', async () => {
+  const strip = { ...timer, quantityInStock: 2, averageCost: 2, costCurrency: 'PLN' }
+  const use = { lineId: 'line', projectName: 'Altimeter', references: 'J1', quantity: 1, unitsEach: 1 }
+  const itemized = { ...strip, quantityInStock: 74, packSize: 40, unit: 'pins', averageCost: 0.05 }
+  serve({
+    'GET /api/parts/1': () => json(strip),
+    'GET /api/parts/1/uses': () => json([use]),
+    'PUT /api/parts/1/itemize': () => json(itemized),
+    'DELETE /api/parts/1/itemize': () => json(strip),
+  })
+  const { page, field, button } = await open('/parts/1')
+
+  await button('Itemize this part').trigger('click')
+  await flushPromises()
+  await field('One bought piece gives').setValue(40)
+  await field('Unit').setValue('pins')
+  expect(page.text()).toContain('Altimeter')
+  await page.find('[aria-label="pins for each piece in Altimeter J1"]').setValue(6)
+  await button('Save itemizing').trigger('submit')
+  await flushPromises()
+
+  expect(sentBody('PUT')).toEqual({ packSize: 40, unit: 'pins', uses: [{ lineId: 'line', unitsEach: 6 }] })
+  expect(page.text()).toContain('You have 1 whole and one with 34 pins left.')
+  expect(field('Quantity in stock (pins)').element.value).toBe('74')
+  expect(field('Average cost per unit (pins)').element.value).toBe('0.05')
+  expect(page.text()).toContain('Each piece adds 40 pins.')
+
+  await button('Stop itemizing').trigger('click')
+  expect(page.text()).toContain('without the one that has 34 pins left')
+  await button('Stop itemizing').trigger('click')
+  await flushPromises()
+  expect(field('Quantity in stock').element.value).toBe('2')
+})
+
+test('counts only pieces that can be cut from one strip', () => {
+  const strips = (quantityInStock: number) => ({ quantityInStock, packSize: 40 })
+
+  expect(isEnough(strips(80), [{ each: 6, count: 12 }])).toBe(true)
+  expect(isEnough(strips(80), [{ each: 6, count: 13 }])).toBe(false)
+  expect(isEnough(strips(46), [{ each: 6, count: 7 }])).toBe(true)
+  expect(isEnough({ quantityInStock: 10, packSize: 1 }, [{ each: 1, count: 4 }, { each: 1, count: 7 }])).toBe(false)
 })

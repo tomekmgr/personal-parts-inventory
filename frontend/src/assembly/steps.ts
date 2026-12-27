@@ -130,7 +130,7 @@ export function planSteps(
   const add = (line: ProjectLine, place: Omit<Place, 'reference'>, quantity: number, references: string[]) => {
     const before = place.before < 0 ? stepBefore(line, place.phase) : place.before
     const rank = place.before < 0 && before >= 0 ? [before, 0, 0] : place.rank
-    const key = `${place.phase} ${line.part?.id ?? line.id} ${before}`
+    const key = `${place.phase} ${line.part?.id ?? line.id} ${line.unitsEach} ${before}`
     const step = steps.get(key)
     if (step) {
       step.quantity += quantity
@@ -144,6 +144,7 @@ export function planSteps(
         references: null,
         value,
         quantity,
+        unitsEach: line.unitsEach,
         found: [...references],
         rank,
       })

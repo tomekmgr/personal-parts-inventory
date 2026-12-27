@@ -50,6 +50,9 @@ public sealed record ProjectLineInput
     /// <summary>How many pieces one board needs.</summary>
     public int? Quantity { get; init; }
 
+    /// <summary>How many units each piece takes, such as 6 pins. Needed if the part is itemized.</summary>
+    public int? UnitsEach { get; init; }
+
     /// <summary>The part from the inventory. Leave this and <see cref="NewPart"/> out if there is none yet.</summary>
     public Guid? PartId { get; init; }
 
@@ -60,5 +63,5 @@ public sealed record ProjectLineInput
     public PartInput? NewPart { get; init; }
 
     internal ProjectLineDetails ToDetails() =>
-        new(Quantity, References, Value, Footprint, PartNumber);
+        new(Quantity, References, Value, Footprint, PartNumber, UnitsEach);
 }

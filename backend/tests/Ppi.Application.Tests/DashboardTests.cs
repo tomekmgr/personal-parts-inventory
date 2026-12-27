@@ -28,9 +28,36 @@ public sealed class DashboardTests
         var dashboard = Show(CreateProject(planned: 7, (_capacitor, 3), (_resistor, 5)));
 
         var missing = Assert.Single(dashboard.Projects.Single().Missing);
-        Assert.Equal(new(_capacitor.Id, "Capacitor", 21, 10, 11), missing);
+        Assert.Equal(new(_capacitor.Id, "Capacitor", 21, 10, 11, 1, null), missing);
         var order = Assert.Single(dashboard.ToOrder);
         Assert.Equal((_capacitor.Id, 21L, 11L), (order.Part.Id, order.Needed, order.Missing));
+    }
+
+    [Fact]
+    public void Throws_away_what_is_left_of_a_strip()
+    {
+        var strip = Part.Create(
+            new("Pin strip", 2, AverageCost: 2m, CostCurrency: "EUR"),
+            Now
+        ).Value;
+        strip.Itemize(40, "pins", Now);
+        var project = Project.Create("Altimeter", null, Now).Value;
+        project.AddLine(new(1, UnitsEach: 6), strip);
+        project.Plan(13, Now);
+
+        var dashboard = DashboardDto.From([project], [strip], []);
+
+        // Each strip gives 6 pieces of 6 pins, although 80 pins would be enough for 13.
+        var shown = Assert.Single(dashboard.Projects);
+        Assert.Equal(12, shown.Buildable);
+        Assert.Equal(
+            new(strip.Id, "Pin strip", 78, 80, 1, 40, "pins"),
+            Assert.Single(shown.Missing)
+        );
+        Assert.Equal([new(0.333333m, "EUR")], shown.PartsCost.Totals);
+        var order = Assert.Single(dashboard.ToOrder);
+        Assert.Equal((78L, 1L), (order.Needed, order.Missing));
+        Assert.Equal([new(2m, "EUR")], order.Cost.Totals);
     }
 
     [Fact]
@@ -165,7 +192,10 @@ public sealed class DashboardTests
 
         project.Plan(4, Now);
         dashboard = DashboardDto.From([project], [_capacitor], [run]);
-        Assert.Equal(new(_capacitor.Id, "Capacitor", 8, 4, 4), dashboard.Projects[0].Missing[0]);
+        Assert.Equal(
+            new(_capacitor.Id, "Capacitor", 8, 4, 4, 1, null),
+            dashboard.Projects[0].Missing[0]
+        );
         var order = dashboard.ToOrder.Single();
         Assert.Equal((12L, 4L), (order.Needed, order.Missing));
         Assert.Equal([project.Name], order.Projects);

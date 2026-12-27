@@ -3,6 +3,7 @@ import { ArrowLeftIcon, RefreshCwIcon, RotateCwIcon, SaveIcon } from '@lucide/vu
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { correctCosts, listParts, listVendorPrices, messagesOf, type Part } from '../api'
 import { listedPrice, priceText } from '../cost'
+import { amountText } from './units'
 import VatNote from '../settings/VatNote.vue'
 import { tme } from '../vendors'
 
@@ -34,7 +35,7 @@ function costNow(part: Part) {
     return `${part.costIsEstimated ? 'about ' : ''}${priceText(part.averageCost, part.costCurrency!)}`
   }
   const vendor = listedPrice(part.vendors)
-  return vendor ? `about ${priceText(vendor.unitPrice!, vendor.currency!)}` : 'No price'
+  return vendor ? `about ${priceText(vendor.unitPrice! / part.packSize, vendor.currency!)}` : 'No price'
 }
 
 const count = (amount: number) => `${amount} ${amount === 1 ? 'price' : 'prices'}`
@@ -131,7 +132,7 @@ onMounted(() => run(null, load))
             <RouterLink :to="`/parts/${row.part.id}`">{{ row.part.name }}</RouterLink>
             <span class="muted code">{{ row.part.manufacturerPartNumber }}</span>
           </td>
-          <td data-label="In stock" class="number">{{ row.part.quantityInStock.toLocaleString() }}</td>
+          <td data-label="In stock" class="number">{{ amountText(row.part.quantityInStock, row.part) }}</td>
           <td data-label="Used now">{{ costNow(row.part) }}</td>
           <td data-label="Cost per piece">
             <span class="price">
@@ -154,6 +155,7 @@ onMounted(() => run(null, load))
                 :aria-label="`Currency for ${row.part.name}`"
               />
             </span>
+            <span v-if="row.part.unit" class="muted">Per unit ({{ row.part.unit }})</span>
           </td>
         </tr>
       </tbody>

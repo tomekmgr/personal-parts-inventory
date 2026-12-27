@@ -12,6 +12,7 @@ internal sealed class AssemblyStepConfiguration : IEntityTypeConfiguration<Assem
             t.HasCheckConstraint("CK_AssemblySteps_Quantity", "\"Quantity\" >= 1")
         );
 
+        builder.Property(s => s.UnitsEach).HasDefaultValue(1).HasSentinel(1);
         builder.Property(s => s.Id).ValueGeneratedNever();
         builder.Property(s => s.Name).HasMaxLength(ProjectLimits.LineText);
         builder.Property(s => s.References).HasMaxLength(ProjectLimits.References);

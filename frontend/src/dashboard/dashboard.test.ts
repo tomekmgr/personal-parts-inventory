@@ -7,7 +7,7 @@ import { createAppRouter } from '../router'
 
 const capacitor: Part = {
   id: 'cap', name: 'Capacitor', manufacturerPartNumber: 'T491', manufacturer: 'KEMET', category: null, package: null,
-  location: null, notes: null, quantityInStock: 10, needsCount: false, averageCost: null, costCurrency: null, costIsEstimated: false, createdAt: '', updatedAt: '',
+  location: null, notes: null, quantityInStock: 10, packSize: 1, unit: null, needsCount: false, averageCost: null, costCurrency: null, costIsEstimated: false, createdAt: '', updatedAt: '',
   vendors: [{ vendorId: 'v', vendorName: 'TME', sku: 'T491', url: 'https://example.com/t491', unitPrice: null, currency: null }],
   substitutes: [],
 }
@@ -65,7 +65,7 @@ test('saves a plan and shows what to order for it', async () => {
       projects: [
         project({
           plannedQuantity: planned,
-          missing: planned ? [{ partId: 'cap', name: 'Capacitor', needed: 15, available: 10, missing: 5 }] : [],
+          missing: planned ? [{ partId: 'cap', name: 'Capacitor', needed: 15, available: 10, missing: 5, packSize: 1, unit: null }] : [],
         }),
       ],
       toOrder: planned ? [{ part: capacitor, needed: 15, missing: 5, cost: cost(), projects: ['Weather station'] }] : [],
@@ -131,7 +131,7 @@ test('offers similar parts for what is missing, and counts them after a click', 
         project(
           linked
             ? { buildable: 13, substituted: [{ part: needed, substitutes: [similar] }] }
-            : { buildable: 0, missing: [{ partId: 'cap', name: needed.name, needed: 3, available: 0, missing: 3 }] },
+            : { buildable: 0, missing: [{ partId: 'cap', name: needed.name, needed: 3, available: 0, missing: 3, packSize: 1, unit: null }] },
         ),
       ],
       toOrder: [],

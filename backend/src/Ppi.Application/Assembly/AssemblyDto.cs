@@ -60,6 +60,7 @@ public sealed record AssemblyRunDto(
                         s.References,
                         s.Value,
                         s.Quantity,
+                        s.UnitsEach,
                         s.Part is null ? null : AssemblyPartDto.From(s.Part),
                         [.. s.Placements.Select(p => p.Board).Order()]
                     )),
@@ -85,6 +86,7 @@ public sealed record AssemblyPhaseDto(
 public sealed record AssemblyCheckDto(int Board, bool Passed);
 
 /// <param name="Quantity">How many pieces go on each board.</param>
+/// <param name="UnitsEach">How many units of an itemized part each piece takes. Otherwise 1.</param>
 /// <param name="Part">The part from the inventory, or null if there is none to count.</param>
 /// <param name="PlacedOn">The numbers of the boards on which the step is done.</param>
 public sealed record AssemblyStepDto(
@@ -94,6 +96,7 @@ public sealed record AssemblyStepDto(
     string? References,
     string? Value,
     int Quantity,
+    int UnitsEach,
     AssemblyPartDto? Part,
     IReadOnlyList<int> PlacedOn
 );
@@ -104,6 +107,8 @@ public sealed record AssemblyPartDto(
     string? Package,
     string? Location,
     int QuantityInStock,
+    int PackSize,
+    string? Unit,
     bool NeedsCount,
     IReadOnlyList<SubstituteDto> Substitutes
 )
@@ -115,6 +120,8 @@ public sealed record AssemblyPartDto(
             part.Package,
             part.Location,
             part.QuantityInStock,
+            part.PackSize,
+            part.Unit,
             part.NeedsCount,
             SubstituteDto.ListFor(part)
         );

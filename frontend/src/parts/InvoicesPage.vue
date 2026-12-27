@@ -14,6 +14,7 @@ import {
 } from '../api'
 import { priceText } from '../cost'
 import { tme } from '../vendors'
+import { amountText } from './units'
 import { readInvoiceFile, withoutVat, type InvoiceLine } from './invoices'
 
 interface Row {
@@ -317,10 +318,13 @@ const save = () =>
                 <span class="code">{{ nameOf(row).manufacturerPartNumber }}</span>
                 {{ nameOf(row).manufacturer }}
               </span>
+              <span v-if="row.found.existing?.unit" class="muted">
+                Each piece adds {{ amountText(row.found.existing.packSize, row.found.existing) }}
+              </span>
               <span v-if="doubtAbout(row)" class="doubt">{{ doubtAbout(row) }}</span>
             </td>
             <td data-label="In stock" class="number">
-              {{ row.found.existing ? row.found.existing.quantityInStock.toLocaleString() : 'New' }}
+              {{ row.found.existing ? amountText(row.found.existing.quantityInStock, row.found.existing) : 'New' }}
             </td>
             <td data-label="Paid each" class="number">
               <template v-if="priceOf(row) !== null">{{ priceText(priceOf(row)!, row.line.currency) }}</template>

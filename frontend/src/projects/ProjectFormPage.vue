@@ -31,6 +31,8 @@ interface Row {
   partNumber: string
   /** An empty string while the field is cleared. */
   quantity: number | ''
+  /** How many units of an itemized part each piece takes. An empty string while the user hasn't said. */
+  unitsEach: number | ''
   candidates: Candidate[]
   /** Index of the chosen candidate, or -1 for none. */
   chosen: number
@@ -161,6 +163,7 @@ const findParts = () =>
         footprint: line.footprint,
         partNumber: match.partNumber ?? '',
         quantity: line.quantity,
+        unitsEach: '',
         candidates: match.candidates,
         chosen: match.candidates.length && !match.conflict ? 0 : -1,
         warning: warningOf(match),
@@ -193,6 +196,7 @@ function choose(candidate: Candidate) {
       footprint: '',
       partNumber: '',
       quantity: 1,
+      unitsEach: '',
       candidates: [candidate],
       chosen: 0,
       warning: '',
@@ -226,6 +230,7 @@ function toInput(): ProjectInput {
       footprint: text(row.footprint),
       partNumber: text(row.partNumber),
       quantity: row.quantity || 0,
+      unitsEach: chosenOf(row)?.existing?.unit ? row.unitsEach || 0 : null,
       partId: chosenOf(row)?.existing?.id ?? null,
       newPart: chosenOf(row)?.newPart ?? null,
     })),
@@ -254,6 +259,7 @@ onMounted(async () => {
       footprint: line.footprint ?? '',
       partNumber: line.partNumber ?? '',
       quantity: line.quantity,
+      unitsEach: line.part?.unit ? line.unitsEach : '',
       candidates: line.part ? [{ existing: line.part, newPart: null }] : [],
       chosen: line.part ? 0 : -1,
       warning: '',
@@ -408,6 +414,18 @@ onMounted(async () => {
               step="1"
               :aria-label="`Quantity per board of ${describe(row)}`"
             />
+            <label v-if="chosenOf(row)?.existing?.unit" class="units-each">
+              × <input
+                v-model="row.unitsEach"
+                type="number"
+                required
+                min="1"
+                :max="chosenOf(row)!.existing!.packSize"
+                step="1"
+                :aria-label="`${chosenOf(row)!.existing!.unit} for each piece of ${describe(row)}`"
+              />
+              {{ chosenOf(row)!.existing!.unit }}
+            </label>
           </td>
           <td class="actions">
             <button
