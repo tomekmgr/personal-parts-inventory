@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PlusIcon, ReplaceIcon, XIcon } from '@lucide/vue'
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { addSubstitute, findSimilar, getPart, messagesOf, removeSubstitute, type Candidate, type Part } from '../api'
 import PartPicker from '../projects/PartPicker.vue'
@@ -66,6 +67,7 @@ onMounted(async () => {
           :aria-label="`${numberOf(item)} is not a substitute`"
           @click="remove(item.id)"
         >
+          <XIcon />
           Remove
         </button>
       </li>
@@ -76,11 +78,13 @@ onMounted(async () => {
         </span>
         <span>{{ item.quantityInStock.toLocaleString() }} in stock</span>
         <button type="button" :disabled="busy" :aria-label="`Use ${numberOf(item)} as a substitute`" @click="add(item.id)">
+          <ReplaceIcon />
           Use as substitute
         </button>
       </li>
     </ul>
     <button type="button" :disabled="busy" @click="picker?.open(`Choose a substitute for ${numberOf(part)}`, '')">
+      <PlusIcon />
       Add another substitute
     </button>
     <PartPicker ref="picker" inventory-only :exclude="excluded" @choose="choose" />

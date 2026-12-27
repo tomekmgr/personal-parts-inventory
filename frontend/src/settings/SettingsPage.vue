@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RefreshCwIcon, SaveIcon, Trash2Icon } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import {
   deleteVendorKey,
@@ -125,8 +126,8 @@ onMounted(() =>
       </label>
     </div>
     <div class="buttons end">
-      <button type="submit" class="primary" :disabled="busy">Save key</button>
-      <button v-if="key.isSet" type="button" class="danger" :disabled="busy" @click="remove">Remove key</button>
+      <button type="submit" class="primary" :disabled="busy"><SaveIcon /> Save key</button>
+      <button v-if="key.isSet" type="button" class="danger" :disabled="busy" @click="remove"><Trash2Icon /> Remove key</button>
       <span role="status" class="muted">{{ message }}</span>
     </div>
   </form>
@@ -147,8 +148,9 @@ onMounted(() =>
       update those from TME here, and check what you paid under <RouterLink to="/parts/prices">Prices</RouterLink>.
     </p>
     <div class="buttons end">
-      <button type="submit" class="primary" :disabled="busy || !pricesChanged">Save</button>
+      <button type="submit" class="primary" :disabled="busy || !pricesChanged"><SaveIcon /> Save</button>
       <button v-if="key?.isSet" type="button" :disabled="busy || pricesChanged" @click="updatePrices">
+        <RefreshCwIcon />
         Update TME prices of all parts
       </button>
       <span role="status" class="muted">{{ priceMessage }}</span>

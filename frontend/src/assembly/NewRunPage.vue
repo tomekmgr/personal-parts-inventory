@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PlayIcon, PlusIcon, RotateCwIcon, XIcon } from '@lucide/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -134,12 +135,12 @@ onMounted(load)
 
   <div v-if="errors.length" class="errors" role="alert">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="!projects" type="button" @click="load">Try again</button>
+    <button v-if="!projects" type="button" @click="load"><RotateCwIcon /> Try again</button>
   </div>
 
   <div v-if="projects && !projects.length" class="empty">
     <p>No projects yet. A run needs a project that lists the parts of the board.</p>
-    <RouterLink to="/projects/new" class="button primary">New project</RouterLink>
+    <RouterLink to="/projects/new" class="button primary"><PlusIcon /> New project</RouterLink>
   </div>
   <form v-else-if="projects" @submit.prevent="start">
     <div class="fields">
@@ -223,8 +224,8 @@ onMounted(load)
     </div>
 
     <div class="buttons end">
-      <button type="submit" class="primary" :disabled="busy || wrongFile || !!phaseProblem || !plan?.steps.length">Start run</button>
-      <RouterLink to="/assembly" class="button">Cancel</RouterLink>
+      <button type="submit" class="primary" :disabled="busy || wrongFile || !!phaseProblem || !plan?.steps.length"><PlayIcon /> Start run</button>
+      <RouterLink to="/assembly" class="button"><XIcon /> Cancel</RouterLink>
     </div>
   </form>
   <p v-else-if="!errors.length" class="muted">Loading projects…</p>

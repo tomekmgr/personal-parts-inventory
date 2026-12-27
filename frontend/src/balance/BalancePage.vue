@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RotateCwIcon } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { getBalance, messagesOf, type Balance, type Cost, type SalesResult } from '../api'
 import { costText } from '../cost'
@@ -51,7 +52,7 @@ onMounted(load)
   <h1>Balance</h1>
   <div v-if="errors.length" class="errors" role="alert">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button type="button" @click="load">Try again</button>
+    <button type="button" @click="load"><RotateCwIcon /> Try again</button>
   </div>
   <p v-else-if="!balance" class="muted">Loading the balance…</p>
 

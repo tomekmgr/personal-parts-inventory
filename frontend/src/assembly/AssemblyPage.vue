@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PackagePlusIcon, PlayIcon, PlusIcon, RepeatIcon, RotateCwIcon, Trash2Icon, XIcon } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { deleteRun, listRuns, messagesOf, stockFinishedBoards, type AssemblyRunSummary } from '../api'
@@ -70,12 +71,12 @@ onMounted(load)
 <template>
   <div class="page-head">
     <h1>Assembly</h1>
-    <RouterLink to="/assembly/new" class="button primary">New run</RouterLink>
+    <RouterLink to="/assembly/new" class="button primary"><PlusIcon /> New run</RouterLink>
   </div>
 
   <div v-if="errors.length" class="errors" role="alert">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="!runs" type="button" @click="load">Try again</button>
+    <button v-if="!runs" type="button" @click="load"><RotateCwIcon /> Try again</button>
   </div>
 
   <p v-if="closed" class="notice" role="status">
@@ -122,6 +123,7 @@ onMounted(load)
             :aria-label="`Add the finished boards of ${run.projectName} from ${dateOf(run)} to stock`"
             @click="stock(run)"
           >
+            <PackagePlusIcon />
             Add to stock
           </button>
           <RouterLink
@@ -129,13 +131,13 @@ onMounted(load)
             :to="`/assembly/${run.id}`"
             class="button"
             :aria-label="`Continue the run of ${run.projectName} from ${dateOf(run)}`"
-            >Continue</RouterLink
+            ><PlayIcon /> Continue</RouterLink
           >
           <RouterLink
             :to="`/assembly/new?from=${run.id}`"
             class="button"
             :aria-label="`Build ${run.projectName} again, like the run from ${dateOf(run)}`"
-            >Build again</RouterLink
+            ><RepeatIcon /> Build again</RouterLink
           >
           <button
             type="button"
@@ -143,6 +145,7 @@ onMounted(load)
             :aria-label="`Remove the run of ${run.projectName} from ${dateOf(run)}`"
             @click="askToRemove(run)"
           >
+            <Trash2Icon />
             Remove
           </button>
         </td>
@@ -161,8 +164,8 @@ onMounted(load)
       boards stay in stock. You can't undo this.
     </p>
     <div class="buttons">
-      <button type="button" class="danger" :disabled="busy" @click="remove">Remove run</button>
-      <button type="button" autofocus @click="dialog?.close()">Cancel</button>
+      <button type="button" class="danger" :disabled="busy" @click="remove"><Trash2Icon /> Remove run</button>
+      <button type="button" autofocus @click="dialog?.close()"><XIcon /> Cancel</button>
     </div>
   </dialog>
 </template>

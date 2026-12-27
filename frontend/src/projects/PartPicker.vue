@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SearchIcon, XIcon } from '@lucide/vue'
 import { computed, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { findSimilar, getPart, listParts, lookUpParts, messagesOf, type Candidate, type Part } from '../api'
 import { tme } from '../vendors'
@@ -142,6 +143,7 @@ onBeforeUnmount(stop)
       </label>
       <div v-if="!inventoryOnly" class="buttons">
         <button type="submit" :disabled="lookingUp || !search.trim()">
+          <SearchIcon />
           {{ lookingUp ? 'Looking up…' : 'Look up this number at TME' }}
         </button>
       </div>
@@ -165,6 +167,6 @@ onBeforeUnmount(stop)
       </template>
       <p class="muted" role="status">{{ message }}</p>
     </div>
-    <button type="button" @click="dialog?.close()">Cancel</button>
+    <button type="button" @click="dialog?.close()"><XIcon /> Cancel</button>
   </dialog>
 </template>
