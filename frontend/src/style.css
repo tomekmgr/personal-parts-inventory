@@ -119,6 +119,11 @@ button:hover,
 .button:hover {
   border-color: var(--text);
 }
+.lucide {
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.22em;
+}
 button:disabled {
   opacity: 0.6;
   cursor: default;
@@ -1191,6 +1196,10 @@ dialog::backdrop {
     align-items: baseline;
     gap: 0 1rem;
   }
+  /* On a second line, the buttons would take height from the list of steps. */
+  main:has(.run) .page-head .buttons {
+    flex: none;
+  }
   main:has(.run) :is(h1, .saved, .cost) {
     margin: 0;
   }
@@ -1304,8 +1313,8 @@ dialog::backdrop {
     background: var(--surface);
   }
   .current > .buttons button {
-    padding-inline: 0.55rem;
-    font-size: 0.93rem;
+    padding-inline: 0.4rem;
+    font-size: 0.88rem;
   }
   .order {
     grid-area: order;

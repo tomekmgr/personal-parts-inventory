@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeftIcon, PlusIcon, SaveIcon, Trash2Icon, XIcon } from '@lucide/vue'
 import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { createPart, getPart, listVendors, messagesOf, updatePart, type Part, type PartInput } from '../api'
@@ -164,7 +165,7 @@ onMounted(async () => {
     <p v-for="message in errors" :key="message">{{ message }}</p>
   </div>
   <p v-if="!ready && !errors.length" class="muted">Loading part…</p>
-  <RouterLink v-if="!ready && errors.length" :to="list" class="button">Back to parts</RouterLink>
+  <RouterLink v-if="!ready && errors.length" :to="list" class="button"><ArrowLeftIcon /> Back to parts</RouterLink>
 
   <form v-if="ready" @submit.prevent="save">
     <div class="fields">
@@ -243,17 +244,18 @@ onMounted(async () => {
         :aria-label="`Remove vendor ${vendor.vendorName || index + 1}`"
         @click="form.vendors.splice(index, 1)"
       >
+        <Trash2Icon />
         Remove
       </button>
     </fieldset>
     <datalist id="known-vendors">
       <option v-for="name in knownVendors" :key="name" :value="name"></option>
     </datalist>
-    <button type="button" @click="addVendor">Add vendor</button>
+    <button type="button" @click="addVendor"><PlusIcon /> Add vendor</button>
 
     <div class="buttons end">
-      <button type="submit" class="primary" :disabled="saving">{{ saving ? 'Saving…' : 'Save part' }}</button>
-      <RouterLink :to="list" class="button">Cancel</RouterLink>
+      <button type="submit" class="primary" :disabled="saving"><SaveIcon /> {{ saving ? 'Saving…' : 'Save part' }}</button>
+      <RouterLink :to="list" class="button"><XIcon /> Cancel</RouterLink>
     </div>
   </form>
 

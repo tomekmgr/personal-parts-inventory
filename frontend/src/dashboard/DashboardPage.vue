@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PlusIcon, ReplaceIcon, RotateCwIcon } from '@lucide/vue'
 import { onMounted, reactive, ref } from 'vue'
 import { addSubstitute, getDashboard, messagesOf, planProject, type Dashboard, type DashboardProject, type Money, type Substitute } from '../api'
 import { costText } from '../cost'
@@ -82,7 +83,7 @@ onMounted(load)
 
   <div v-if="errors.length" class="errors" role="alert">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="!dashboard" type="button" @click="load">Try again</button>
+    <button v-if="!dashboard" type="button" @click="load"><RotateCwIcon /> Try again</button>
   </div>
 
   <template v-if="dashboard?.projects.length">
@@ -213,6 +214,7 @@ onMounted(load)
             :aria-label="`Use ${numberOf(similar)} as a substitute for ${numberOf(missing)}`"
             @click="useInstead(missing, similar)"
           >
+            <ReplaceIcon />
             Use as substitute
           </button>
         </li>
@@ -270,7 +272,7 @@ onMounted(load)
   </template>
   <div v-else-if="dashboard" class="empty">
     <p>No projects yet. Create one to see how many you can build with the parts you have.</p>
-    <RouterLink to="/projects/new" class="button primary">New project</RouterLink>
+    <RouterLink to="/projects/new" class="button primary"><PlusIcon /> New project</RouterLink>
   </div>
   <p v-else-if="!errors.length" class="muted">Loading dashboard…</p>
 </template>

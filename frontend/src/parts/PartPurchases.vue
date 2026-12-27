@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PackagePlusIcon } from '@lucide/vue'
 import { onMounted, ref } from 'vue'
 import { buyPart, listPurchases, messagesOf, type Part, type Purchase } from '../api'
 import { dateText, listedPrice, priceText, today } from '../cost'
@@ -78,7 +79,7 @@ onMounted(load)
         />
       </label>
       <label>Bought on <input v-model="boughtOn" type="date" required min="2000-01-01" :max="today()" /></label>
-      <button type="submit" :disabled="busy">{{ busy ? 'Adding…' : 'Add to stock' }}</button>
+      <button type="submit" :disabled="busy"><PackagePlusIcon /> {{ busy ? 'Adding…' : 'Add to stock' }}</button>
     </form>
     <ul v-if="purchases.length" class="tests" aria-label="Bought before">
       <li v-for="purchase in purchases" :key="purchase.id">

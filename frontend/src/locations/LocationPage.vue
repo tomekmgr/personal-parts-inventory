@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeftIcon, RotateCwIcon, SaveIcon, ScanLineIcon } from '@lucide/vue'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { countParts, getLocation, messagesOf, type LocationContents } from '../api'
 import { amountText } from '../parts/units'
@@ -67,14 +68,14 @@ watch(
   <div class="page-head">
     <h1>{{ shown?.name ?? name }}</h1>
     <div class="buttons">
-      <RouterLink to="/locations" class="button">All locations</RouterLink>
-      <RouterLink to="/scan" class="button">Scan another</RouterLink>
+      <RouterLink to="/locations" class="button"><ArrowLeftIcon /> All locations</RouterLink>
+      <RouterLink to="/scan" class="button"><ScanLineIcon /> Scan another</RouterLink>
     </div>
   </div>
 
   <div v-if="errors.length" ref="errorBox" class="errors" role="alert" tabindex="-1">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="!shown" type="button" @click="load">Try again</button>
+    <button v-if="!shown" type="button" @click="load"><RotateCwIcon /> Try again</button>
   </div>
 
   <form v-if="shown?.parts.length" @submit.prevent="save">
@@ -106,6 +107,7 @@ watch(
     </ul>
     <div class="buttons">
       <button type="submit" class="primary" :disabled="busy || !counted.length">
+        <SaveIcon />
         {{ busy ? 'Saving…' : 'Save count' }}
       </button>
       <span role="status">{{ saved }}</span>

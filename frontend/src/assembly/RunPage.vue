@@ -1,4 +1,17 @@
 <script setup lang="ts">
+import {
+  ArrowUpIcon,
+  CheckCheckIcon,
+  CheckIcon,
+  CircleQuestionMarkIcon,
+  CircleXIcon,
+  RepeatIcon,
+  ReplaceIcon,
+  RotateCwIcon,
+  SaveIcon,
+  SkipForwardIcon,
+  Undo2Icon,
+} from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -449,15 +462,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </p>
     </div>
     <div class="buttons">
-      <button type="button" :disabled="!undos.length" @click="undo">Undo</button>
-      <RouterLink :to="`/assembly/new?from=${run.id}`" class="button">Build again</RouterLink>
-      <button type="button" class="primary" :disabled="closing" @click="close">Save and close</button>
+      <button type="button" :disabled="!undos.length" @click="undo"><Undo2Icon /> Undo</button>
+      <RouterLink :to="`/assembly/new?from=${run.id}`" class="button"><RepeatIcon /> Build again</RouterLink>
+      <button type="button" class="primary" :disabled="closing" @click="close"><SaveIcon /> Save and close</button>
     </div>
   </div>
 
   <div v-if="errors.length" class="errors" role="alert">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="!run" type="button" @click="load">Try again</button>
+    <button v-if="!run" type="button" @click="load"><RotateCwIcon /> Try again</button>
   </div>
 
   <template v-if="run">
@@ -524,6 +537,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               :disabled="isSetAside && resultOf(phase, number) !== false"
               @click="mark(number, true)"
             >
+              <CheckIcon />
               {{ phase?.kind === 'Test' ? 'Works' : 'Done' }}
             </button>
             <button
@@ -533,6 +547,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               :disabled="isSetAside && resultOf(phase, number) !== false"
               @click="mark(number, false)"
             >
+              <CircleXIcon />
               Set aside
             </button>
           </span>
@@ -588,21 +603,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                     [`${amountText(part.quantityInStock, step.part!)} in stock`, part.location].filter(Boolean).join(', ')
                   }}</span>
                 </span>
-                <button type="button" :aria-label="`Use ${numberOf(part)} instead`" @click="swapPart(part.id)">Use this</button>
+                <button type="button" :aria-label="`Use ${numberOf(part)} instead`" @click="swapPart(part.id)"><ReplaceIcon /> Use this</button>
               </li>
             </ul>
             <p v-if="finished">
               <strong>{{ phase?.name }} is done on every board.</strong>
             </p>
             <div class="buttons">
-              <button v-if="isDone(step)" type="button" @click="unplace">Not placed</button>
+              <button v-if="isDone(step)" type="button" @click="unplace"><Undo2Icon /> Not placed</button>
               <template v-else>
                 <button ref="placeButton" type="button" class="primary" :disabled="!active.length" @click="place">
+                  <CheckIcon />
                   Placed (Space)
                 </button>
-                <button type="button" @click="skip">Skip</button>
+                <button type="button" @click="skip"><SkipForwardIcon /> Skip</button>
               </template>
-              <button v-if="step.part" type="button" :disabled="!step.part.quantityInStock" @click="lose">Lost one</button>
+              <button v-if="step.part" type="button" :disabled="!step.part.quantityInStock" @click="lose"><CircleQuestionMarkIcon /> Lost one</button>
             </div>
           </section>
           <section class="order">
@@ -629,7 +645,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   <span>{{ item.part?.unit ? piecesOf(item) : `× ${item.quantity}` }}</span>
                   <span class="muted">{{ item.references ?? item.value }}</span>
                 </button>
-                <button type="button" :aria-label="`Move ${item.name} up`" :disabled="!index" @click="moveUp(item.id)">↑</button>
+                <button type="button" :aria-label="`Move ${item.name} up`" :disabled="!index" @click="moveUp(item.id)"><ArrowUpIcon /></button>
                 <select
                   v-if="otherPhases.length"
                   value=""
@@ -643,6 +659,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               </li>
             </ol>
             <button type="button" :disabled="!openSteps(board).length || !active.includes(board)" @click="placeRest">
+              <CheckCheckIcon />
               The rest of board {{ board }} is placed
             </button>
           </section>

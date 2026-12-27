@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ImportIcon, SearchIcon, XIcon } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { getVendorKey, importParts, lookUpParts, messagesOf, type PartInput } from '../api'
@@ -120,6 +121,7 @@ onMounted(async () => {
       One per line, up to 100. Add a space and a quantity if you know how many you have. TME symbols work too.
     </p>
     <button type="submit" :class="{ primary: !rows }" :disabled="busy !== null || !listed.length">
+      <SearchIcon />
       {{ busy === 'lookup' ? 'Looking up…' : 'Look up' }}
     </button>
   </form>
@@ -217,9 +219,10 @@ onMounted(async () => {
       </p>
       <div class="buttons end">
         <button type="submit" class="primary" :disabled="busy !== null || !toImport.length">
+          <ImportIcon />
           {{ busy === 'import' ? 'Importing…' : `Import ${count(toImport.length)}` }}
         </button>
-        <RouterLink to="/parts" class="button">Cancel</RouterLink>
+        <RouterLink to="/parts" class="button"><XIcon /> Cancel</RouterLink>
       </div>
     </template>
   </form>

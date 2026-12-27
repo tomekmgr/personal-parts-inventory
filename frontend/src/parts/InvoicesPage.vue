@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CalendarCheckIcon, SaveIcon, XIcon } from '@lucide/vue'
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -265,7 +266,7 @@ const save = () =>
         {{ count(misdated.length, 'item') }} that you imported before {{ misdated.length === 1 ? 'counts' : 'count' }} as
         bought on another day than the date of the invoice.
       </p>
-      <button type="button" :disabled="busy !== null" @click="fixDates">Use the dates of the invoices</button>
+      <button type="button" :disabled="busy !== null" @click="fixDates"><CalendarCheckIcon /> Use the dates of the invoices</button>
     </div>
     <p v-if="datesFixed" class="notice" role="status">The imported items have the dates of their invoices now.</p>
     <p v-if="problem" class="notice">
@@ -372,9 +373,10 @@ const save = () =>
       <p class="muted">Used some already? Enter how many are left. All that you paid for still count as spending.</p>
       <div class="buttons end">
         <button type="submit" class="primary" :disabled="busy !== null || !(selected.length + selectedCosts.length)">
+          <SaveIcon />
           {{ busy === 'import' ? 'Adding…' : saveLabel }}
         </button>
-        <RouterLink to="/parts" class="button">Cancel</RouterLink>
+        <RouterLink to="/parts" class="button"><XIcon /> Cancel</RouterLink>
       </div>
     </template>
   </form>

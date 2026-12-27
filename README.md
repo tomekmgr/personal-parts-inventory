@@ -342,6 +342,12 @@ Api uses Application and Infrastructure, Infrastructure uses Application, and Ap
 - Vendor catalogs implement `IPartSource` from `Ppi.Application/Import`. `TmePartSource` is the only one so far.
 - Map entities to tables with `IEntityTypeConfiguration` classes, not annotations.
 
+### Frontend conventions
+
+- Every button that does something has an icon from [Lucide](https://lucide.dev/icons/) before its words, such as `<Trash2Icon /> Remove`. Use the same icon for the same action everywhere. Buttons that only pick from a list, such as a board or a phase, have none.
+
 ## License
 
 [AGPL-3.0](LICENSE)
+
+The icons are from [Lucide](https://lucide.dev) (ISC license, some of them MIT from Feather). The license texts of all packages in the frontend are in `licenses.txt`, which the build makes and the app serves at `/licenses.txt`. The QR code reader and writer also contain code from zxing-cpp and Zint, whose licenses are in [licenses-qr.txt](frontend/public/licenses-qr.txt).

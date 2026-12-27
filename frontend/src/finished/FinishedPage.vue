@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import {
+  BanknoteIcon,
+  PackageMinusIcon,
+  PackagePlusIcon,
+  RotateCwIcon,
+  Trash2Icon,
+  Undo2Icon,
+  XIcon,
+} from '@lucide/vue'
 import { computed, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import {
   addFinishedBoards,
@@ -149,7 +158,7 @@ onMounted(async () => {
 
   <div v-if="errors.length" class="errors" role="alert">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="!boards" type="button" @click="load">Try again</button>
+    <button v-if="!boards" type="button" @click="load"><RotateCwIcon /> Try again</button>
   </div>
 
   <template v-if="groups.length">
@@ -166,7 +175,7 @@ onMounted(async () => {
         </span>
       </summary>
       <p>
-        <RouterLink :to="{ path: '/sales', query: { project: group.key } }" class="button">Sell {{ group.projectName }}</RouterLink>
+        <RouterLink :to="{ path: '/sales', query: { project: group.key } }" class="button"><BanknoteIcon /> Sell {{ group.projectName }}</RouterLink>
       </p>
       <table class="parts">
         <thead>
@@ -190,6 +199,7 @@ onMounted(async () => {
             </td>
             <td class="actions">
               <button type="button" :aria-label="`Take out ${labelOf(board)}`" @click="askToTakeOut(board)">
+                <PackageMinusIcon />
                 Take out
               </button>
               <button
@@ -198,6 +208,7 @@ onMounted(async () => {
                 :aria-label="`Remove ${labelOf(board)}`"
                 @click="askToRemove(board)"
               >
+                <Trash2Icon />
                 Remove
               </button>
             </td>
@@ -237,6 +248,7 @@ onMounted(async () => {
           <td data-label="Cost" class="number">{{ costText(board.cost) || 'Unknown' }}</td>
           <td class="actions">
             <button type="button" :disabled="busy" :aria-label="`Put back ${labelOf(board)}`" @click="putBack(board)">
+              <Undo2Icon />
               Put back
             </button>
           </td>
@@ -275,7 +287,7 @@ onMounted(async () => {
           placeholder="EUR"
         />
       </label>
-      <button type="submit" :disabled="busy">Add to stock</button>
+      <button type="submit" :disabled="busy"><PackagePlusIcon /> Add to stock</button>
     </form>
   </section>
 
@@ -294,8 +306,8 @@ onMounted(async () => {
       <label>Date <input v-model="leave.date" type="date" required min="2000-01-01" :max="today()" /></label>
       <label>Note <input v-model="leave.note" maxlength="500" placeholder="Such as who got it" /></label>
       <div class="buttons">
-        <button type="submit" class="primary" :disabled="busy">Take out</button>
-        <button type="button" @click="leaveDialog?.close()">Cancel</button>
+        <button type="submit" class="primary" :disabled="busy"><PackageMinusIcon /> Take out</button>
+        <button type="button" @click="leaveDialog?.close()"><XIcon /> Cancel</button>
       </div>
     </form>
   </dialog>
@@ -307,8 +319,8 @@ onMounted(async () => {
       undo this.
     </p>
     <div class="buttons">
-      <button type="button" class="danger" :disabled="busy" @click="remove">Remove board</button>
-      <button type="button" autofocus @click="removeDialog?.close()">Cancel</button>
+      <button type="button" class="danger" :disabled="busy" @click="remove"><Trash2Icon /> Remove board</button>
+      <button type="button" autofocus @click="removeDialog?.close()"><XIcon /> Cancel</button>
     </div>
   </dialog>
 </template>

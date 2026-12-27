@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CopyIcon, DownloadIcon } from '@lucide/vue'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import type { PartToOrder } from '../api'
 import { numberOf } from '../parts/partLabel'
@@ -57,8 +58,8 @@ function download() {
         aria-describedby="tme-order-help"
       ></textarea>
       <div class="buttons">
-        <button type="button" class="primary" :disabled="!list.trim()" @click="copy">Copy list</button>
-        <button type="button" :disabled="!list.trim()" @click="download">Download CSV</button>
+        <button type="button" class="primary" :disabled="!list.trim()" @click="copy"><CopyIcon /> Copy list</button>
+        <button type="button" :disabled="!list.trim()" @click="download"><DownloadIcon /> Download CSV</button>
         <span role="status">{{ status }}</span>
       </div>
     </template>

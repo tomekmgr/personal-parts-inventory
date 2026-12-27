@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PencilIcon, PlusIcon, RotateCwIcon, SaveIcon, Trash2Icon, XIcon } from '@lucide/vue'
 import { computed, onMounted, reactive, ref, useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -175,7 +176,7 @@ onMounted(async () => {
 
   <div v-if="errors.length" class="errors" role="alert">
     <p v-for="message in errors" :key="message">{{ message }}</p>
-    <button v-if="!sales" type="button" @click="load()">Try again</button>
+    <button v-if="!sales" type="button" @click="load()"><RotateCwIcon /> Try again</button>
   </div>
 
   <form v-if="stocks.length" class="purchase sale" aria-label="Add a sale" @submit.prevent="add">
@@ -216,7 +217,7 @@ onMounted(async () => {
     <label class="note">
       Note <input v-model="added.note" maxlength="500" placeholder="Such as who bought it" />
     </label>
-    <button type="submit" class="primary" :disabled="busy">Add sale</button>
+    <button type="submit" class="primary" :disabled="busy"><PlusIcon /> Add sale</button>
     <p v-if="withoutPrice" class="muted hint">
       {{ withoutPrice.name }} has no sell price yet.
       <RouterLink :to="`/projects/${withoutPrice.id}`">Set it in the project</RouterLink>, and the price is filled in here next
@@ -302,6 +303,7 @@ onMounted(async () => {
                 :aria-label="`Edit the sale of ${sale.projectName} on ${dateText(sale.soldOn)}`"
                 @click="edit(sale)"
               >
+                <PencilIcon />
                 Edit
               </button>
               <button
@@ -310,6 +312,7 @@ onMounted(async () => {
                 :aria-label="`Remove the sale of ${sale.projectName} on ${dateText(sale.soldOn)}`"
                 @click="askToRemove(sale)"
               >
+                <Trash2Icon />
                 Remove
               </button>
             </td>
@@ -350,8 +353,8 @@ onMounted(async () => {
       </label>
       <label>Note <input v-model="edited.note" maxlength="500" /></label>
       <div class="buttons">
-        <button type="submit" class="primary" :disabled="busy">Save</button>
-        <button type="button" @click="editDialog?.close()">Cancel</button>
+        <button type="submit" class="primary" :disabled="busy"><SaveIcon /> Save</button>
+        <button type="button" @click="editDialog?.close()"><XIcon /> Cancel</button>
       </div>
     </form>
   </dialog>
@@ -363,8 +366,8 @@ onMounted(async () => {
       but you can add the sale again.
     </p>
     <div class="buttons">
-      <button type="button" class="danger" :disabled="busy" @click="remove">Remove sale</button>
-      <button type="button" autofocus @click="removeDialog?.close()">Cancel</button>
+      <button type="button" class="danger" :disabled="busy" @click="remove"><Trash2Icon /> Remove sale</button>
+      <button type="button" autofocus @click="removeDialog?.close()"><XIcon /> Cancel</button>
     </div>
   </dialog>
 </template>
