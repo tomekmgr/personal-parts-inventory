@@ -340,4 +340,4 @@ Api uses Application and Infrastructure, Infrastructure uses Application, and Ap
 
 [AGPL-3.0](LICENSE)
 
-The icons are from [Lucide](https://lucide.dev) (ISC license, some of them MIT from Feather). The license texts of all packages in the frontend are in `licenses.txt`, which the build makes and the app serves at `/licenses.txt`.
+The icons are from [Lucide](https://lucide.dev) (ISC license, some of them MIT from Feather). The license texts of all packages in the frontend are in `licenses.txt`, which the build makes and the app serves at `/licenses.txt`. The QR code reader and writer also contain code from zxing-cpp and Zint, whose licenses are in [licenses-qr.txt](frontend/public/licenses-qr.txt).
