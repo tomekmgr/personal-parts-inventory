@@ -67,6 +67,7 @@ public static class ServiceExtensions
         services.AddScoped<IFinishedBoardRepository, FinishedBoardRepository>();
         services.AddScoped<IApiKeyRepository, ApiKeyRepository>();
         services.AddScoped<IPriceSettingsRepository, PriceSettingsRepository>();
+        services.AddScoped<IPhaseSettingsRepository, PhaseSettingsRepository>();
         services.AddScoped<IVendorRepository, VendorRepository>();
         services.AddScoped<IReceivedBagRepository, ReceivedBagRepository>();
         services.AddScoped<IPurchaseRepository, PurchaseRepository>();

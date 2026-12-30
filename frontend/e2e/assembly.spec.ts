@@ -142,3 +142,32 @@ test('fits a run in the window of a laptop', async ({ page }) => {
   await page.request.delete(`/api/assembly-runs/${run.id}`)
   await page.request.delete(`/api/projects/${project.id}`)
 })
+
+test('starts runs with the phases of the project', async ({ page }) => {
+  const name = `Phases board ${Date.now()}`
+  const project = await (
+    await page.request.post('/api/projects', { data: { name, lines: [{ references: 'C1', value: '100n', quantity: 1 }] } })
+  ).json()
+
+  await page.goto(`/projects/${project.id}`)
+  await page.getByRole('button', { name: 'Set phases for this project' }).click()
+  await page.getByRole('button', { name: 'Remove Test' }).click()
+  await page.getByRole('group', { name: 'Add a phase' }).getByRole('button', { name: 'Packaging' }).click()
+  await page.getByRole('button', { name: 'Save project' }).click()
+  await expect(page).toHaveURL(/\/projects$/)
+
+  await page.goto('/assembly/new')
+  await page.getByLabel('Project').selectOption(name)
+  await page.getByLabel('iBOM file').setInputFiles({
+    name: 'ibom.html',
+    mimeType: 'text/html',
+    buffer: Buffer.from(`<script>\nvar pcbdata = ${JSON.stringify(board)}\n</script>`),
+  })
+  const phases = page.getByRole('group', { name: 'Phases, in the order you work' }).locator('li input')
+  await expect(phases).toHaveCount(3)
+  const names = await phases.evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))
+  expect(names.at(-1)).toBe('Packaging')
+  expect(names).not.toContain('Test')
+
+  await page.request.delete(`/api/projects/${project.id}`)
+})

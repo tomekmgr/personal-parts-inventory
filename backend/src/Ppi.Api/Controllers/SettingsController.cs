@@ -73,4 +73,30 @@ public sealed class SettingsController(IDispatcher dispatcher) : ControllerBase
             errors => errors.ToProblem()
         );
     }
+
+    [HttpGet("phases")]
+    public async Task<ActionResult<PhaseSettingsDto>> GetPhases(CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.DispatchQueryAsync(
+            new GetPhaseSettingsQuery(),
+            cancellationToken
+        );
+        return result.Match<ActionResult<PhaseSettingsDto>>(
+            settings => settings,
+            errors => errors.ToProblem()
+        );
+    }
+
+    [HttpPut("phases")]
+    public async Task<ActionResult<PhaseSettingsDto>> SavePhases(
+        SavePhaseSettingsCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchCommandAsync(command, cancellationToken);
+        return result.Match<ActionResult<PhaseSettingsDto>>(
+            settings => settings,
+            errors => errors.ToProblem()
+        );
+    }
 }

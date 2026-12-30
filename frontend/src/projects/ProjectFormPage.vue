@@ -4,7 +4,10 @@ import { computed, nextTick, onMounted, reactive, ref, useTemplateRef } from 'vu
 import { useRouter } from 'vue-router'
 import {
   createProject,
+  getPhaseSettings,
   getProject,
+  getRun,
+  listRuns,
   matchBom,
   messagesOf,
   updateProject,
@@ -12,6 +15,8 @@ import {
   type Candidate,
   type ProjectInput,
 } from '../api'
+import PhaseEditor from '../assembly/PhaseEditor.vue'
+import { phaseProblem, phasesOf, startPhases, type PlannedPhase } from '../assembly/steps'
 import { usualCurrency } from '../cost'
 import StockCount from '../parts/StockCount.vue'
 import VatNote from '../settings/VatNote.vue'
@@ -54,11 +59,13 @@ const form = reactive({
   notes: '',
   rows: [] as Row[],
   costs: [] as CostRow[],
+  /** Empty if the project has no phases of its own. */
+  phases: [] as PlannedPhase[],
   sellPrice: '' as number | '',
   sellCurrency: usualCurrency,
 })
 const ready = ref(!props.id)
-const busy = ref<'match' | 'save' | null>(null)
+const busy = ref<'match' | 'phases' | 'save' | null>(null)
 const errors = ref<string[]>([])
 const problems = ref<string[]>([])
 const errorBox = useTemplateRef('errorBox')
@@ -121,7 +128,7 @@ function count(amount: number, one: string, many = `${one}s`) {
   return `${amount} ${amount === 1 ? one : many}`
 }
 
-async function run(action: 'match' | 'save', work: () => Promise<void>) {
+async function run(action: 'match' | 'phases' | 'save', work: () => Promise<void>) {
   busy.value = action
   errors.value = []
   try {
@@ -220,6 +227,13 @@ async function addCost() {
   costNames.value?.at(-1)?.focus()
 }
 
+/** Starts with what a new run of the project would have now. */
+const choosePhases = () =>
+  run('phases', async () => {
+    const last = props.id && (await listRuns()).find((item) => item.projectId === props.id)
+    form.phases = last ? phasesOf(await getRun(last.id)) : startPhases((await getPhaseSettings()).phases)
+  })
+
 function toInput(): ProjectInput {
   return {
     name: form.name,
@@ -235,6 +249,7 @@ function toInput(): ProjectInput {
       newPart: chosenOf(row)?.newPart ?? null,
     })),
     fixedCosts: form.costs.map(({ name, amount, currency }) => ({ name, amount: amount || 0, currency })),
+    phases: form.phases.map(({ name, kind }) => ({ name, kind })),
     sellPrice: form.sellPrice === '' ? null : form.sellPrice,
     sellCurrency: form.sellPrice === '' ? null : form.sellCurrency,
   }
@@ -266,6 +281,7 @@ onMounted(async () => {
       fromBom: false,
     }))
     form.costs = project.fixedCosts.map((cost) => ({ key: nextKey++, ...cost }))
+    form.phases = startPhases(project.phases)
     form.sellPrice = project.sellPrice ?? ''
     form.sellCurrency = project.sellCurrency ?? usualCurrency
     ready.value = true
@@ -500,8 +516,28 @@ onMounted(async () => {
       </label>
     </div>
 
+    <h2>Phases of a new assembly run</h2>
+    <template v-if="form.phases.length">
+      <p class="muted">
+        New runs of this project start with these phases. You can still change them for a single run. “Build again” keeps
+        the phases of the run that you repeat.
+      </p>
+      <PhaseEditor v-model="form.phases" />
+      <p v-if="phaseProblem(form.phases)" class="errors" role="alert">{{ phaseProblem(form.phases) }}</p>
+      <button type="button" class="add" @click="form.phases = []"><Trash2Icon /> Remove the project's own phases</button>
+    </template>
+    <template v-else>
+      <p class="muted">
+        This project has no phases of its own. A new run starts with those of the last run, and the first run with those
+        from <RouterLink to="/settings">Settings</RouterLink>.
+      </p>
+      <button type="button" class="add" :disabled="busy !== null" @click="choosePhases">
+        <PlusIcon /> Set phases for this project
+      </button>
+    </template>
+
     <div class="buttons end">
-      <button type="submit" class="primary" :disabled="busy !== null || (!!bom && !matched)">
+      <button type="submit" class="primary" :disabled="busy !== null || (!!bom && !matched) || (!!form.phases.length && !!phaseProblem(form.phases))">
         <SaveIcon />
         {{ busy === 'save' ? 'Saving…' : 'Save project' }}
       </button>

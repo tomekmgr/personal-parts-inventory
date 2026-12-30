@@ -7,11 +7,35 @@ export interface PlannedPhase extends PhaseInput {
   key: string
 }
 
-export const newPhases = (): PlannedPhase[] => [
-  { key: 'Top', name: 'Top side', kind: 'Top' },
-  { key: 'Test', name: 'Test', kind: 'Test' },
-  { key: 'Bottom', name: 'Bottom side', kind: 'Bottom' },
-]
+/** Phases of a run, to use again in a new one. */
+export const phasesOf = (run: AssemblyRun): PlannedPhase[] => run.phases.map(({ id: key, name, kind }) => ({ key, name, kind }))
+
+/**
+ * Makes default phases ready for a new run. Each gets the key of the phase in the previous run that it stands for,
+ * by name or else by kind, so that the steps of that run keep their place.
+ */
+export function startPhases(defaults: PhaseInput[], previous: AssemblyRun | null = null): PlannedPhase[] {
+  const left = [...(previous?.phases ?? [])]
+  const take = (matches: (phase: PhaseInput) => boolean) => {
+    const index = left.findIndex(matches)
+    return index < 0 ? undefined : left.splice(index, 1)[0]!.id
+  }
+  const byName = defaults.map(({ name, kind }) =>
+    take((phase) => phase.kind === kind && phase.name.toLowerCase() === name.toLowerCase()),
+  )
+  return defaults.map(({ name, kind }, index) => ({
+    key: byName[index] ?? take((phase) => phase.kind === kind) ?? `default ${index}`,
+    name,
+    kind,
+  }))
+}
+
+/** Says why no run can have these phases, or nothing if it can. */
+export function phaseProblem(phases: PhaseInput[]) {
+  const names = phases.map((phase) => phase.name.trim().toLowerCase())
+  if (new Set(names).size < names.length) return 'Two phases have the same name. Give each its own.'
+  return phases.some((phase) => phase.kind !== 'Test') ? '' : "Add a phase that isn't a test, so that the parts have a place."
+}
 
 /** Where a component is mounted, and how early. A lower rank comes first. */
 interface Place {

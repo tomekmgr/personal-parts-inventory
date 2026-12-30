@@ -27,36 +27,18 @@ public sealed class AssemblyPhase
         int position
     )
     {
-        var name = Text.Clean(details.Name);
-        List<Error> errors = [];
-        if (name is null)
+        var checkedPhase = DefaultPhase.Create(details);
+        if (checkedPhase.IsError)
         {
-            errors.Add(AssemblyErrors.PhaseNameRequired);
-        }
-
-        if (details.Kind is not { } kind || !Enum.IsDefined(kind))
-        {
-            errors.Add(AssemblyErrors.PhaseKindUnknown);
-        }
-
-        Text.CheckLength(
-            errors,
-            name,
-            AssemblyLimits.PhaseName,
-            "AssemblyPhase.Name",
-            "name of a phase"
-        );
-        if (errors.Count > 0)
-        {
-            return errors;
+            return checkedPhase.Errors;
         }
 
         return new AssemblyPhase
         {
             Id = Guid.CreateVersion7(),
             RunId = runId,
-            Name = name!,
-            Kind = details.Kind!.Value,
+            Name = checkedPhase.Value.Name,
+            Kind = checkedPhase.Value.Kind,
             Position = position,
         };
     }

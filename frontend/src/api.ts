@@ -309,6 +309,11 @@ export interface PriceSettings {
   vatRate: number | null
 }
 
+/** What the first run of a project starts with, if the project has no phases of its own. */
+export interface PhaseSettings {
+  phases: PhaseInput[]
+}
+
 export interface Vendor {
   id: string
   name: string
@@ -367,6 +372,8 @@ export interface Project {
   updatedAt: string
   lines: ProjectLine[]
   fixedCosts: FixedCost[]
+  /** What new runs start with. Empty if the project has no phases of its own. */
+  phases: PhaseInput[]
   /** What one board is sold for, or null. */
   sellPrice: number | null
   sellCurrency: string | null
@@ -584,6 +591,8 @@ export interface ProjectInput {
     newPart: NewPart | null
   })[]
   fixedCosts: FixedCost[]
+  /** What new runs start with. Empty if the project has no phases of its own. */
+  phases: PhaseInput[]
   sellPrice: number | null
   sellCurrency: string | null
 }
@@ -793,6 +802,9 @@ export const deleteVendorKey = (vendor: string) => request<void>(vendorKey(vendo
 export const getPriceSettings = () => request<PriceSettings>('/api/settings/prices')
 export const savePriceSettings = (settings: PriceSettings) =>
   request<PriceSettings>('/api/settings/prices', send('PUT', settings))
+export const getPhaseSettings = () => request<PhaseSettings>('/api/settings/phases')
+export const savePhaseSettings = (settings: PhaseSettings) =>
+  request<PhaseSettings>('/api/settings/phases', send('PUT', settings))
 
 export const messagesOf = (error: unknown) =>
   error instanceof ApiError ? error.messages : ['Something went wrong. Try again.']

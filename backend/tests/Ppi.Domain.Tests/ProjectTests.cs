@@ -33,6 +33,34 @@ public sealed class ProjectTests
     }
 
     [Fact]
+    public void SetPhases_replaces_all_of_them_or_changes_nothing()
+    {
+        var project = CreateProject();
+        Assert.Empty(project.Phases);
+        AssemblyPhaseDetails[] phases = [new(" Top ", PhaseKind.Top), new("Pack", PhaseKind.Other)];
+        Assert.False(project.SetPhases(phases, Now).IsError);
+
+        var repeated = project.SetPhases(
+            [new("Test", PhaseKind.Test), new("TEST", PhaseKind.Test)],
+            Now
+        );
+        var wrong = project.SetPhases([new(" ", null), new(null, PhaseKind.Top)], Now);
+
+        Assert.Equal(
+            ["AssemblyRun.PhaseNameRepeated", "AssemblyRun.OnlyTests"],
+            repeated.Errors.Select(e => e.Code)
+        );
+        Assert.Equal(
+            ["AssemblyRun.PhaseNameRequired", "AssemblyRun.PhaseKindUnknown"],
+            wrong.Errors.Select(e => e.Code)
+        );
+        Assert.Equal(["Top", "Pack"], project.Phases.Select(p => p.Name));
+
+        Assert.False(project.SetPhases([], Now).IsError);
+        Assert.Empty(project.Phases);
+    }
+
+    [Fact]
     public void SetPrices_replaces_all_of_them_or_changes_nothing()
     {
         var project = CreateProject();

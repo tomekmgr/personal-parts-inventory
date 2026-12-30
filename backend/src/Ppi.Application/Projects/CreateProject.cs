@@ -1,5 +1,6 @@
 using ErrorOr;
 using Ppi.Application.Abstractions;
+using Ppi.Application.Assembly;
 using Ppi.Domain;
 using Ppi.Domain.Repositories;
 
@@ -32,6 +33,12 @@ public sealed class CreateProjectCommandHandler(
         if (priced.IsError)
         {
             return priced.Errors;
+        }
+
+        var phased = project.SetPhases(input.Phases.ToDetails(), clock.GetUtcNow());
+        if (phased.IsError)
+        {
+            return phased.Errors;
         }
 
         var errors = await lines.ReplaceLinesAsync(project, input.Lines, ct);

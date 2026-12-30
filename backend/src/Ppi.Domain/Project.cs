@@ -7,6 +7,7 @@ public sealed class Project
 {
     private readonly List<ProjectLine> _lines = [];
     private readonly List<FixedCost> _fixedCosts = [];
+    private readonly List<DefaultPhase> _phases = [];
 
     // For EF Core.
     private Project() { }
@@ -27,6 +28,11 @@ public sealed class Project
 
     /// <summary>What each board costs besides its parts.</summary>
     public IReadOnlyCollection<FixedCost> FixedCosts => _fixedCosts.AsReadOnly();
+
+    /// <summary>
+    /// What a new run starts with, in this order. Empty if the user didn't choose any for this project.
+    /// </summary>
+    public IReadOnlyCollection<DefaultPhase> Phases => _phases.AsReadOnly();
 
     /// <summary>Creates a project, or returns every rule that the values break.</summary>
     public static ErrorOr<Project> Create(string? name, string? notes, DateTimeOffset now)
@@ -94,6 +100,28 @@ public sealed class Project
         SellCurrency = price.Value?.Currency;
         _fixedCosts.Clear();
         _fixedCosts.AddRange(costs.Select(c => c.Value));
+        UpdatedAt = now;
+        return Result.Updated;
+    }
+
+    /// <summary>
+    /// Replaces the phases that new runs start with, or changes nothing and returns every rule that they break.
+    /// None at all means that the project has no phases of its own.
+    /// </summary>
+    public ErrorOr<Updated> SetPhases(
+        IReadOnlyCollection<AssemblyPhaseDetails> phases,
+        DateTimeOffset now
+    )
+    {
+        var created =
+            phases.Count == 0 ? new List<DefaultPhase>() : DefaultPhase.CreateList(phases);
+        if (created.IsError)
+        {
+            return created.Errors;
+        }
+
+        _phases.Clear();
+        _phases.AddRange(created.Value);
         UpdatedAt = now;
         return Result.Updated;
     }

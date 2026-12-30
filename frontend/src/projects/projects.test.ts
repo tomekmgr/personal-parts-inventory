@@ -211,7 +211,7 @@ test('shows the stock in the picker, and first what could replace the chosen par
     'GET /api/projects/1': () =>
       json({
         id: '1', name: 'Station', notes: null, plannedQuantity: 0, createdAt: '', updatedAt: '',
-        fixedCosts: [], sellPrice: null, sellCurrency: null,
+        fixedCosts: [], phases: [], sellPrice: null, sellCurrency: null,
         lines: [
           { id: 'a', references: 'C7', value: '10uF', footprint: null, partNumber: null, quantity: 1, unitsEach: 1, part: part('CL10A', 0) },
         ],
@@ -249,12 +249,15 @@ test('edits a project and chooses a part for a line that had none', async () => 
       { id: 'b', references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, unitsEach: 1, part: null },
     ],
     fixedCosts: [{ name: 'Cables', amount: 5, currency: 'PLN' }, { name: 'Tubing', amount: 1, currency: 'PLN' }],
+    phases: [],
     sellPrice: 99.9,
     sellCurrency: 'PLN',
   }
   serve({
     'GET /api/projects/1': () => json(project),
     'PUT /api/projects/1': () => json(project),
+    'GET /api/assembly-runs': () => json([]),
+    'GET /api/settings/phases': () => json({ phases: [{ name: 'Top side', kind: 'Top' }] }),
     'GET /api/parts/similar': () => json([]),
     'GET /api/parts': () => json({ items: [{ ...stocked, id: 'conn', name: 'Connector', manufacturerPartNumber: null }] }),
   })
@@ -271,13 +274,18 @@ test('edits a project and chooses a part for a line that had none', async () => 
   expect(document.activeElement).toBe(name!.element)
   await name!.setValue('Bare board')
   await amount!.setValue(3.5)
+  // They start with those from Settings, because the project has no run yet.
+  await button('Set phases for this project').trigger('click')
+  await flushPromises()
+  await button('Packaging').trigger('click')
   await save()
 
-  const { fixedCosts, sellPrice, sellCurrency } = sent('PUT', '/api/projects/1')
+  const { fixedCosts, phases, sellPrice, sellCurrency } = sent('PUT', '/api/projects/1')
   expect(fixedCosts).toEqual([
     { name: 'Cables', amount: 5, currency: 'PLN' },
     { name: 'Bare board', amount: 3.5, currency: 'PLN' },
   ])
+  expect(phases).toEqual([{ name: 'Top side', kind: 'Top' }, { name: 'Packaging', kind: 'Other' }])
   expect([sellPrice, sellCurrency]).toEqual([99.9, 'PLN'])
   expect(sent('PUT', '/api/projects/1').lines).toEqual([
     { references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, unitsEach: null, partId: 'conn', newPart: null },

@@ -8,7 +8,7 @@ import { boardCostText, costText } from '../cost'
 import { createAppRouter } from '../router'
 import type { Drawing } from './drawing'
 import { NotAnIbom, readIbom } from './ibom'
-import { listReferences, newPhases, planSteps, type PlannedPhase } from './steps'
+import { listReferences, planSteps, startPhases, type PlannedPhase } from './steps'
 
 /** A footprint with its pads in a row. */
 const footprint = (ref: string, layer: 'F' | 'B', pads: number, { pitch = 2, size = [3, 1.5], type = 'smd' } = {}) => ({
@@ -74,7 +74,7 @@ const line = (references: string | null, part: string | null, quantity = listRef
 })
 const project = (...lines: ProjectLine[]): Project => ({
   id: 'p', name: 'Station', notes: null, plannedQuantity: 2, createdAt: '', updatedAt: '', lines,
-  fixedCosts: [], sellPrice: null, sellCurrency: null,
+  fixedCosts: [], phases: [], sellPrice: null, sellCurrency: null,
 })
 const station = project(
   line('J1', 'socket'),
@@ -83,7 +83,11 @@ const station = project(
   line('U1', 'chip'),
   line('U2', null),
 )
-const phases = newPhases()
+const phases: PlannedPhase[] = [
+  { key: 'Top', name: 'Top side', kind: 'Top' },
+  { key: 'Test', name: 'Test', kind: 'Test' },
+  { key: 'Bottom', name: 'Bottom side', kind: 'Bottom' },
+]
 const summary = (steps: { phase: number; references: string | null; quantity: number }[], of: { kind: string }[] = phases) =>
   steps.map((step) => `${of[step.phase]!.kind} ${step.quantity} ${step.references}`)
 
@@ -592,10 +596,52 @@ test('remembers whether to work board by board', async () => {
   second.wrapper.unmount()
 })
 
+test('gives default phases the steps of the last run', () => {
+  const last: AssemblyRun = {
+    ...newRun(),
+    phases: ['First top', 'Second top', 'Bottom side'].map((name, index) => ({
+      id: `${index}`, name, kind: index < 2 ? 'Top' : 'Bottom', checks: [],
+    })),
+  }
+  const keys = startPhases(
+    [
+      { name: 'Back', kind: 'Bottom' },
+      { name: 'Front', kind: 'Top' },
+      { name: 'first top', kind: 'Top' },
+      { name: 'Pack', kind: 'Other' },
+    ],
+    last,
+  ).map((phase) => phase.key)
+
+  // "first top" has the same name, so "Front" gets the other one.
+  expect(keys).toEqual(['2', '1', '0', 'default 3'])
+})
+
+test.each([
+  ['/assembly/new', ['Front', 'Pack'], 'Uses the phases of the project, and the mount order'],
+  ['/assembly/new?from=r', ['Top side', 'Test', 'Bottom side'], 'Uses the phases, mount order'],
+])('%s starts with the right phases', async (path, names, notice) => {
+  const own = { ...station, phases: [{ name: 'Front', kind: 'Top' }, { name: 'Pack', kind: 'Other' }] }
+  fetchMock.mockImplementation(async (url) => {
+    if (url === '/api/projects') return json([{ id: 'p', name: 'Station' }])
+    if (url === '/api/projects/p') return json(own)
+    if (url === '/api/assembly-runs') return json([{ id: 'r', projectId: 'p' }])
+    return json(newRun())
+  })
+  const { wrapper } = await open(path)
+  await wrapper.find('select').setValue('p')
+  await flushPromises()
+
+  expect(wrapper.findAll<HTMLInputElement>('.phases li input').map((input) => input.element.value)).toEqual(names)
+  expect(wrapper.find('.notice').text().replace(/\s+/g, ' ')).toContain(notice)
+  wrapper.unmount()
+})
+
 test('keeps the number of boards that was typed while the project loads', async () => {
   let answer!: (response: Response) => void
   fetchMock.mockImplementation((url) => {
     if (url === '/api/projects/p') return new Promise((resolve) => (answer = resolve))
+    if (url === '/api/settings/phases') return Promise.resolve(json({ phases }))
     return Promise.resolve(json(url === '/api/projects' ? [{ id: 'p', name: 'Station' }] : []))
   })
   const { wrapper } = await open('/assembly/new')
@@ -623,6 +669,7 @@ test('starts a run from an iBOM file', async () => {
     }
     if (url === '/api/projects') return json([{ id: 'p', name: 'Station' }])
     if (url === '/api/assembly-runs') return json([])
+    if (url === '/api/settings/phases') return json({ phases })
     return json(url === '/api/projects/p' ? station : newRun())
   })
   const { wrapper, router } = await open('/assembly/new')
@@ -738,6 +785,7 @@ test('lets the user set the phases of a new run', async () => {
     if (String(url).endsWith('/drawing')) return json({ data: null })
     if (url === '/api/projects') return json([{ id: 'p', name: 'Station' }])
     if (url === '/api/assembly-runs') return json([])
+    if (url === '/api/settings/phases') return json({ phases })
     return json(url === '/api/projects/p' ? boxed : newRun())
   })
   const { wrapper, click } = await open('/assembly/new')

@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   getDrawing,
+  getPhaseSettings,
   getProject,
   getRun,
   listProjects,
@@ -18,7 +19,7 @@ import {
 } from '../api'
 import { NotAnIbom, readIbom, type Board } from './ibom'
 import PhaseEditor from './PhaseEditor.vue'
-import { newPhases, planSteps, type PlannedPhase } from './steps'
+import { phaseProblem, phasesOf, planSteps, startPhases, type PlannedPhase } from './steps'
 
 const route = useRoute()
 const router = useRouter()
@@ -50,11 +51,9 @@ const wrongFile = computed(
 const stepsPerPhase = computed(() =>
   phases.value.map((_, index) => plan.value?.steps.filter((step) => step.phase === index).length ?? 0),
 )
-const phaseProblem = computed(() => {
-  const names = phases.value.map((phase) => phase.name.trim().toLowerCase())
-  if (new Set(names).size < names.length) return 'Two phases have the same name. Give each its own.'
-  return phases.value.some((phase) => phase.kind !== 'Test') ? '' : "Add a phase that isn't a test, so that the parts have a place."
-})
+const problem = computed(() => phaseProblem(phases.value))
+/** "Build again" repeats a run as it was. Otherwise the phases of the project come first. */
+const ownPhases = computed(() => previous.value?.id !== route.query.from && !!project.value?.phases.length)
 const linesWithoutPart = computed(() => project.value?.lines.filter((line) => !line.part).length ?? 0)
 
 async function load() {
@@ -73,10 +72,11 @@ watch(projectId, async (id) => {
     const ofProject = runs.value.filter((run) => run.projectId === id)
     const last = ofProject.find((run) => run.id === route.query.from) ?? ofProject[0]
     const [chosen, run] = await Promise.all([getProject(id), last ? getRun(last.id) : null])
+    const settings = run || chosen.phases.length ? null : await getPhaseSettings()
     if (id !== projectId.value) return
     project.value = chosen
     previous.value = run
-    phases.value = run?.phases.map(({ id: key, name, kind }) => ({ key, name, kind })) ?? newPhases()
+    phases.value = run && !ownPhases.value ? phasesOf(run) : startPhases(settings?.phases ?? chosen.phases, run)
     chosenPhases.value = {}
     if (!boardsTyped.value) boards.value = Math.min(chosen.plannedQuantity || run?.boards.length || 1, 200)
     errors.value = []
@@ -180,7 +180,11 @@ onMounted(load)
 
     <template v-if="plan && !wrongFile">
       <PhaseEditor v-model="phases" :steps="stepsPerPhase" />
-      <p v-if="phaseProblem" class="errors" role="alert">{{ phaseProblem }}</p>
+      <p v-if="problem" class="errors" role="alert">{{ problem }}</p>
+      <p class="muted">
+        Changes here are only for this run. Set what new runs start with
+        <RouterLink :to="`/projects/${projectId}`">in the project</RouterLink>.
+      </p>
 
       <fieldset v-if="plan.notOnBoard.length" class="off-board">
         <legend>Parts without a place on the board</legend>
@@ -207,7 +211,7 @@ onMounted(load)
       <p v-if="!plan.steps.length">This project has no parts yet.</p>
       <p v-else>
         <template v-if="previous">
-          Uses the phases, mount order and board picture of your run from
+          {{ ownPhases ? 'Uses the phases of the project, and the' : 'Uses the phases,' }} mount order and board picture of your run from
           {{ new Date(previous.createdAt).toLocaleDateString() }}, with {{ previous.boards.length }}
           {{ previous.boards.length === 1 ? 'board' : 'boards' }}.
         </template>
@@ -224,7 +228,7 @@ onMounted(load)
     </div>
 
     <div class="buttons end">
-      <button type="submit" class="primary" :disabled="busy || wrongFile || !!phaseProblem || !plan?.steps.length"><PlayIcon /> Start run</button>
+      <button type="submit" class="primary" :disabled="busy || wrongFile || !!problem || !plan?.steps.length"><PlayIcon /> Start run</button>
       <RouterLink to="/assembly" class="button"><XIcon /> Cancel</RouterLink>
     </div>
   </form>
