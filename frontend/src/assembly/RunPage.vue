@@ -473,11 +473,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div>
       <h1>{{ run.projectName }}, {{ run.boards.length }} {{ run.boards.length === 1 ? 'board' : 'boards' }}</h1>
       <p class="muted saved">
-        {{ unsaved ? 'Saving…' : failed ? "The last change wasn't saved." : 'Saved. Every change is saved right away.' }}
+        {{ unsaved ? 'Saving…' : failed ? "The last change wasn't saved." : inProject ? 'Saved.' : 'Saved. Every change is saved right away.' }}
+        <span role="status"><template v-if="inProject">New runs now start like this one.</template></span>
         <template v-if="finishedBoards">
           {{ finishedBoards }} of {{ run.boards.length }} <RouterLink to="/finished">finished</RouterLink>.
         </template>
-        <span role="status"><template v-if="inProject">New runs now start like this one.</template></span>
       </p>
     </div>
     <div class="buttons">
