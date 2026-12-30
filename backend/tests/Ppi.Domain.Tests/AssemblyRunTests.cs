@@ -52,6 +52,49 @@ public sealed class AssemblyRunTests
     }
 
     [Fact]
+    public void A_project_keeps_the_flow_that_a_run_had_when_it_was_saved()
+    {
+        var run = Start();
+        Assert.False(_project.SaveFlow(run, Now).IsError);
+        var flow = _project.Flow!;
+
+        // Trying another order in the run doesn't change what was saved.
+        run.Arrange([
+            (StepOf(run, "J1"), PhaseOf(run, "Package")),
+            (StepOf(run, "C3"), PhaseOf(run, "Bottom side")),
+            (StepOf(run, "C1, C2"), PhaseOf(run, "Top side")),
+        ]);
+        Assert.Equal(Phases.Select(p => p.Name), _project.Phases.Select(p => p.Name));
+        Assert.Equal(Phases.Select(p => p.Kind!.Value), flow.Phases.Select(p => p.Kind));
+        Assert.Equal(
+            [(0, "C1, C2", _capacitor.Id), (2, "C3", _capacitor.Id), (2, "J1", (Guid?)null)],
+            flow.Steps.Select(s => (s.Phase, s.References, s.PartId))
+        );
+
+        Assert.False(_project.SaveFlow(run, Now.AddDays(1)).IsError);
+        Assert.Equal(["J1", "C3", "C1, C2"], flow.Steps.Select(s => s.References));
+        Assert.Equal([4, 2, 0], flow.Steps.Select(s => s.Phase));
+        Assert.Equal(Now.AddDays(1), flow.SavedAt);
+
+        // Other phases keep the order. Without any, there is no flow.
+        _project.SetPhases([new("Front", PhaseKind.Top)], Now);
+        Assert.Same(flow, _project.Flow);
+        _project.SetPhases([], Now);
+        Assert.Null(_project.Flow);
+    }
+
+    [Fact]
+    public void A_project_refuses_the_flow_of_another_project()
+    {
+        var other = Project.Create("Other", null, Now).Value;
+
+        Assert.Equal(AssemblyErrors.RunOfAnotherProject, other.SaveFlow(Start(), Now).FirstError);
+
+        Assert.Null(other.Flow);
+        Assert.Empty(other.Phases);
+    }
+
+    [Fact]
     public void Start_returns_every_broken_rule_and_keeps_the_plan()
     {
         _project.Plan(5, Now);

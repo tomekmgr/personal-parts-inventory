@@ -2,7 +2,7 @@ namespace Ppi.Domain.Repositories;
 
 public interface IProjectRepository
 {
-    /// <summary>Finds a project with its lines and their parts, ready to be changed.</summary>
+    /// <summary>Finds a project with its lines and their parts, and its flow, ready to be changed.</summary>
     Task<Project?> FindAsync(Guid id, CancellationToken ct);
 
     /// <summary>Returns the names of the projects that use a part.</summary>
@@ -14,4 +14,9 @@ public interface IProjectRepository
     void Add(Project project);
 
     void Remove(Project project);
+
+    /// <summary>Finds the picture that belongs to the flow of a project.</summary>
+    Task<ProjectDrawing?> FindDrawingAsync(Guid projectId, CancellationToken ct);
+
+    void AddDrawing(ProjectDrawing drawing);
 }

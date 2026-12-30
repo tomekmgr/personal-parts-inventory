@@ -250,6 +250,7 @@ test('edits a project and chooses a part for a line that had none', async () => 
     ],
     fixedCosts: [{ name: 'Cables', amount: 5, currency: 'PLN' }, { name: 'Tubing', amount: 1, currency: 'PLN' }],
     phases: [],
+    flow: null,
     sellPrice: 99.9,
     sellCurrency: 'PLN',
   }

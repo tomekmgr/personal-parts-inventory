@@ -7,6 +7,12 @@ public static class AssemblyErrors
     public static Error RunNotFound { get; } =
         Error.NotFound("AssemblyRun.NotFound", "This assembly run no longer exists.");
 
+    public static Error RunOfAnotherProject { get; } =
+        Error.Validation(
+            "AssemblyRun.OfAnotherProject",
+            "This assembly run builds another project."
+        );
+
     public static Error BoardsOutOfRange { get; } =
         Error.Validation(
             "AssemblyRun.BoardsOutOfRange",

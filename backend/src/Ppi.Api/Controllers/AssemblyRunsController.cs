@@ -122,6 +122,17 @@ public sealed class AssemblyRunsController(IDispatcher dispatcher) : ControllerB
             )
         );
 
+    /// <summary>Makes new runs of the project start with the phases and the mount order of this run.</summary>
+    [HttpPost("{id:guid}/save-to-project")]
+    public async Task<IActionResult> SaveFlow(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await dispatcher.DispatchCommandAsync(
+            new SaveFlowCommand(id),
+            cancellationToken
+        );
+        return result.Match<IActionResult>(_ => NoContent(), errors => errors.ToProblem());
+    }
+
     /// <summary>Puts all finished boards of the run in stock that aren't there yet.</summary>
     [HttpPost("{id:guid}/finished-boards")]
     public async Task<IActionResult> StockFinished(Guid id, CancellationToken cancellationToken)

@@ -542,6 +542,33 @@ namespace Ppi.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ppi.Domain.ProjectDrawing", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("ProjectId");
+
+                    b.ToTable("ProjectDrawings");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.ProjectFlow", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("ProjectId");
+
+                    b.ToTable("ProjectFlows");
+                });
+
             modelBuilder.Entity("Ppi.Domain.ProjectLine", b =>
                 {
                     b.Property<Guid>("Id")
@@ -982,6 +1009,80 @@ namespace Ppi.Infrastructure.Migrations
                     b.Navigation("Phases");
                 });
 
+            modelBuilder.Entity("Ppi.Domain.ProjectDrawing", b =>
+                {
+                    b.HasOne("Ppi.Domain.ProjectFlow", null)
+                        .WithOne()
+                        .HasForeignKey("Ppi.Domain.ProjectDrawing", "ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ppi.Domain.ProjectFlow", b =>
+                {
+                    b.HasOne("Ppi.Domain.Project", null)
+                        .WithOne("Flow")
+                        .HasForeignKey("Ppi.Domain.ProjectFlow", "ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsMany("Ppi.Domain.FlowStep", "Steps", b1 =>
+                        {
+                            b1.Property<Guid>("ProjectFlowProjectId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<Guid?>("PartId");
+
+                            b1.Property<int>("Phase");
+
+                            b1.Property<string>("References");
+
+                            b1.Property<string>("Value");
+
+                            b1.HasKey("ProjectFlowProjectId", "__synthesizedOrdinal");
+
+                            b1.ToTable("ProjectFlows");
+
+                            b1
+                                .ToJson("Steps")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ProjectFlowProjectId");
+                        });
+
+                    b.OwnsMany("Ppi.Domain.DefaultPhase", "Phases", b1 =>
+                        {
+                            b1.Property<Guid>("ProjectFlowProjectId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<string>("Kind")
+                                .IsRequired();
+
+                            b1.Property<string>("Name")
+                                .IsRequired();
+
+                            b1.HasKey("ProjectFlowProjectId", "__synthesizedOrdinal");
+
+                            b1.ToTable("ProjectFlows");
+
+                            b1
+                                .ToJson("Phases")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ProjectFlowProjectId");
+                        });
+
+                    b.Navigation("Phases");
+
+                    b.Navigation("Steps");
+                });
+
             modelBuilder.Entity("Ppi.Domain.ProjectLine", b =>
                 {
                     b.HasOne("Ppi.Domain.Part", "Part")
@@ -1052,6 +1153,8 @@ namespace Ppi.Infrastructure.Migrations
             modelBuilder.Entity("Ppi.Domain.Project", b =>
                 {
                     b.Navigation("FixedCosts");
+
+                    b.Navigation("Flow");
 
                     b.Navigation("Lines");
                 });

@@ -15,7 +15,10 @@ public sealed record ProjectInput
     /// <summary>What each board costs besides its parts.</summary>
     public IReadOnlyList<FixedCostInput?>? FixedCosts { get; init; }
 
-    /// <summary>What new runs start with, in this order. Leave it out if the project has no phases of its own.</summary>
+    /// <summary>
+    /// What new runs start with, in this order. Leave it out if the project has no phases of its own.
+    /// That also removes the mount order that was saved from a run.
+    /// </summary>
     public IReadOnlyList<AssemblyPhaseInput?>? Phases { get; init; }
 
     /// <summary>What one board is sold for. Leave it out if it isn't for sale.</summary>

@@ -164,5 +164,5 @@ public sealed record AssemblyRunSummaryDto(
     }
 }
 
-/// <param name="Data">Null if the run has no picture of its board.</param>
+/// <param name="Data">Null if there is no picture of the board.</param>
 public sealed record DrawingDto(string? Data);

@@ -1,11 +1,25 @@
-import type { AssemblyRun, AssemblyStep, AssemblyStepInput, PhaseInput, Project, ProjectLine } from '../api'
+import type { AssemblyRun, AssemblyStepInput, Phase, PhaseInput, Project, ProjectFlow, ProjectLine } from '../api'
 import type { Footprint } from './ibom'
 
 /** A phase of a new run. */
 export interface PlannedPhase extends PhaseInput {
-  /** The id of the previous run's phase that it was copied from, or any other unique text. */
+  /** The id of the phase in the previous flow that it was copied from, or any other unique text. */
   key: string
 }
+
+/** The phases and steps, in mount order, that a new run copies. They come from a run, or from the project. */
+export interface Flow {
+  phases: Pick<Phase, 'id' | 'name' | 'kind'>[]
+  steps: { phaseId: string; references: string | null; value: string | null; part: { id: string } | null }[]
+}
+
+/** What the user saved to the project, in the shape of a run. */
+export const flowOf = ({ phases, steps }: ProjectFlow): Flow => ({
+  phases: phases.map((phase, index) => ({ id: `saved ${index}`, ...phase })),
+  steps: steps.map(({ phase, partId, references, value }) => ({
+    phaseId: `saved ${phase}`, references, value, part: partId ? { id: partId } : null,
+  })),
+})
 
 /** Phases of a run, to use again in a new one. */
 export const phasesOf = (run: AssemblyRun): PlannedPhase[] => run.phases.map(({ id: key, name, kind }) => ({ key, name, kind }))
@@ -14,7 +28,7 @@ export const phasesOf = (run: AssemblyRun): PlannedPhase[] => run.phases.map(({ 
  * Makes default phases ready for a new run. Each gets the key of the phase in the previous run that it stands for,
  * by name or else by kind, so that the steps of that run keep their place.
  */
-export function startPhases(defaults: PhaseInput[], previous: AssemblyRun | null = null): PlannedPhase[] {
+export function startPhases(defaults: PhaseInput[], previous: Flow | null = null): PlannedPhase[] {
   const left = [...(previous?.phases ?? [])]
   const take = (matches: (phase: PhaseInput) => boolean) => {
     const index = left.findIndex(matches)
@@ -104,14 +118,14 @@ function compareRanks(a: number[], b: number[]) {
  *
  * @param phases What happens on each board, in this order. At least one isn't a test.
  * @param board The components from the iBOM file, or null to use the places of the previous run.
- * @param previous The steps of the project's last run. What they have in common keeps its phase and order.
+ * @param previous The steps of an earlier run, or those saved to the project. What they have in common keeps its phase and order.
  * @param chosen The phases that the user chose for lines that aren't on the board, by line.
  */
 export function planSteps(
   project: Project,
   phases: PlannedPhase[],
   board: Footprint[] | null,
-  previous: AssemblyStep[] = [],
+  previous: Flow['steps'] = [],
   chosen: Record<string, string> = {},
 ): Plan {
   const building = phases.filter((phase) => phase.kind !== 'Test')

@@ -5,6 +5,7 @@ import {
   CheckIcon,
   CircleQuestionMarkIcon,
   CircleXIcon,
+  FolderInputIcon,
   RepeatIcon,
   ReplaceIcon,
   RotateCwIcon,
@@ -23,6 +24,7 @@ import {
   messagesOf,
   placeParts,
   saveDrawing,
+  saveToProject,
   unplaceParts,
   usePart,
   type AssemblyRun,
@@ -177,6 +179,9 @@ function selectNext() {
   }
 }
 
+/** Whether the project has the flow that the run has now. Not known after the page opens. */
+const inProject = ref(false)
+
 /** Requests run one after another, so that fast key presses each count and see the latest state. */
 let queue = Promise.resolve()
 /** How many changes wait for the server, and whether it refused the last one. */
@@ -208,6 +213,13 @@ async function close() {
   closing.value = false
   if (!waited || !failed.value) await router.push({ path: '/assembly', state: { closedRun: props.id } })
 }
+
+/** Makes new runs of the project start with the phases and the order of this one. */
+const keepFlow = () =>
+  enqueue(async () => {
+    await saveToProject(props.id)
+    inProject.value = true
+  })
 
 /** Makes a change, and remembers how to take it back. */
 async function change(action: () => Promise<AssemblyRun>, takeBack: () => Promise<AssemblyRun>) {
@@ -290,9 +302,14 @@ function mark(number: number, passed: boolean) {
 function arrange(rearranged: AssemblyStep[]) {
   const pick = (items: AssemblyStep[]) => items.map(({ id, phaseId }) => ({ id, phaseId }))
   const before = pick(run.value!.steps)
+  const save = async (order: typeof before) => {
+    const arranged = await arrangeSteps(props.id, order)
+    inProject.value = false
+    return arranged
+  }
   return change(
-    () => arrangeSteps(props.id, pick(rearranged)),
-    () => arrangeSteps(props.id, before),
+    () => save(pick(rearranged)),
+    () => save(before),
   )
 }
 
@@ -379,6 +396,7 @@ async function addDrawing(event: Event) {
     }
     await saveDrawing(props.id, board.drawing)
     drawing.value = board.drawing
+    inProject.value = false
     errors.value = []
   } catch (error) {
     errors.value =
@@ -459,10 +477,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <template v-if="finishedBoards">
           {{ finishedBoards }} of {{ run.boards.length }} <RouterLink to="/finished">finished</RouterLink>.
         </template>
+        <span role="status"><template v-if="inProject">New runs now start like this one.</template></span>
       </p>
     </div>
     <div class="buttons">
       <button type="button" :disabled="!undos.length" @click="undo"><Undo2Icon /> Undo</button>
+      <button
+        type="button"
+        :disabled="inProject"
+        title="New runs of the project start with the phases, mount order and board picture of this run"
+        @click="keepFlow"
+      >
+        <FolderInputIcon /> {{ inProject ? 'Saved to project' : 'Save to project' }}
+      </button>
       <RouterLink :to="`/assembly/new?from=${run.id}`" class="button"><RepeatIcon /> Build again</RouterLink>
       <button type="button" class="primary" :disabled="closing" @click="close"><SaveIcon /> Save and close</button>
     </div>

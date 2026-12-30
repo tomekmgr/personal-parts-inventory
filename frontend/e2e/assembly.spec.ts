@@ -9,6 +9,19 @@ const board = {
   bom: { skipped: [] },
 }
 
+/** The same board, with what it takes to draw it. */
+const drawnBoard = {
+  ...board,
+  footprints: board.footprints.map((footprint) => ({
+    ...footprint,
+    bbox: { size: [3, 1.5], pos: footprint.pads[0]!.pos, relpos: [-0.5, -0.75], angle: 0 },
+    pads: footprint.pads.map((pad) => ({ ...pad, size: [1, 1], shape: 'rect', type: 'smd', layers: [footprint.layer] })),
+  })),
+  edges_bbox: { minx: -2, miny: -2, maxx: 6, maxy: 12 },
+  edges: [],
+  drawings: { silkscreen: { F: [], B: [] } },
+}
+
 test('builds boards from an iBOM file and takes the parts out of stock', async ({ page }) => {
   const id = Date.now()
   const part = await (
@@ -140,6 +153,44 @@ test('fits a run in the window of a laptop', async ({ page }) => {
   }
 
   await page.request.delete(`/api/assembly-runs/${run.id}`)
+  await page.request.delete(`/api/projects/${project.id}`)
+})
+
+test('keeps the flow of a run in the project when the run is gone', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 641 })
+  const name = `Flow board ${Date.now()}`
+  const lines = ['C1', 'C2', 'C3'].map((references) => ({ references, value: `Value ${references}`, quantity: 1 }))
+  const project = await (await page.request.post('/api/projects', { data: { name, lines } })).json()
+  const rows = page.locator('.steps li')
+
+  await page.goto('/assembly/new')
+  await page.getByLabel('Project').selectOption(name)
+  await page.getByLabel('iBOM file').setInputFiles({
+    name: 'ibom.html',
+    mimeType: 'text/html',
+    buffer: Buffer.from(`<script>\nvar pcbdata = ${JSON.stringify(drawnBoard)}\n</script>`),
+  })
+  await page.getByRole('button', { name: 'Start run' }).click()
+  await expect(rows).toContainText(['C1', 'C2'])
+  await page.getByRole('button', { name: 'Move Value C2 up' }).click()
+  await expect(rows).toContainText(['C2', 'C1'])
+  await page.getByRole('button', { name: 'Save to project' }).click()
+  await expect(page.getByRole('button', { name: 'Saved to project' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(641)
+
+  // Tries another order, and doesn't save it.
+  await page.getByRole('button', { name: 'Move Value C1 up' }).click()
+  await expect(rows).toContainText(['C1', 'C2'])
+  await expect(page.getByRole('button', { name: 'Save to project' })).toBeEnabled()
+  await page.request.delete(`/api/assembly-runs/${page.url().split('/').at(-1)}`)
+
+  await page.goto('/assembly/new')
+  await page.getByLabel('Project').selectOption(name)
+  await expect(page.getByText('that you saved to the project on')).toBeVisible()
+  await page.getByRole('button', { name: 'Start run' }).click()
+  await expect(rows).toContainText(['C2', 'C1'])
+  await expect(page.locator('.bench svg')).toBeVisible()
+
   await page.request.delete(`/api/projects/${project.id}`)
 })
 

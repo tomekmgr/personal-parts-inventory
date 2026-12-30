@@ -12,6 +12,8 @@ public sealed class PpiDbContext(DbContextOptions<PpiDbContext> options) : DbCon
     public DbSet<PhaseSettings> PhaseSettings => Set<PhaseSettings>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectLine> ProjectLines => Set<ProjectLine>();
+    public DbSet<ProjectFlow> ProjectFlows => Set<ProjectFlow>();
+    public DbSet<ProjectDrawing> ProjectDrawings => Set<ProjectDrawing>();
     public DbSet<FixedCost> FixedCosts => Set<FixedCost>();
     public DbSet<AssemblyRun> AssemblyRuns => Set<AssemblyRun>();
     public DbSet<AssemblyStep> AssemblySteps => Set<AssemblyStep>();

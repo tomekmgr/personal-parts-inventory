@@ -62,6 +62,8 @@ const form = reactive({
   costs: [] as CostRow[],
   /** Empty if the project has no phases of its own. */
   phases: [] as PlannedPhase[],
+  /** When the mount order was saved from a run, or null if there is none. */
+  orderSavedAt: null as string | null,
   sellPrice: '' as number | '',
   sellCurrency: usualCurrency,
 })
@@ -316,6 +318,7 @@ onMounted(async () => {
     }))
     form.costs = project.fixedCosts.map((cost) => ({ key: nextKey++, ...cost }))
     form.phases = startPhases(project.phases)
+    form.orderSavedAt = project.flow?.savedAt ?? null
     form.sellPrice = project.sellPrice ?? ''
     form.sellCurrency = project.sellCurrency ?? usualCurrency
     ready.value = true
@@ -597,14 +600,19 @@ onMounted(async () => {
           New runs of this project start with these phases. You can still change them for a single run. “Build again” keeps
           the phases of the run that you repeat.
         </p>
+        <p v-if="form.orderSavedAt">
+          They also start with the mount order that you saved from a run on
+          {{ new Date(form.orderSavedAt).toLocaleDateString() }}. To replace it, choose “Save to project” in a run.
+        </p>
         <PhaseEditor v-model="form.phases" />
         <p v-if="phasesProblem" class="errors" role="alert">{{ phasesProblem }}</p>
-        <button type="button" class="add" @click="form.phases = []"><Trash2Icon /> Remove the project's own phases</button>
+        <button type="button" class="add" @click="form.phases = []"><Trash2Icon /> {{ form.orderSavedAt ? 'Remove the phases and the mount order' : "Remove the project's own phases" }}</button>
       </template>
       <template v-else>
         <p class="muted">
           This project has no phases of its own. A new run starts with those of the last run, and the first run with those
-          from <RouterLink to="/settings">Settings</RouterLink>.
+          from <RouterLink to="/settings">Settings</RouterLink>. To keep the phases and the mount order of a run, choose “Save
+          to project” in it.
         </p>
         <button type="button" class="add" :disabled="busy !== null" @click="choosePhases">
           <PlusIcon /> Set phases for this project

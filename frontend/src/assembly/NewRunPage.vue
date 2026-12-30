@@ -6,6 +6,7 @@ import {
   getDrawing,
   getPhaseSettings,
   getProject,
+  getProjectDrawing,
   getRun,
   listProjects,
   listRuns,
@@ -19,7 +20,7 @@ import {
 } from '../api'
 import { NotAnIbom, readIbom, type Board } from './ibom'
 import PhaseEditor from './PhaseEditor.vue'
-import { phaseProblem, phasesOf, planSteps, startPhases, type PlannedPhase } from './steps'
+import { flowOf, phaseProblem, phasesOf, planSteps, startPhases, type PlannedPhase } from './steps'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,8 +28,13 @@ const projects = ref<ProjectSummary[] | null>(null)
 const runs = ref<AssemblyRunSummary[]>([])
 const projectId = ref('')
 const project = ref<Project | null>(null)
-/** The run that "Build again" was chosen for, or else the project's last run. Its flow is used again. */
+/**
+ * The run whose flow is used again: the one that "Build again" was chosen for, or else the project's last run.
+ * Null if the flow comes from the project.
+ */
 const previous = ref<AssemblyRun | null>(null)
+/** The flow to use again, of a run or of the project. */
+const flow = computed(() => previous.value ?? (project.value?.flow ? flowOf(project.value.flow) : null))
 const phases = ref<PlannedPhase[]>([])
 /** The phases that the user chose for parts that aren't on the board, by project line. */
 const chosenPhases = ref<Record<string, string>>({})
@@ -40,8 +46,8 @@ const errors = ref<string[]>([])
 const busy = ref(false)
 
 const plan = computed(() =>
-  project.value && (board.value || previous.value)
-    ? planSteps(project.value, phases.value, board.value?.footprints ?? null, previous.value?.steps, chosenPhases.value)
+  project.value && (board.value || flow.value)
+    ? planSteps(project.value, phases.value, board.value?.footprints ?? null, flow.value?.steps, chosenPhases.value)
     : null,
 )
 /** Without this, the file of another board would make a run in which nothing has a place. */
@@ -71,14 +77,16 @@ watch(projectId, async (id) => {
   try {
     const ofProject = runs.value.filter((run) => run.projectId === id)
     const last = ofProject.find((run) => run.id === route.query.from) ?? ofProject[0]
-    const [chosen, run] = await Promise.all([getProject(id), last ? getRun(last.id) : null])
+    const chosen = await getProject(id)
+    // What the user saved to the project comes before the last run, but not before the run to build again.
+    const run = last && (last.id === route.query.from || !chosen.flow) ? await getRun(last.id) : null
     const settings = run || chosen.phases.length ? null : await getPhaseSettings()
     if (id !== projectId.value) return
     project.value = chosen
     previous.value = run
-    phases.value = run && !ownPhases.value ? phasesOf(run) : startPhases(settings?.phases ?? chosen.phases, run)
+    phases.value = run && !ownPhases.value ? phasesOf(run) : startPhases(settings?.phases ?? chosen.phases, flow.value)
     chosenPhases.value = {}
-    if (!boardsTyped.value) boards.value = Math.min(chosen.plannedQuantity || run?.boards.length || 1, 200)
+    if (!boardsTyped.value) boards.value = Math.min(chosen.plannedQuantity || last?.boards || 1, 200)
     errors.value = []
   } catch (error) {
     if (id === projectId.value) errors.value = messagesOf(error)
@@ -101,7 +109,9 @@ async function readFile(event: Event) {
 /** Gives the run its picture of the board. Without it the run still works, and its page asks for the file. */
 async function copyDrawing(runId: string) {
   try {
-    const drawing = board.value ? board.value.drawing : previous.value && (await getDrawing(previous.value.id))
+    const drawing = board.value
+      ? board.value.drawing
+      : await (previous.value ? getDrawing(previous.value.id) : getProjectDrawing(projectId.value))
     if (drawing) await saveDrawing(runId, drawing)
   } catch (error) {
     console.error(error)
@@ -165,10 +175,10 @@ onMounted(load)
         />
       </div>
       <div class="full">
-        <label for="ibom">{{ previous ? 'New iBOM file, only if the board has changed' : 'iBOM file' }}</label>
+        <label for="ibom">{{ flow ? 'New iBOM file, only if the board has changed' : 'iBOM file' }}</label>
         <input id="ibom" type="file" accept=".html,.htm" aria-describedby="ibom-help" @change="readFile" />
         <p id="ibom-help" class="muted">
-          <template v-if="previous">
+          <template v-if="flow">
             Steps that you already have keep their phase and order. New ones go to the end.
           </template>
           <template v-else>
@@ -182,8 +192,8 @@ onMounted(load)
       <PhaseEditor v-model="phases" :steps="stepsPerPhase" />
       <p v-if="problem" class="errors" role="alert">{{ problem }}</p>
       <p class="muted">
-        Changes here are only for this run. Set what new runs start with
-        <RouterLink :to="`/projects/${projectId}?tab=phases`">in the project</RouterLink>.
+        Changes here are only for this run. To start new runs like this one, choose Save to project in the run. You can
+        also change only the phases <RouterLink :to="`/projects/${projectId}?tab=phases`">in the project</RouterLink>.
       </p>
 
       <fieldset v-if="plan.notOnBoard.length" class="off-board">
@@ -214,6 +224,10 @@ onMounted(load)
           {{ ownPhases ? 'Uses the phases of the project, and the' : 'Uses the phases,' }} mount order and board picture of your run from
           {{ new Date(previous.createdAt).toLocaleDateString() }}, with {{ previous.boards.length }}
           {{ previous.boards.length === 1 ? 'board' : 'boards' }}.
+        </template>
+        <template v-else-if="project?.flow">
+          Uses the phases, mount order and board picture that you saved to the project on
+          {{ new Date(project.flow.savedAt).toLocaleDateString() }}.
         </template>
         <strong>{{ plan.steps.length }} {{ plan.steps.length === 1 ? 'step' : 'steps' }} on each board.</strong>
         During the run you can still change their order and move them to another phase.
