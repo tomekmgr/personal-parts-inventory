@@ -66,7 +66,6 @@ public sealed class ImportPartsCommandHandler(
             errors.AddRange(vendorErrors.Select(e => Label(e, input)));
             if (vendorErrors.Count == 0)
             {
-                // Added right away, so that the next part finds the vendors this one created.
                 parts.Add(part);
                 added.Add(part);
             }

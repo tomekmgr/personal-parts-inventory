@@ -104,7 +104,7 @@ public sealed class ProjectLineWriter(
             return errors;
         }
 
-        // Added right away, so that the next lines find this part and the vendors it created.
+        // Added right away, so that the next lines find this part.
         parts.Add(created.Value);
         if (number is not null)
         {

@@ -18,28 +18,19 @@ internal static class PartVendorExtensions
     )
     {
         entries ??= [];
-        var names = entries.Select(e => Vendor.Normalize(e?.VendorName ?? "")).Distinct().ToList();
-        var known = (await vendors.FindByNormalizedNamesAsync(names, ct)).ToDictionary(v =>
-            v.NormalizedName
-        );
+        var named = entries.Select(e => (Entry: e, Vendor: Vendor.Create(e?.VendorName))).ToList();
+        var errors = named.SelectMany(n => n.Vendor.ErrorsOrEmptyList).ToList();
+        var wanted = named
+            .Where(n => !n.Vendor.IsError)
+            .Select(n => n.Vendor.Value)
+            .DistinctBy(v => v.NormalizedName)
+            .ToList();
+        var known = (await vendors.FindOrAddAsync(wanted, ct)).ToDictionary(v => v.NormalizedName);
 
-        List<Error> errors = [];
         part.ClearVendors();
-        foreach (var entry in entries)
+        foreach (var (entry, wantedVendor) in named.Where(n => !n.Vendor.IsError))
         {
-            if (!known.TryGetValue(Vendor.Normalize(entry?.VendorName ?? ""), out var vendor))
-            {
-                var created = Vendor.Create(entry?.VendorName);
-                if (created.IsError)
-                {
-                    errors.AddRange(created.Errors);
-                    continue;
-                }
-
-                vendor = created.Value;
-                known.Add(vendor.NormalizedName, vendor);
-            }
-
+            var vendor = known[wantedVendor.Value.NormalizedName];
             var added = part.AddVendor(
                 vendor,
                 entry?.Sku,
