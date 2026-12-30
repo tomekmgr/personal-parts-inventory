@@ -55,6 +55,18 @@ public static class AssemblyErrors
             "The new order must list every step of the run once. Reload the page, then try again."
         );
 
+    public static Error PhasesDontMatch { get; } =
+        Error.Validation(
+            "AssemblyRun.PhasesDontMatch",
+            "The phases of this run have changed. Reload the page, then try again."
+        );
+
+    public static Error StepsWithoutPhase { get; } =
+        Error.Validation(
+            "AssemblyRun.StepsWithoutPhase",
+            "Choose another phase for the steps of each phase that you remove."
+        );
+
     public static Error PhasesOutOfRange { get; } =
         Error.Validation(
             "AssemblyRun.PhasesOutOfRange",

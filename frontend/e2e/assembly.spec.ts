@@ -178,6 +178,20 @@ test('keeps the flow of a run in the project when the run is gone', async ({ pag
   await expect(page.getByRole('button', { name: 'Saved to project' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(641)
 
+  // Changes the phases while the run is open, and saves that too.
+  await page.getByRole('button', { name: 'Edit phases' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Name of phase 1').fill('Front')
+  await dialog.getByRole('button', { name: 'Remove Bottom side' }).click()
+  await dialog.getByRole('button', { name: 'Packaging' }).click()
+  await dialog.getByLabel('1 step of Bottom side goes to').selectOption('Packaging')
+  await dialog.getByRole('button', { name: 'Save phases' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('group', { name: 'Phase' }).getByRole('button')).toContainText(['Front', 'Test', 'Packaging'])
+  await expect(rows).toContainText(['C2', 'C1'])
+  await page.getByRole('button', { name: 'Save to project' }).click()
+  await expect(page.getByRole('button', { name: 'Saved to project' })).toBeVisible()
+
   // Tries another order, and doesn't save it.
   await page.getByRole('button', { name: 'Move Value C1 up' }).click()
   await expect(rows).toContainText(['C1', 'C2'])
@@ -190,6 +204,8 @@ test('keeps the flow of a run in the project when the run is gone', async ({ pag
   await page.getByRole('button', { name: 'Start run' }).click()
   await expect(rows).toContainText(['C2', 'C1'])
   await expect(page.locator('.bench svg')).toBeVisible()
+  await page.getByRole('button', { name: /^Packaging/ }).click()
+  await expect(rows).toContainText(['C3'])
 
   await page.request.delete(`/api/projects/${project.id}`)
 })

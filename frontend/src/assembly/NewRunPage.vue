@@ -230,7 +230,7 @@ onMounted(load)
           {{ new Date(project.flow.savedAt).toLocaleDateString() }}.
         </template>
         <strong>{{ plan.steps.length }} {{ plan.steps.length === 1 ? 'step' : 'steps' }} on each board.</strong>
-        During the run you can still change their order and move them to another phase.
+        During the run you can still change the phases, and the order of the steps.
       </p>
       <p v-if="plan.notInProject.length">
         In the iBOM file but not in the project, so left out: {{ plan.notInProject.join(', ') }}.

@@ -84,6 +84,70 @@ public sealed class AssemblyRunTests
     }
 
     [Fact]
+    public void ChangePhases_keeps_what_was_placed_and_moves_the_steps_of_a_removed_phase()
+    {
+        var run = Start();
+        var (top, bottom) = (PhaseOf(run, "Top side"), PhaseOf(run, "Bottom side"));
+        var test = PhaseOf(run, "Test 1");
+        run.Place(StepOf(run, "C1, C2"), 1, Now);
+        run.Check(test, 2, false, Now);
+
+        var changed = run.ChangePhases([
+            new(null, " Clean ", PhaseKind.Other, []),
+            new(bottom, "Back", null, [top]),
+            new(PhaseOf(run, "Test 2"), "Test 1", null, []),
+        ]);
+
+        Assert.False(changed.IsError);
+        var phases = run.Phases.OrderBy(p => p.Position).ToList();
+        Assert.Equal(["Clean", "Back", "Test 1"], phases.Select(p => p.Name));
+        Assert.Equal(
+            [PhaseKind.Other, PhaseKind.Bottom, PhaseKind.Test],
+            phases.Select(p => p.Kind)
+        );
+        Assert.Equal(bottom, phases[1].Id);
+        // The steps that moved are the last ones.
+        Assert.Equal(
+            ["C3", "J1", "C1, C2"],
+            run.Steps.OrderBy(s => s.Position).Select(s => s.References)
+        );
+        Assert.All(run.Steps, s => Assert.Equal(bottom, s.PhaseId));
+        Assert.True(run.Steps.Single(s => s.References == "C1, C2").IsPlacedOn(1));
+        // The failed test is gone.
+        Assert.False(run.IsSetAside(2));
+    }
+
+    [Fact]
+    public void ChangePhases_changes_nothing_when_a_rule_is_broken()
+    {
+        var run = Start();
+        var (top, bottom) = (PhaseOf(run, "Top side"), PhaseOf(run, "Bottom side"));
+        var test = PhaseOf(run, "Test 1");
+        PhaseChange keepTop = new(top, "Front", null, []);
+
+        Assert.Equal(AssemblyErrors.StepsWithoutPhase, run.ChangePhases([keepTop]).FirstError);
+        Assert.Equal(
+            AssemblyErrors.PhaseTakesNoSteps,
+            run.ChangePhases([keepTop, new(test, "Test", null, [bottom])]).FirstError
+        );
+        Assert.Equal(
+            AssemblyErrors.PhasesDontMatch,
+            run.ChangePhases([keepTop, new(Guid.NewGuid(), "Gone", null, [bottom])]).FirstError
+        );
+        Assert.Equal(
+            AssemblyErrors.PhasesDontMatch,
+            run.ChangePhases([keepTop, new(bottom, "Back", null, [top])]).FirstError
+        );
+        Assert.Equal(
+            AssemblyErrors.PhaseNameRepeated,
+            run.ChangePhases([keepTop, new(bottom, "FRONT", null, [])]).FirstError
+        );
+        Assert.Equal(AssemblyErrors.PhasesOutOfRange, run.ChangePhases([]).FirstError);
+
+        Assert.Equal(Phases.Select(p => p.Name), run.Phases.Select(p => p.Name));
+    }
+
+    [Fact]
     public void A_project_refuses_the_flow_of_another_project()
     {
         var other = Project.Create("Other", null, Now).Value;

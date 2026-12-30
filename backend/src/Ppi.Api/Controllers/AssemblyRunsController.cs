@@ -106,6 +106,20 @@ public sealed class AssemblyRunsController(IDispatcher dispatcher) : ControllerB
             )
         );
 
+    /// <summary>Renames, reorders, adds and removes phases.</summary>
+    [HttpPut("{id:guid}/phases")]
+    public async Task<ActionResult<AssemblyRunDto>> ChangePhases(
+        Guid id,
+        PhasesInput input,
+        CancellationToken cancellationToken
+    ) =>
+        ToResponse(
+            await dispatcher.DispatchCommandAsync(
+                new ChangePhasesCommand(id, input.Phases ?? []),
+                cancellationToken
+            )
+        );
+
     /// <summary>Records the result of a test on a board, or that the work of a phase is done on it.</summary>
     [HttpPut("{id:guid}/phases/{phaseId:guid}/boards/{number:int}")]
     public async Task<ActionResult<AssemblyRunDto>> Check(

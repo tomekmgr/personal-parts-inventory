@@ -587,6 +587,14 @@ export type AssemblyStepInput = Pick<AssemblyStep, 'references' | 'value' | 'qua
   partId: string | null
 }
 
+/** A phase that a run should have from now on. */
+export type PhaseChange = PhaseInput & {
+  /** Null for a new phase. */
+  id: string | null
+  /** The ids of removed phases whose steps go to the end of this one. */
+  takesStepsOf: string[]
+}
+
 export type Placement = { stepId: string; board: number }
 
 export type NewPart = Omit<PartInput, 'quantityInStock'> & { quantityInStock: number | null }
@@ -785,6 +793,9 @@ export const unplaceParts = (id: string, placements: Placement[]) =>
   request<AssemblyRun>(`${runPath(id)}/unplace`, send('POST', { placements }))
 export const arrangeSteps = (id: string, steps: Pick<AssemblyStep, 'id' | 'phaseId'>[]) =>
   request<AssemblyRun>(`${runPath(id)}/order`, send('PUT', { steps }))
+/** Replaces the phases of a run, in their new order. Those that aren't in the list are removed. */
+export const changePhases = (id: string, phases: PhaseChange[]) =>
+  request<AssemblyRun>(`${runPath(id)}/phases`, send('PUT', { phases }))
 /** Uses a substitute for the boards on which the step is still open. */
 export const usePart = (id: string, stepId: string, partId: string) =>
   request<AssemblyRun>(`${runPath(id)}/steps/${encodeURIComponent(stepId)}/part`, send('PUT', { partId }))

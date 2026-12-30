@@ -6,6 +6,7 @@ import {
   CircleQuestionMarkIcon,
   CircleXIcon,
   FolderInputIcon,
+  PencilIcon,
   RepeatIcon,
   ReplaceIcon,
   RotateCwIcon,
@@ -18,6 +19,7 @@ import { useRouter } from 'vue-router'
 import {
   adjustStock,
   arrangeSteps,
+  changePhases,
   checkBoard,
   getDrawing,
   getRun,
@@ -30,6 +32,7 @@ import {
   type AssemblyRun,
   type AssemblyStep,
   type Phase,
+  type PhaseChange,
   type Placement,
   type Substitute,
 } from '../api'
@@ -38,6 +41,7 @@ import { numberOf } from '../parts/partLabel'
 import { amountText, isEnough } from '../parts/units'
 import BoardView from './BoardView.vue'
 import { useDragOrder } from './dragOrder'
+import PhasesDialog from './PhasesDialog.vue'
 import type { Drawing } from './drawing'
 import { NotAnIbom, readIbom } from './ibom'
 import { listReferences } from './steps'
@@ -313,6 +317,40 @@ function arrange(rearranged: AssemblyStep[]) {
   )
 }
 
+const phasesDialog = ref<InstanceType<typeof PhasesDialog>>()
+const phaseErrors = ref<string[]>([])
+
+function editPhases() {
+  phaseErrors.value = []
+  phasesDialog.value?.open()
+}
+
+async function savePhases(changes: PhaseChange[], removes: boolean) {
+  await enqueue(async () => {
+    const save = async (phases: PhaseChange[]) => {
+      const changed = await changePhases(props.id, phases)
+      inProject.value = false
+      return changed
+    }
+    if (removes) {
+      run.value = await save(changes)
+      // Earlier changes can be about a phase that is gone.
+      undos.value = []
+    } else {
+      const before = phases.value.map(({ id, name, kind }) => ({ id, name, kind, takesStepsOf: [] }))
+      await change(
+        () => save(changes),
+        () => save(before),
+      )
+    }
+    // Stays in the open phase if it is still there.
+    phaseId.value = phase.value?.id ?? ''
+    selectOpen()
+  })
+  if (failed.value) phaseErrors.value = errors.value
+  else phasesDialog.value?.close()
+}
+
 const moveUp = (id: string) =>
   enqueue(async () => {
     const all = [...run.value!.steps]
@@ -418,6 +456,7 @@ function selectPhase(id: string) {
 
 function onKey(event: KeyboardEvent) {
   const target = event.target as HTMLElement
+  if (document.querySelector('dialog[open]')) return
   // Buttons, links and fields use Space themselves.
   if (event.key !== ' ' || event.repeat || !steps.value.length || target.closest('button, a, input, select')) return
   event.preventDefault()
@@ -526,6 +565,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           >
             {{ item.name }} <span class="muted">{{ progressOf(item) }}</span>
           </button>
+          <button type="button" class="edit" @click="editPhases"><PencilIcon /> Edit phases</button>
         </div>
         <div v-if="!isChecked(phase)" ref="boardList" class="choices boards" role="group" aria-label="Board">
           <button
@@ -695,4 +735,5 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </div>
   </template>
   <p v-else-if="!errors.length" class="muted">Loading run…</p>
+  <PhasesDialog v-if="run" ref="phasesDialog" :run="run" :busy="unsaved > 0" :errors="phaseErrors" @save="savePhases" />
 </template>
