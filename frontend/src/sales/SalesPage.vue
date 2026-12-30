@@ -220,7 +220,7 @@ onMounted(async () => {
     <button type="submit" class="primary" :disabled="busy"><PlusIcon /> Add sale</button>
     <p v-if="withoutPrice" class="muted hint">
       {{ withoutPrice.name }} has no sell price yet.
-      <RouterLink :to="`/projects/${withoutPrice.id}`">Set it in the project</RouterLink>, and the price is filled in here next
+      <RouterLink :to="`/projects/${withoutPrice.id}?tab=costs`">Set it in the project</RouterLink>, and the price is filled in here next
       time.
     </p>
   </form>

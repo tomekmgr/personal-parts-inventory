@@ -186,9 +186,9 @@ You can also create a project without a file, and add its parts one by one.
 
 ### Add fixed costs and a sell price
 
-Some things cost money on every board, but aren't worth keeping in stock, such as cables, tubing or packaging. On the page of a project, choose **Add a fixed cost**, and enter a name and what it costs per board. A fixed cost raises the cost of a board, but isn't a step of the build and isn't on the list of parts to order. The **Assembly** page shows only what the parts cost.
+Some things cost money on every board, but aren't worth keeping in stock, such as cables, tubing or packaging. On the page of a project, open the **Costs and price** tab, choose **Add a fixed cost**, and enter a name and what it costs per board. A fixed cost raises the cost of a board, but isn't a step of the build and isn't on the list of parts to order. The **Assembly** page shows only what the parts cost.
 
-Enter a **Sell price** on the same page to see the profit per board on the dashboard. The app doesn't convert currencies, so it shows no profit if some costs are in another currency than the price.
+Enter a **Sell price** on the same tab to see the profit per board on the dashboard. The app doesn't convert currencies, so it shows no profit if some costs are in another currency than the price.
 
 ### See what you can build and what to order
 
@@ -225,7 +225,7 @@ The dashboard keeps the parts that open runs still need out of what you can buil
 
 ### Choose the phases that runs start with
 
-On the page of a project, choose **Set phases for this project** to say which phases its new runs start with. On **New run** you can still change them, for that run only.
+On the page of a project, open the **Phases** tab and choose **Set phases for this project** to say which phases its new runs start with. On **New run** you can still change them, for that run only.
 
 A project without its own phases starts with those of its last run. Its first run starts with the phases under **Settings**. **Build again** always keeps the phases of the run that you repeat.
 

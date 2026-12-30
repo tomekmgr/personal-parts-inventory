@@ -24,8 +24,9 @@ import { tme } from '../vendors'
 import { guessColumns, readBom, readLines, type Bom, type Columns, type Field } from './bom'
 import { keyOf, labelOf } from './candidates'
 import PartPicker from './PartPicker.vue'
+import { projectTabs, type ProjectTab } from './tabs'
 
-const props = defineProps<{ id?: string }>()
+const props = defineProps<{ id?: string; tab?: string }>()
 const router = useRouter()
 
 interface Row {
@@ -69,6 +70,8 @@ const busy = ref<'match' | 'phases' | 'save' | null>(null)
 const errors = ref<string[]>([])
 const problems = ref<string[]>([])
 const errorBox = useTemplateRef('errorBox')
+const formElement = useTemplateRef('formElement')
+const tabButtons = useTemplateRef('tabButtons')
 const picker = useTemplateRef('picker')
 const costNames = useTemplateRef('costNames')
 let nextKey = 0
@@ -87,6 +90,27 @@ const columnLabels: Record<Field, string> = {
   partNumber: 'Part number',
   dnp: 'Do not populate',
 }
+
+const tabNames = Object.keys(projectTabs) as ProjectTab[]
+const openTab = computed(() => tabNames.find((name) => name === props.tab) ?? 'parts')
+/** The tab is in the address, so that other pages can link to it and reloading keeps it. */
+const showTab = (tab: ProjectTab) => router.replace({ query: { tab } })
+
+async function stepTab(event: KeyboardEvent) {
+  const index = tabNames.indexOf(openTab.value)
+  const target = {
+    ArrowLeft: (index || tabNames.length) - 1,
+    ArrowRight: (index + 1) % tabNames.length,
+    Home: 0,
+    End: tabNames.length - 1,
+  }[event.key]
+  if (target === undefined) return
+  event.preventDefault()
+  await showTab(tabNames[target]!)
+  tabButtons.value?.[target]?.focus()
+}
+
+const phasesProblem = computed(() => (form.phases.length ? phaseProblem(form.phases) : ''))
 
 const chosenOf = (row: Row) => row.candidates[row.chosen]
 const withoutPart = computed(() => form.rows.filter((r) => !chosenOf(r)).length)
@@ -255,6 +279,16 @@ function toInput(): ProjectInput {
   }
 }
 
+/** The browser can't point at a field in a closed tab, so this opens the tab first. */
+async function submit() {
+  const wrong = formElement.value?.querySelector(':is(input, select, textarea):invalid')
+  if (!wrong) return save()
+  const tab = tabNames.find((name) => wrong.closest(`#panel-${name}`))
+  if (tab) await showTab(tab)
+  await nextTick()
+  formElement.value?.reportValidity()
+}
+
 const save = () =>
   run('save', async () => {
     await (props.id ? updateProject(props.id, toInput()) : createProject(toInput()))
@@ -292,7 +326,25 @@ onMounted(async () => {
 </script>
 
 <template>
-  <h1>{{ id ? 'Edit project' : 'New project' }}</h1>
+  <div class="page-head stays">
+    <div>
+      <h1>{{ id ? 'Edit project' : 'New project' }}</h1>
+      <p v-if="bom && !matched" class="muted" role="status">Choose “Find parts” before you save.</p>
+      <p v-if="phasesProblem && openTab !== 'phases'" class="muted" role="status">Phases: {{ phasesProblem }}</p>
+    </div>
+    <div v-if="ready" class="buttons">
+      <button
+        type="submit"
+        form="project-form"
+        class="primary"
+        :disabled="busy !== null || (!!bom && !matched) || !!phasesProblem"
+      >
+        <SaveIcon />
+        {{ busy === 'save' ? 'Saving…' : 'Save project' }}
+      </button>
+      <RouterLink to="/projects" class="button"><XIcon /> Cancel</RouterLink>
+    </div>
+  </div>
 
   <div v-if="errors.length" ref="errorBox" class="errors" role="alert" tabindex="-1">
     <p v-for="message in errors" :key="message">{{ message }}</p>
@@ -300,7 +352,7 @@ onMounted(async () => {
   <p v-if="!ready && !errors.length" class="muted">Loading project…</p>
   <RouterLink v-if="!ready && errors.length" to="/projects" class="button"><ArrowLeftIcon /> Back to projects</RouterLink>
 
-  <form v-if="ready" @submit.prevent="save">
+  <form v-if="ready" id="project-form" ref="formElement" novalidate @submit.prevent="submit">
     <div class="fields">
       <label class="wide">
         Name
@@ -309,57 +361,76 @@ onMounted(async () => {
       <label class="full">Notes <textarea v-model="form.notes" maxlength="4000" rows="2"></textarea></label>
     </div>
 
-    <section v-if="!id" aria-labelledby="bom-title">
-      <h2 id="bom-title">KiCad bill of materials</h2>
-      <p id="bom-help" class="muted">
-        Optional. In KiCad's schematic editor, choose Tools, then Generate Bill of Materials, and export a CSV file.
-      </p>
-      <label>
-        CSV file
-        <input type="file" accept=".csv,.tsv,.txt,text/csv" aria-describedby="bom-help" @change="readFile" />
-      </label>
+    <div class="tabs" role="tablist" aria-label="Sections of the project" @keydown="stepTab">
+      <button
+        v-for="name in tabNames"
+        :id="`tab-${name}`"
+        :key="name"
+        ref="tabButtons"
+        type="button"
+        role="tab"
+        :aria-selected="openTab === name"
+        :aria-controls="`panel-${name}`"
+        :tabindex="openTab === name ? 0 : -1"
+        @click="showTab(name)"
+      >
+        {{ projectTabs[name] }}
+      </button>
+    </div>
 
-      <template v-if="bom">
-        <h3>Which column holds what?</h3>
-        <div class="fields">
-          <label v-for="(label, field) in columnLabels" :key="field">
-            {{ label }}
-            <select v-model="columns[field]" @change="matched = false">
-              <option :value="null">Not in this file</option>
-              <option v-for="(name, index) in bom.header" :key="index" :value="index">
-                {{ name || `Column ${index + 1}` }}
-              </option>
-            </select>
-          </label>
-        </div>
-        <p class="muted" role="status">
-          <template v-if="bomLines.lines.length">
-            {{ count(bomLines.lines.length, 'row') }} found. Links to TME products are used from any column.
-          </template>
-          <template v-else>No rows found. Check that the file is a CSV file, and that the columns are right.</template>
-          <template v-if="bomLines.leftOut.length">
-            Left out, because they are marked “do not populate”: {{ bomLines.leftOut.join(', ') }}.
-          </template>
-          <template v-if="bomLines.split.length">
-            Made one row for each component, because each has its own link: {{ bomLines.split.join('; ') }}. Check that
-            each got the right one.
-          </template>
+    <!-- Closed tabs stay in the page, so that saving also checks the fields in them. -->
+    <div v-show="openTab === 'parts'" id="panel-parts" class="tab-panel" role="tabpanel" aria-labelledby="tab-parts">
+      <section v-if="!id" aria-labelledby="bom-title">
+        <h2 id="bom-title">KiCad bill of materials</h2>
+        <p id="bom-help" class="muted">
+          Optional. In KiCad's schematic editor, choose Tools, then Generate Bill of Materials, and export a CSV file.
         </p>
-        <button
-          type="button"
-          :class="{ primary: !matched }"
-          :disabled="busy !== null || !bomLines.lines.length"
-          @click="findParts"
-        >
-          <SearchIcon />
-          {{ busy === 'match' ? 'Finding parts…' : matched ? 'Find parts again' : 'Find parts' }}
-        </button>
-      </template>
-    </section>
+        <label>
+          CSV file
+          <input type="file" accept=".csv,.tsv,.txt,text/csv" aria-describedby="bom-help" @change="readFile" />
+        </label>
 
-    <h2>Parts for one board</h2>
-    <div v-for="problem in problems" :key="problem" class="notice">
-      Only your inventory was searched. {{ problem }}
+        <template v-if="bom">
+          <h3>Which column holds what?</h3>
+          <div class="fields">
+            <label v-for="(label, field) in columnLabels" :key="field">
+              {{ label }}
+              <select v-model="columns[field]" @change="matched = false">
+                <option :value="null">Not in this file</option>
+                <option v-for="(name, index) in bom.header" :key="index" :value="index">
+                  {{ name || `Column ${index + 1}` }}
+                </option>
+              </select>
+            </label>
+          </div>
+          <p class="muted" role="status">
+            <template v-if="bomLines.lines.length">
+              {{ count(bomLines.lines.length, 'row') }} found. Links to TME products are used from any column.
+            </template>
+            <template v-else>No rows found. Check that the file is a CSV file, and that the columns are right.</template>
+            <template v-if="bomLines.leftOut.length">
+              Left out, because they are marked “do not populate”: {{ bomLines.leftOut.join(', ') }}.
+            </template>
+            <template v-if="bomLines.split.length">
+              Made one row for each component, because each has its own link: {{ bomLines.split.join('; ') }}. Check that
+              each got the right one.
+            </template>
+          </p>
+          <button
+            type="button"
+            :class="{ primary: !matched }"
+            :disabled="busy !== null || !bomLines.lines.length"
+            @click="findParts"
+          >
+            <SearchIcon />
+            {{ busy === 'match' ? 'Finding parts…' : matched ? 'Find parts again' : 'Find parts' }}
+          </button>
+        </template>
+      </section>
+
+      <h2>Parts for one board</h2>
+      <div v-for="problem in problems" :key="problem" class="notice">
+        Only your inventory was searched. {{ problem }}
     </div>
     <p v-if="!form.rows.length" class="muted">No parts yet.</p>
     <p v-else class="muted" role="status">
@@ -458,91 +529,87 @@ onMounted(async () => {
       </tbody>
     </table>
     <button type="button" class="add" @click="pick(null)"><PlusIcon /> Add a part</button>
-
-    <h2>Costs and sell price of one board</h2>
-    <p class="muted">
-      Add what isn't in your inventory, such as cables, tubing or the bare board. It raises the cost, but isn't a step of
-      the build. The dashboard shows the full cost and the profit. <VatNote />
-    </p>
-    <fieldset v-for="(cost, index) in form.costs" :key="cost.key" class="fixed-cost">
-      <legend class="visually-hidden">Fixed cost {{ index + 1 }}</legend>
-      <label>
-        Name
-        <input ref="costNames" v-model="cost.name" required maxlength="100" placeholder="Cables" />
-      </label>
-      <label>
-        Cost per board
-        <input v-model="cost.amount" type="number" required min="0" max="999999999" step="any" />
-      </label>
-      <label>
-        Currency
-        <input
-          v-model="cost.currency"
-          required
-          class="currency"
-          maxlength="3"
-          pattern="[A-Za-z]{3}"
-          title="A three-letter code, such as EUR"
-          placeholder="EUR"
-        />
-      </label>
-      <button
-        type="button"
-        class="quiet"
-        :aria-label="`Remove ${cost.name || `fixed cost ${index + 1}`}`"
-        @click="form.costs.splice(index, 1)"
-      >
-        <Trash2Icon />
-        Remove
-      </button>
-    </fieldset>
-    <button type="button" class="add" @click="addCost"><PlusIcon /> Add a fixed cost</button>
-    <div class="fixed-cost sell">
-      <label>
-        Sell price
-        <input v-model="form.sellPrice" type="number" min="0" max="999999999" step="any" placeholder="Not for sale" />
-      </label>
-      <label>
-        Currency
-        <input
-          v-model="form.sellCurrency"
-          :required="form.sellPrice !== ''"
-          class="currency"
-          maxlength="3"
-          pattern="[A-Za-z]{3}"
-          title="A three-letter code, such as EUR"
-          placeholder="EUR"
-        />
-      </label>
     </div>
 
-    <h2>Phases of a new assembly run</h2>
-    <template v-if="form.phases.length">
+    <div v-show="openTab === 'costs'" id="panel-costs" class="tab-panel" role="tabpanel" aria-labelledby="tab-costs">
+      <h2>Costs and sell price of one board</h2>
       <p class="muted">
-        New runs of this project start with these phases. You can still change them for a single run. “Build again” keeps
-        the phases of the run that you repeat.
+        Add what isn't in your inventory, such as cables, tubing or the bare board. It raises the cost, but isn't a step of
+        the build. The dashboard shows the full cost and the profit. <VatNote />
       </p>
-      <PhaseEditor v-model="form.phases" />
-      <p v-if="phaseProblem(form.phases)" class="errors" role="alert">{{ phaseProblem(form.phases) }}</p>
-      <button type="button" class="add" @click="form.phases = []"><Trash2Icon /> Remove the project's own phases</button>
-    </template>
-    <template v-else>
-      <p class="muted">
-        This project has no phases of its own. A new run starts with those of the last run, and the first run with those
-        from <RouterLink to="/settings">Settings</RouterLink>.
-      </p>
-      <button type="button" class="add" :disabled="busy !== null" @click="choosePhases">
-        <PlusIcon /> Set phases for this project
-      </button>
-    </template>
+      <fieldset v-for="(cost, index) in form.costs" :key="cost.key" class="fixed-cost">
+        <legend class="visually-hidden">Fixed cost {{ index + 1 }}</legend>
+        <label>
+          Name
+          <input ref="costNames" v-model="cost.name" required maxlength="100" placeholder="Cables" />
+        </label>
+        <label>
+          Cost per board
+          <input v-model="cost.amount" type="number" required min="0" max="999999999" step="any" />
+        </label>
+        <label>
+          Currency
+          <input
+            v-model="cost.currency"
+            required
+            class="currency"
+            maxlength="3"
+            pattern="[A-Za-z]{3}"
+            title="A three-letter code, such as EUR"
+            placeholder="EUR"
+          />
+        </label>
+        <button
+          type="button"
+          class="quiet"
+          :aria-label="`Remove ${cost.name || `fixed cost ${index + 1}`}`"
+          @click="form.costs.splice(index, 1)"
+        >
+          <Trash2Icon />
+          Remove
+        </button>
+      </fieldset>
+      <button type="button" class="add" @click="addCost"><PlusIcon /> Add a fixed cost</button>
+      <div class="fixed-cost sell">
+        <label>
+          Sell price
+          <input v-model="form.sellPrice" type="number" min="0" max="999999999" step="any" placeholder="Not for sale" />
+        </label>
+        <label>
+          Currency
+          <input
+            v-model="form.sellCurrency"
+            :required="form.sellPrice !== ''"
+            class="currency"
+            maxlength="3"
+            pattern="[A-Za-z]{3}"
+            title="A three-letter code, such as EUR"
+            placeholder="EUR"
+          />
+        </label>
+      </div>
+    </div>
 
-    <div class="buttons end">
-      <button type="submit" class="primary" :disabled="busy !== null || (!!bom && !matched) || (!!form.phases.length && !!phaseProblem(form.phases))">
-        <SaveIcon />
-        {{ busy === 'save' ? 'Saving…' : 'Save project' }}
-      </button>
-      <RouterLink to="/projects" class="button"><XIcon /> Cancel</RouterLink>
-      <span v-if="bom && !matched" class="muted" role="status">Choose “Find parts” before you save.</span>
+    <div v-show="openTab === 'phases'" id="panel-phases" class="tab-panel" role="tabpanel" aria-labelledby="tab-phases">
+      <h2>Phases of a new assembly run</h2>
+      <template v-if="form.phases.length">
+        <p class="muted">
+          New runs of this project start with these phases. You can still change them for a single run. “Build again” keeps
+          the phases of the run that you repeat.
+        </p>
+        <PhaseEditor v-model="form.phases" />
+        <p v-if="phasesProblem" class="errors" role="alert">{{ phasesProblem }}</p>
+        <button type="button" class="add" @click="form.phases = []"><Trash2Icon /> Remove the project's own phases</button>
+      </template>
+      <template v-else>
+        <p class="muted">
+          This project has no phases of its own. A new run starts with those of the last run, and the first run with those
+          from <RouterLink to="/settings">Settings</RouterLink>.
+        </p>
+        <button type="button" class="add" :disabled="busy !== null" @click="choosePhases">
+          <PlusIcon /> Set phases for this project
+        </button>
+      </template>
     </div>
   </form>
 
