@@ -1315,9 +1315,6 @@ dialog::backdrop {
   .stages button {
     flex: 1 1 auto;
   }
-  .stages .edit {
-    flex: none;
-  }
   .choose .boards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));

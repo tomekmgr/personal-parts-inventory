@@ -521,6 +521,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </div>
     <div class="buttons">
       <button type="button" :disabled="!undos.length" @click="undo"><Undo2Icon /> Undo</button>
+      <button type="button" class="primary" :disabled="closing" @click="close"><SaveIcon /> Save and close</button>
+      <RouterLink :to="`/assembly/new?from=${run.id}`" class="button"><RepeatIcon /> Build again</RouterLink>
+      <button type="button" @click="editPhases"><PencilIcon /> Edit phases</button>
       <button
         type="button"
         :disabled="inProject"
@@ -529,8 +532,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       >
         <FolderInputIcon /> {{ inProject ? 'Saved to project' : 'Save to project' }}
       </button>
-      <RouterLink :to="`/assembly/new?from=${run.id}`" class="button"><RepeatIcon /> Build again</RouterLink>
-      <button type="button" class="primary" :disabled="closing" @click="close"><SaveIcon /> Save and close</button>
     </div>
   </div>
 
@@ -565,7 +566,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           >
             {{ item.name }} <span class="muted">{{ progressOf(item) }}</span>
           </button>
-          <button type="button" class="edit" @click="editPhases"><PencilIcon /> Edit phases</button>
         </div>
         <div v-if="!isChecked(phase)" ref="boardList" class="choices boards" role="group" aria-label="Board">
           <button
