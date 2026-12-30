@@ -9,36 +9,31 @@ public sealed class UnitOfWork(PpiDbContext dbContext) : IUnitOfWork
 {
     public async Task SaveChangesAsync(CancellationToken ct)
     {
-        while (true)
+        try
         {
-            try
-            {
-                await dbContext.SaveChangesAsync(ct);
-                return;
-            }
-            catch (DbUpdateException e)
-                when (e.InnerException
-                        is PostgresException
-                        {
-                            SqlState: PostgresErrorCodes.UniqueViolation,
-                            TableName: "Vendors",
-                        }
-                )
-            {
-                // Nothing was saved. Every round replaces at least one new vendor, so this ends.
-                if (!await UseExistingVendorsAsync(ct))
-                {
-                    throw;
-                }
-            }
+            await dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (IsVendorTaken(e))
+        {
+            // Nothing was saved yet.
+            await UseExistingVendorsAsync(ct);
+            await dbContext.SaveChangesAsync(ct);
         }
     }
 
+    private static bool IsVendorTaken(DbUpdateException e) =>
+        e.InnerException
+            is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                TableName: "Vendors",
+            };
+
     /// <summary>
     /// Another request can add a vendor after this one looked for it. Uses that vendor instead of adding
-    /// it twice. Returns whether there was one.
+    /// it twice.
     /// </summary>
-    private async Task<bool> UseExistingVendorsAsync(CancellationToken ct)
+    private async Task UseExistingVendorsAsync(CancellationToken ct)
     {
         var added = dbContext
             .ChangeTracker.Entries<Vendor>()
@@ -62,7 +57,5 @@ public sealed class UnitOfWork(PpiDbContext dbContext) : IUnitOfWork
 
             duplicate.State = EntityState.Detached;
         }
-
-        return existing.Count > 0;
     }
 }
