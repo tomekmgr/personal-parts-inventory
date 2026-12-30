@@ -30,5 +30,30 @@ services:
       timeout: 3s
       retries: 30
 
+  ppi-backup:
+    build: ./backup
+    restart: unless-stopped
+    init: true
+    environment:
+      PGHOST: ppi-db
+      PGUSER: ppi
+      PGPASSWORD: ${PPI_DB_PASSWORD:?Set PPI_DB_PASSWORD}
+      PGDATABASE: ppi
+      PPI_BACKUP_TIME: ${PPI_BACKUP_TIME:-03:00}
+      PPI_BACKUP_KEEP: ${PPI_BACKUP_KEEP:-30}
+      TZ: ${PPI_TIME_ZONE:-UTC}
+    volumes:
+      # Next to the folder with the code, because Dokploy empties that one on each deployment.
+      - ${PPI_BACKUP_DIR:-../files/backups}:/backups
+    depends_on:
+      ppi-db:
+        condition: service_healthy
+    healthcheck:
+      # Unhealthy when the last good backup is older than 26 hours.
+      test: ["CMD", "ppi-backup", "healthy"]
+      interval: 1m
+      start_period: 5m
+      start_interval: 2s
+
 volumes:
   db-data:

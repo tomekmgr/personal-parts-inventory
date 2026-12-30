@@ -1,0 +1,165 @@
+#!/bin/sh
+# Backs up the PPI database every night, and restores it. See "Back up your data" in README.md.
+#
+#   ppi-backup schedule        back up every night (what the container does)
+#   ppi-backup now             back up now
+#   ppi-backup list            list the backups
+#   ppi-backup restore FILE    replace the app's data with a backup
+#   ppi-backup healthy         succeed if there is a backup from the last 26 hours
+#
+# PGHOST, PGUSER, PGPASSWORD and PGDATABASE say which database.
+set -eu
+# The backups contain the TME key, so only their owner may read them.
+umask 077
+
+dir=/backups
+time=${PPI_BACKUP_TIME:-03:00}
+keep=${PPI_BACKUP_KEEP:-30}
+# Backups are restored here first, next to the app's own database.
+scratch=${PGDATABASE}_restore
+
+log() { echo "$(date '+%F %T') $*"; }
+fail() {
+  log "$*" >&2
+  exit 1
+}
+
+# Runs SQL from stdin, outside the app's own database.
+admin_sql() { psql --dbname postgres --no-psqlrc --quiet --tuples-only --no-align --set ON_ERROR_STOP=1 "$@"; }
+
+# Only backups that passed their test have this kind of name.
+backups() { find "$dir" -maxdepth 1 -type f -name 'ppi-????-??-??_??????.dump' | sort; }
+
+drop_scratch() { echo "DROP DATABASE IF EXISTS \"$scratch\" WITH (FORCE);" | admin_sql 2>/dev/null; }
+
+has_app_data() {
+  [ "$(psql --dbname "$1" --no-psqlrc -tAc "SELECT to_regclass('\"__EFMigrationsHistory\"') IS NOT NULL")" = t ]
+}
+
+# Restores the file into the scratch database. Fails if any part of it is damaged or missing.
+restore_to_scratch() {
+  drop_scratch
+  createdb --template template0 "$scratch"
+  pg_restore --dbname "$scratch" --no-owner --exit-on-error --single-transaction "$1" ||
+    fail "$(basename "$1") can't be restored. The app's data was not changed."
+  has_app_data "$scratch" || fail "$(basename "$1") is not a backup of PPI. The app's data was not changed."
+}
+
+back_up() {
+  has_app_data "$PGDATABASE" || fail "There is no app data to back up."
+  partial=$dir/.partial.dump
+  rm -f "$partial"
+  pg_dump --format custom --file "$partial"
+  restore_to_scratch "$partial"
+  drop_scratch
+  # Give the file to the owner of the folder, so that they can copy it without root.
+  chown "$(stat -c %u:%g "$dir")" "$partial" 2>/dev/null || true
+  sync "$partial"
+  name=ppi-$(date +%F_%H%M%S).dump
+  # Never replace a backup that was made in the same second.
+  while [ -e "$dir/$name" ]; do
+    sleep 1
+    name=ppi-$(date +%F_%H%M%S).dump
+  done
+  mv "$partial" "$dir/$name"
+  log "Backed up to $name ($(du -h "$dir/$name" | cut -f1)), and tested that it can be restored."
+}
+
+delete_old() {
+  backups | sort -r | tail -n "+$((keep + 1))" | while read -r file; do
+    rm -f "$file"
+    log "Deleted the old backup $(basename "$file")."
+  done
+}
+
+restore() {
+  file=$dir/$(basename "$1")
+  [ -f "$file" ] || fail "There is no file $(basename "$1") in the backups folder. See: ppi-backup list"
+
+  # In a process of its own, so that a failure doesn't end this one.
+  if "$0" now; then
+    previous=
+  else
+    previous=${PGDATABASE}_before_$(date +%Y%m%d%H%M%S)
+  fi
+
+  restore_to_scratch "$file"
+  replaced=${previous:-${PGDATABASE}_replaced}
+
+  # The app can't connect while the databases change places.
+  admin_sql --set db="$PGDATABASE" --set scratch="$scratch" --set replaced="$replaced" >/dev/null <<'SQL' || {
+ALTER DATABASE :"db" ALLOW_CONNECTIONS false;
+SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity WHERE datname = :'db';
+BEGIN;
+ALTER DATABASE :"db" RENAME TO :"replaced";
+ALTER DATABASE :"scratch" RENAME TO :"db";
+COMMIT;
+SQL
+    echo "ALTER DATABASE \"$PGDATABASE\" ALLOW_CONNECTIONS true;" | admin_sql
+    fail "Couldn't replace the data. The app still has what it had."
+  }
+
+  if [ -n "$previous" ]; then
+    echo "ALTER DATABASE \"$previous\" ALLOW_CONNECTIONS true;" | admin_sql
+    log "The data from before couldn't be backed up. It is still in the database $previous."
+  else
+    echo "DROP DATABASE \"$replaced\" WITH (FORCE);" | admin_sql
+  fi
+  log "Restored $(basename "$file"). Now restart the app."
+}
+
+# The name that a backup would have if it was made when the last one was due.
+last_due() {
+  due=$(date +%F)_$(echo "$time" | tr -d :)00
+  if [ "$(date +%F_%H%M%S)" \< "$due" ]; then
+    due=$(date -d "@$(($(date +%s) - 86400))" +%F)_${due#*_}
+  fi
+  echo "ppi-$due.dump"
+}
+
+schedule() {
+  echo "$time" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$' || fail "PPI_BACKUP_TIME must be a time such as 03:00."
+  echo "$keep" | grep -Eq '^[1-9][0-9]*$' || fail "PPI_BACKUP_KEEP must be a number above 0."
+  log "Backing up every night at $time ($(date +%Z)), and keeping the last $keep backups."
+
+  # Compares with the newest backup instead of waiting for the time, so that a computer
+  # that was off at night catches up when it starts.
+  while true; do
+    newest=$(backups | tail -n 1)
+    if [ "$(basename "${newest:-none}")" \< "$(last_due)" ] || [ -z "$newest" ]; then
+      if ! has_app_data "$PGDATABASE"; then
+        # The app hasn't created its tables yet, or the database is restarting.
+        sleep 5
+        continue
+      elif "$0" now; then
+        delete_old
+      else
+        log "The backup failed. Trying again in an hour." >&2
+        sleep 3600
+      fi
+    fi
+    sleep 30
+  done
+}
+
+command=${1:-}
+case $command in
+  now | restore)
+    # One at a time, because they share the scratch database.
+    if [ -z "${PPI_BACKUP_LOCKED:-}" ]; then
+      PPI_BACKUP_LOCKED=1 exec flock /tmp/ppi-backup.lock "$0" "$@"
+    fi
+    ;;
+esac
+
+case $command in
+  schedule) schedule ;;
+  now) back_up ;;
+  list) backups | while read -r file; do echo "$(basename "$file")  $(du -h "$file" | cut -f1)"; done ;;
+  restore)
+    [ $# -eq 2 ] || fail "Say which backup, such as: ppi-backup restore ppi-2026-01-31_030000.dump"
+    restore "$2"
+    ;;
+  healthy) find "$dir" -maxdepth 1 -name 'ppi-*.dump' -mmin -1560 | grep -q . ;;
+  *) fail "Use: ppi-backup schedule, now, list, restore FILE or healthy" ;;
+esac
