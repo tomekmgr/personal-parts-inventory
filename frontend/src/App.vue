@@ -1,18 +1,11 @@
+<script setup lang="ts">
+import TopMenu from './TopMenu.vue'
+</script>
+
 <template>
   <header class="top">
     <RouterLink to="/" class="brand">Personal Parts Inventory</RouterLink>
-    <nav>
-      <RouterLink to="/">Dashboard</RouterLink>
-      <RouterLink to="/parts">Parts</RouterLink>
-      <RouterLink to="/scan">Scan</RouterLink>
-      <RouterLink to="/projects">Projects</RouterLink>
-      <RouterLink to="/assembly">Assembly</RouterLink>
-      <RouterLink to="/finished">Finished</RouterLink>
-      <RouterLink to="/sales">Sales</RouterLink>
-      <RouterLink to="/spending">Spending</RouterLink>
-      <RouterLink to="/balance">Balance</RouterLink>
-      <RouterLink to="/settings">Settings</RouterLink>
-    </nav>
+    <TopMenu />
   </header>
   <main>
     <!-- The key makes a new page for another part, even though it is the same kind of page. -->

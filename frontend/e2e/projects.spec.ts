@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 test('creates a project from a KiCad file and removes it', async ({ page }) => {
   const name = `Test board ${Date.now()}`
   await page.goto('/')
+  await page.getByRole('button', { name: 'Build', exact: true }).click()
   await page.getByRole('link', { name: 'Projects' }).click()
   await page.getByRole('link', { name: 'New project' }).click()
 
@@ -43,6 +44,7 @@ test('creates a project from a KiCad file and removes it', async ({ page }) => {
   const row = page.getByRole('row').filter({ has: page.getByRole('link', { name }) })
   await expect(row.getByText('5.00 PLN per board')).toBeVisible()
   await expect(row.getByText('at most 25.00 PLN profit')).toBeVisible()
+  await page.getByRole('button', { name: 'Build', exact: true }).click()
   await page.getByRole('link', { name: 'Projects' }).click()
 
   await page.getByRole('button', { name: `Remove ${name}` }).click()

@@ -40,6 +40,7 @@ test('import an invoice, and find it left out the second time', async ({ page })
   await expect(page.getByRole('link', { name: number })).toBeHidden()
 
   // The money is spent, even without the part. It counts on the day of the invoice.
+  await page.getByRole('button', { name: 'Money', exact: true }).click()
   await page.getByRole('link', { name: 'Spending' }).click()
   await page.getByLabel('Year').selectOption('2026')
   const spent = page.getByRole('row').filter({ hasText: number })
