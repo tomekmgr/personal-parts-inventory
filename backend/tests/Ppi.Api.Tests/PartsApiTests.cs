@@ -1,8 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Ppi.Application.Parts;
 using Ppi.Application.Vendors;
+using Ppi.Domain;
+using Ppi.Infrastructure;
 
 namespace Ppi.Api.Tests;
 
@@ -97,6 +101,52 @@ public sealed class PartsApiTests(ApiFixture api)
         Assert.Equal(created.CreatedAt, part.CreatedAt, TimeSpan.FromMilliseconds(1));
         Assert.True(part.UpdatedAt > created.UpdatedAt);
         Assert.Equal(["B2", "B-REEL", "C1"], part.Vendors.Select(v => v.Sku));
+    }
+
+    [Fact]
+    public async Task Uses_a_vendor_that_another_request_adds_at_the_same_time()
+    {
+        var name = Unique("Shop");
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PpiDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync(Cancel);
+        db.Vendors.Add(Vendor.Create(name).Value);
+        await db.SaveChangesAsync(Cancel);
+
+        // The request can't see that vendor yet, so it adds its own, and waits for this transaction.
+        var creating = CreateAsync(
+            new
+            {
+                name = Unique("Resistor"),
+                quantityInStock = 1,
+                vendors = new[]
+                {
+                    new { vendorName = name.ToUpperInvariant(), sku = "A" },
+                    new { vendorName = name, sku = "B" },
+                    new { vendorName = Unique("Other shop"), sku = "C" },
+                },
+            }
+        );
+        while (
+            !creating.IsCompleted
+            && await db
+                .Database.SqlQuery<int>(
+                    $"SELECT count(*)::int AS \"Value\" FROM pg_locks WHERE NOT granted AND locktype = 'transactionid'"
+                )
+                .SingleAsync(Cancel) == 0
+        )
+        {
+            await Task.Delay(20, Cancel);
+        }
+
+        Assert.False(creating.IsCompleted);
+        await transaction.CommitAsync(Cancel);
+
+        var part = await creating;
+        Assert.Equal([name, name], part.Vendors.Take(2).Select(v => v.VendorName));
+        var read = await _client.GetFromJsonAsync<PartDto>($"/api/parts/{part.Id}", Cancel);
+        Assert.Equal(["A", "B", "C"], read!.Vendors.Select(v => v.Sku));
+        Assert.Equal(name, read.Vendors[0].VendorName);
     }
 
     [Fact]

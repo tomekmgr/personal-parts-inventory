@@ -342,7 +342,7 @@ Api uses Application and Infrastructure, Infrastructure uses Application, and Ap
 - Entities check their own rules. Create them with their `Create` method, which returns `ErrorOr<T>`, and change them only through their methods.
 - Expected failures, such as invalid input, are returned as `ErrorOr` errors, not thrown as exceptions.
 - Each use case is a command (`ICommand<TResult>`) or a query (`IQuery<TResult>`) in `Ppi.Application`, with one handler that returns `ErrorOr<TResult>`. Command handlers go in `Ppi.Application`. Query handlers go in `Ppi.Infrastructure`, where they read the database directly.
-- Command handlers change data through the repositories in `Ppi.Domain`, and save once at the end with `IUnitOfWork`.
+- Command handlers change data through the repositories in `Ppi.Domain`, and save once at the end with `IUnitOfWork`. New vendors are the exception: `IVendorRepository` adds them right away, so that two requests can't add the same one.
 - Scrutor registers the handlers. They must be `public`, or it skips them. A test checks this.
 - Controllers send commands and queries through `IDispatcher`, and turn errors into responses with `ToProblem()`. See `PartsController` for an example.
 - CSharpier formats the code when you build. On GitHub, the build fails if code isn't formatted.
