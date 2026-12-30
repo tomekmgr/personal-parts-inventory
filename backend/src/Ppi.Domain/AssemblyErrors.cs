@@ -7,6 +7,12 @@ public static class AssemblyErrors
     public static Error RunNotFound { get; } =
         Error.NotFound("AssemblyRun.NotFound", "This assembly run no longer exists.");
 
+    public static Error RunOfAnotherProject { get; } =
+        Error.Validation(
+            "AssemblyRun.OfAnotherProject",
+            "This assembly run builds another project."
+        );
+
     public static Error BoardsOutOfRange { get; } =
         Error.Validation(
             "AssemblyRun.BoardsOutOfRange",
@@ -47,6 +53,18 @@ public static class AssemblyErrors
         Error.Validation(
             "AssemblyRun.StepsDontMatch",
             "The new order must list every step of the run once. Reload the page, then try again."
+        );
+
+    public static Error PhasesDontMatch { get; } =
+        Error.Validation(
+            "AssemblyRun.PhasesDontMatch",
+            "The phases of this run have changed. Reload the page, then try again."
+        );
+
+    public static Error StepsWithoutPhase { get; } =
+        Error.Validation(
+            "AssemblyRun.StepsWithoutPhase",
+            "Choose another phase for the steps of each phase that you remove."
         );
 
     public static Error PhasesOutOfRange { get; } =

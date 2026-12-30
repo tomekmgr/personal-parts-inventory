@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Ppi.Application.Assembly;
 using Ppi.Application.Dispatcher;
 using Ppi.Application.Projects;
 
@@ -32,6 +33,23 @@ public sealed class ProjectsController(IDispatcher dispatcher) : ControllerBase
         );
         return result.Match<ActionResult<ProjectDto>>(
             project => project,
+            errors => errors.ToProblem()
+        );
+    }
+
+    /// <summary>Gets the picture of the board that new runs start with.</summary>
+    [HttpGet("{id:guid}/drawing")]
+    public async Task<ActionResult<DrawingDto>> GetDrawing(
+        Guid id,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await dispatcher.DispatchQueryAsync(
+            new GetProjectDrawingQuery(id),
+            cancellationToken
+        );
+        return result.Match<ActionResult<DrawingDto>>(
+            drawing => drawing,
             errors => errors.ToProblem()
         );
     }

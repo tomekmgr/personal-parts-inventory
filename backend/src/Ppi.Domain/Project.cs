@@ -34,6 +34,9 @@ public sealed class Project
     /// </summary>
     public IReadOnlyCollection<DefaultPhase> Phases => _phases.AsReadOnly();
 
+    /// <summary>The steps and their mount order that the user saved from a run, or null.</summary>
+    public ProjectFlow? Flow { get; private set; }
+
     /// <summary>Creates a project, or returns every rule that the values break.</summary>
     public static ErrorOr<Project> Create(string? name, string? notes, DateTimeOffset now)
     {
@@ -106,7 +109,7 @@ public sealed class Project
 
     /// <summary>
     /// Replaces the phases that new runs start with, or changes nothing and returns every rule that they break.
-    /// None at all means that the project has no phases of its own.
+    /// None at all means that the project has no phases of its own. That also removes its flow.
     /// </summary>
     public ErrorOr<Updated> SetPhases(
         IReadOnlyCollection<AssemblyPhaseDetails> phases,
@@ -122,7 +125,46 @@ public sealed class Project
 
         _phases.Clear();
         _phases.AddRange(created.Value);
+        if (_phases.Count == 0)
+        {
+            Flow = null;
+        }
+
         UpdatedAt = now;
+        return Result.Updated;
+    }
+
+    /// <summary>
+    /// Makes new runs start with the phases, the steps and the mount order that a run of this project has now.
+    /// </summary>
+    public ErrorOr<Updated> SaveFlow(AssemblyRun run, DateTimeOffset now)
+    {
+        if (run.ProjectId != Id)
+        {
+            return AssemblyErrors.RunOfAnotherProject;
+        }
+
+        var phases = run.Phases.OrderBy(p => p.Position).ToList();
+        var details = phases.ConvertAll(p => new AssemblyPhaseDetails(p.Name, p.Kind));
+        var copied = DefaultPhase.CreateList(details);
+        if (copied.IsError)
+        {
+            return copied.Errors;
+        }
+
+        var updated = SetPhases(details, now);
+        if (updated.IsError)
+        {
+            return updated.Errors;
+        }
+
+        Flow ??= ProjectFlow.Create(Id);
+        Flow.Replace(
+            copied.Value,
+            run.Steps.OrderBy(s => s.Position)
+                .Select(s => FlowStep.Create(s, phases.FindIndex(p => p.Id == s.PhaseId))),
+            now
+        );
         return Result.Updated;
     }
 

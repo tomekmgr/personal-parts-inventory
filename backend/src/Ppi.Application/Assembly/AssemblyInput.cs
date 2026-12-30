@@ -23,6 +23,19 @@ public sealed record AssemblyPhaseInput(
     [property: JsonConverter(typeof(JsonStringEnumConverter<PhaseKind>))] PhaseKind? Kind
 );
 
+/// <summary>Every phase that the run should have, in the new order.</summary>
+public sealed record PhasesInput(IReadOnlyList<PhaseChangeInput?>? Phases);
+
+/// <param name="Id">The phase of the run to keep. Leave it out to add a new one.</param>
+/// <param name="Kind">Only for a new phase. One that the run has keeps its kind.</param>
+/// <param name="TakesStepsOf">The phases that are removed, and whose steps go to the end of this one.</param>
+public sealed record PhaseChangeInput(
+    Guid? Id,
+    string? Name,
+    [property: JsonConverter(typeof(JsonStringEnumConverter<PhaseKind>))] PhaseKind? Kind,
+    IReadOnlyList<Guid>? TakesStepsOf = null
+);
+
 public sealed record AssemblyStepInput
 {
     /// <summary>The place of its phase in the list of phases, counted from 0.</summary>

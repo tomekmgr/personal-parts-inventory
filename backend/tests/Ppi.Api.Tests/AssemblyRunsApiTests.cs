@@ -227,6 +227,121 @@ public sealed class AssemblyRunsApiTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task Saves_the_flow_of_a_run_to_its_project()
+    {
+        var (_, project, run) = await StartAsync(stock: 1, boards: 1);
+        var url = $"/api/projects/{project.Id}";
+        var saveUrl = $"/api/assembly-runs/{run.Id}/save-to-project";
+        Assert.Null((await GetAsync<ProjectDto>(url)).Flow);
+
+        // The first time without a picture, and then twice with one.
+        foreach (var data in new[] { null, "first", "second" })
+        {
+            if (data is not null)
+            {
+                await _client.PutAsJsonAsync(
+                    $"/api/assembly-runs/{run.Id}/drawing",
+                    new DrawingInput(data),
+                    Cancel
+                );
+            }
+
+            var saved = await _client.PostAsync(saveUrl, null, Cancel);
+            Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+            Assert.Equal(data, (await GetAsync<DrawingDto>($"{url}/drawing")).Data);
+        }
+
+        // Moves C3 to the front, without saving that to the project.
+        await SendAsync(
+            HttpMethod.Put,
+            run.Id,
+            "order",
+            new MountOrderInput([
+                new(run.Steps[1].Id, run.Phases[3].Id),
+                new(run.Steps[0].Id, run.Phases[0].Id),
+            ])
+        );
+        await _client.DeleteAsync($"/api/assembly-runs/{run.Id}", Cancel);
+        var kept = await GetAsync<ProjectDto>(url);
+        Assert.Equal(run.Phases.Select(p => p.Name), kept.Phases.Select(p => p.Name));
+        Assert.Equal(run.Phases.Select(p => p.Kind), kept.Flow!.Phases.Select(p => p.Kind));
+        Assert.Equal(
+            [(0, "C1, C2"), (2, "C3")],
+            kept.Flow.Steps.Select(s => (s.Phase, s.References!))
+        );
+        Assert.Equal("second", (await GetAsync<DrawingDto>($"{url}/drawing")).Data);
+
+        var gone = await _client.PostAsync(saveUrl, null, Cancel);
+        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+
+        // Other phases keep the order. Removing them all removes it, and the picture.
+        var input = new ProjectInput { Name = kept.Name, Phases = [new("Front", PhaseKind.Top)] };
+        await _client.PutAsJsonAsync(url, input, Cancel);
+        Assert.Equal(2, (await GetAsync<ProjectDto>(url)).Flow!.Steps.Count);
+        await _client.PutAsJsonAsync(url, input with { Phases = [] }, Cancel);
+        Assert.Null((await GetAsync<ProjectDto>(url)).Flow);
+        Assert.Null((await GetAsync<DrawingDto>($"{url}/drawing")).Data);
+    }
+
+    [Fact]
+    public async Task Changes_the_phases_of_a_run()
+    {
+        var (_, project, run) = await StartAsync(stock: 10, boards: 1);
+        var (top, test, bottom, pack) = (
+            run.Phases[0],
+            run.Phases[1],
+            run.Phases[2],
+            run.Phases[3]
+        );
+        await SendAsync(HttpMethod.Post, run.Id, "place", Placements((run.Steps[1], 1)));
+        await SendAsync(
+            HttpMethod.Put,
+            run.Id,
+            $"phases/{test.Id}/boards/1",
+            new CheckInput(false)
+        );
+
+        // Bottom side and the failed test go away. A new phase takes the steps.
+        run = await SendAsync(
+            HttpMethod.Put,
+            run.Id,
+            "phases",
+            new PhasesInput([
+                new(null, "Second pass", PhaseKind.Bottom, [bottom.Id]),
+                new(top.Id, "Front", null),
+                new(pack.Id, pack.Name, null),
+            ])
+        );
+        Assert.Equal(["Second pass", "Front", "Package"], run.Phases.Select(p => p.Name));
+        Assert.Equal([run.Phases[1].Id, run.Phases[0].Id], run.Steps.Select(s => s.PhaseId));
+        Assert.Equal([1], run.Steps[1].PlacedOn);
+        Assert.False(run.Boards[0].IsSetAside);
+        var kept = await GetAsync<AssemblyRunDto>($"/api/assembly-runs/{run.Id}");
+        Assert.Equal(run.Phases.Select(p => p.Id), kept.Phases.Select(p => p.Id));
+        Assert.Equal(run.Steps.Select(s => s.PhaseId), kept.Steps.Select(s => s.PhaseId));
+
+        // Another phase opens a finished board again.
+        await SendAsync(HttpMethod.Post, run.Id, "place", Placements((run.Steps[0], 1)));
+        await SendAsync(HttpMethod.Put, run.Id, $"phases/{pack.Id}/boards/1", new CheckInput(true));
+        Assert.Equal((1, 1, 0), await CountsAsync(run.Id));
+        await SendAsync(
+            HttpMethod.Put,
+            run.Id,
+            "phases",
+            new PhasesInput([
+                .. run.Phases.Select(p => new PhaseChangeInput(p.Id, p.Name, null)),
+                new(null, "Test", PhaseKind.Test),
+            ])
+        );
+        Assert.Equal((1, 0, 0), await CountsAsync(run.Id));
+
+        await _client.PostAsync($"/api/assembly-runs/{run.Id}/save-to-project", null, Cancel);
+        var saved = await GetAsync<ProjectDto>($"/api/projects/{project.Id}");
+        Assert.Equal(["Second pass", "Front", "Package", "Test"], saved.Phases.Select(p => p.Name));
+        Assert.Equal([1, 0], saved.Flow!.Steps.Select(s => s.Phase));
+    }
+
+    [Fact]
     public async Task Adjusts_the_stock_of_a_part()
     {
         var part = await PostAsync<PartDto>(

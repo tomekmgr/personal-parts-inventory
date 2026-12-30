@@ -5,6 +5,8 @@ import {
   CheckIcon,
   CircleQuestionMarkIcon,
   CircleXIcon,
+  FolderInputIcon,
+  PencilIcon,
   RepeatIcon,
   ReplaceIcon,
   RotateCwIcon,
@@ -17,17 +19,20 @@ import { useRouter } from 'vue-router'
 import {
   adjustStock,
   arrangeSteps,
+  changePhases,
   checkBoard,
   getDrawing,
   getRun,
   messagesOf,
   placeParts,
   saveDrawing,
+  saveToProject,
   unplaceParts,
   usePart,
   type AssemblyRun,
   type AssemblyStep,
   type Phase,
+  type PhaseChange,
   type Placement,
   type Substitute,
 } from '../api'
@@ -36,6 +41,7 @@ import { numberOf } from '../parts/partLabel'
 import { amountText, isEnough } from '../parts/units'
 import BoardView from './BoardView.vue'
 import { useDragOrder } from './dragOrder'
+import PhasesDialog from './PhasesDialog.vue'
 import type { Drawing } from './drawing'
 import { NotAnIbom, readIbom } from './ibom'
 import { listReferences } from './steps'
@@ -177,6 +183,9 @@ function selectNext() {
   }
 }
 
+/** Whether the project has the flow that the run has now. Not known after the page opens. */
+const inProject = ref(false)
+
 /** Requests run one after another, so that fast key presses each count and see the latest state. */
 let queue = Promise.resolve()
 /** How many changes wait for the server, and whether it refused the last one. */
@@ -208,6 +217,13 @@ async function close() {
   closing.value = false
   if (!waited || !failed.value) await router.push({ path: '/assembly', state: { closedRun: props.id } })
 }
+
+/** Makes new runs of the project start with the phases and the order of this one. */
+const keepFlow = () =>
+  enqueue(async () => {
+    await saveToProject(props.id)
+    inProject.value = true
+  })
 
 /** Makes a change, and remembers how to take it back. */
 async function change(action: () => Promise<AssemblyRun>, takeBack: () => Promise<AssemblyRun>) {
@@ -290,10 +306,49 @@ function mark(number: number, passed: boolean) {
 function arrange(rearranged: AssemblyStep[]) {
   const pick = (items: AssemblyStep[]) => items.map(({ id, phaseId }) => ({ id, phaseId }))
   const before = pick(run.value!.steps)
+  const save = async (order: typeof before) => {
+    const arranged = await arrangeSteps(props.id, order)
+    inProject.value = false
+    return arranged
+  }
   return change(
-    () => arrangeSteps(props.id, pick(rearranged)),
-    () => arrangeSteps(props.id, before),
+    () => save(pick(rearranged)),
+    () => save(before),
   )
+}
+
+const phasesDialog = ref<InstanceType<typeof PhasesDialog>>()
+const phaseErrors = ref<string[]>([])
+
+function editPhases() {
+  phaseErrors.value = []
+  phasesDialog.value?.open()
+}
+
+async function savePhases(changes: PhaseChange[], removes: boolean) {
+  await enqueue(async () => {
+    const save = async (phases: PhaseChange[]) => {
+      const changed = await changePhases(props.id, phases)
+      inProject.value = false
+      return changed
+    }
+    if (removes) {
+      run.value = await save(changes)
+      // Earlier changes can be about a phase that is gone.
+      undos.value = []
+    } else {
+      const before = phases.value.map(({ id, name, kind }) => ({ id, name, kind, takesStepsOf: [] }))
+      await change(
+        () => save(changes),
+        () => save(before),
+      )
+    }
+    // Stays in the open phase if it is still there.
+    phaseId.value = phase.value?.id ?? ''
+    selectOpen()
+  })
+  if (failed.value) phaseErrors.value = errors.value
+  else phasesDialog.value?.close()
 }
 
 const moveUp = (id: string) =>
@@ -379,6 +434,7 @@ async function addDrawing(event: Event) {
     }
     await saveDrawing(props.id, board.drawing)
     drawing.value = board.drawing
+    inProject.value = false
     errors.value = []
   } catch (error) {
     errors.value =
@@ -400,6 +456,7 @@ function selectPhase(id: string) {
 
 function onKey(event: KeyboardEvent) {
   const target = event.target as HTMLElement
+  if (document.querySelector('dialog[open]')) return
   // Buttons, links and fields use Space themselves.
   if (event.key !== ' ' || event.repeat || !steps.value.length || target.closest('button, a, input, select')) return
   event.preventDefault()
@@ -455,7 +512,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div>
       <h1>{{ run.projectName }}, {{ run.boards.length }} {{ run.boards.length === 1 ? 'board' : 'boards' }}</h1>
       <p class="muted saved">
-        {{ unsaved ? 'Saving…' : failed ? "The last change wasn't saved." : 'Saved. Every change is saved right away.' }}
+        {{ unsaved ? 'Saving…' : failed ? "The last change wasn't saved." : inProject ? 'Saved.' : 'Saved. Every change is saved right away.' }}
+        <span role="status"><template v-if="inProject">New runs now start like this one.</template></span>
         <template v-if="finishedBoards">
           {{ finishedBoards }} of {{ run.boards.length }} <RouterLink to="/finished">finished</RouterLink>.
         </template>
@@ -463,8 +521,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </div>
     <div class="buttons">
       <button type="button" :disabled="!undos.length" @click="undo"><Undo2Icon /> Undo</button>
-      <RouterLink :to="`/assembly/new?from=${run.id}`" class="button"><RepeatIcon /> Build again</RouterLink>
       <button type="button" class="primary" :disabled="closing" @click="close"><SaveIcon /> Save and close</button>
+      <RouterLink :to="`/assembly/new?from=${run.id}`" class="button"><RepeatIcon /> Build again</RouterLink>
+      <button type="button" @click="editPhases"><PencilIcon /> Edit phases</button>
+      <button
+        type="button"
+        :disabled="inProject"
+        title="New runs of the project start with the phases, mount order and board picture of this run"
+        @click="keepFlow"
+      >
+        <FolderInputIcon /> {{ inProject ? 'Saved to project' : 'Save to project' }}
+      </button>
     </div>
   </div>
 
@@ -668,4 +735,5 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     </div>
   </template>
   <p v-else-if="!errors.length" class="muted">Loading run…</p>
+  <PhasesDialog v-if="run" ref="phasesDialog" :run="run" :busy="unsaved > 0" :errors="phaseErrors" @save="savePhases" />
 </template>

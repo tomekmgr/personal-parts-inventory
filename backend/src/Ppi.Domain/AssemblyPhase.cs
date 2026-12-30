@@ -43,6 +43,12 @@ public sealed class AssemblyPhase
         };
     }
 
+    internal void Change(string name, int position)
+    {
+        Name = name;
+        Position = position;
+    }
+
     public bool HasFailed(int board) => _checks.Any(c => c.Board == board && !c.Passed);
 
     public bool HasPassed(int board) => _checks.Any(c => c.Board == board && c.Passed);

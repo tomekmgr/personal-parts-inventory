@@ -374,9 +374,20 @@ export interface Project {
   fixedCosts: FixedCost[]
   /** What new runs start with. Empty if the project has no phases of its own. */
   phases: PhaseInput[]
+  /** What the user saved from a run, or null. */
+  flow: ProjectFlow | null
   /** What one board is sold for, or null. */
   sellPrice: number | null
   sellCurrency: string | null
+}
+
+/** Which steps are in which phase, and their mount order. */
+export interface ProjectFlow {
+  savedAt: string
+  /** The phases that the steps were in when the user saved them. */
+  phases: PhaseInput[]
+  /** In mount order. Each has the index of its phase, and the part that the run used. */
+  steps: { phase: number; partId: string | null; references: string | null; value: string | null }[]
 }
 
 /** Something that each board costs besides its parts, such as cables or tubing. */
@@ -574,6 +585,14 @@ export type AssemblyStepInput = Pick<AssemblyStep, 'references' | 'value' | 'qua
   /** The index of its phase. */
   phase: number
   partId: string | null
+}
+
+/** A phase that a run should have from now on. */
+export type PhaseChange = PhaseInput & {
+  /** Null for a new phase. */
+  id: string | null
+  /** The ids of removed phases whose steps go to the end of this one. */
+  takesStepsOf: string[]
 }
 
 export type Placement = { stepId: string; board: number }
@@ -774,17 +793,25 @@ export const unplaceParts = (id: string, placements: Placement[]) =>
   request<AssemblyRun>(`${runPath(id)}/unplace`, send('POST', { placements }))
 export const arrangeSteps = (id: string, steps: Pick<AssemblyStep, 'id' | 'phaseId'>[]) =>
   request<AssemblyRun>(`${runPath(id)}/order`, send('PUT', { steps }))
+/** Replaces the phases of a run, in their new order. Those that aren't in the list are removed. */
+export const changePhases = (id: string, phases: PhaseChange[]) =>
+  request<AssemblyRun>(`${runPath(id)}/phases`, send('PUT', { phases }))
 /** Uses a substitute for the boards on which the step is still open. */
 export const usePart = (id: string, stepId: string, partId: string) =>
   request<AssemblyRun>(`${runPath(id)}/steps/${encodeURIComponent(stepId)}/part`, send('PUT', { partId }))
 /** Saves how a test went, or that other work is done. A failed test sets the board aside. Null removes the result. */
 export const checkBoard = (id: string, phaseId: string, board: number, passed: boolean | null) =>
   request<AssemblyRun>(`${runPath(id)}/phases/${encodeURIComponent(phaseId)}/boards/${board}`, send('PUT', { passed }))
-/** Null if the run has no picture of its board. The format is up to the app, so the server doesn't check it. */
-export const getDrawing = async (id: string) => {
-  const { data } = await request<{ data: string | null }>(`${runPath(id)}/drawing`)
+/** Null if there is no picture of the board. The format is up to the app, so the server doesn't check it. */
+const readDrawing = async (path: string) => {
+  const { data } = await request<{ data: string | null }>(`${path}/drawing`)
   return data === null ? null : (JSON.parse(data) as Drawing)
 }
+export const getDrawing = (runId: string) => readDrawing(runPath(runId))
+/** Gets the picture that was saved to the project from a run. */
+export const getProjectDrawing = (projectId: string) => readDrawing(`/api/projects/${encodeURIComponent(projectId)}`)
+/** Makes new runs of the project start with the phases, the mount order and the picture of this run. */
+export const saveToProject = (runId: string) => request<void>(`${runPath(runId)}/save-to-project`, { method: 'POST' })
 export const saveDrawing = (id: string, drawing: Drawing) =>
   request<void>(`${runPath(id)}/drawing`, send('PUT', { data: JSON.stringify(drawing) }))
 export const deleteRun = (id: string) => request<void>(runPath(id), { method: 'DELETE' })

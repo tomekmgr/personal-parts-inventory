@@ -243,6 +243,90 @@ public sealed class AssemblyRun
     }
 
     /// <summary>
+    /// Replaces the phases, in their new order, or changes nothing and returns every rule that is broken.
+    /// A phase that isn't in the list goes away with its checks, so boards that failed it get parts again.
+    /// Its steps move to the phase that takes them, and keep what was placed.
+    /// </summary>
+    public ErrorOr<Updated> ChangePhases(IReadOnlyList<PhaseChange> changes)
+    {
+        var current = _phases.ToDictionary(p => p.Id);
+        var kept = changes.Select(c => c.Id).OfType<Guid>().ToList();
+        if (kept.Exists(id => !current.ContainsKey(id)) || kept.Distinct().Count() < kept.Count)
+        {
+            return AssemblyErrors.PhasesDontMatch;
+        }
+
+        var details = changes
+            .Select(c => new AssemblyPhaseDetails(
+                c.Name,
+                c.Id is { } id ? current[id].Kind : c.Kind
+            ))
+            .ToList();
+        var wanted = DefaultPhase.CreateList(details);
+        if (wanted.IsError)
+        {
+            return wanted.Errors;
+        }
+
+        var targets = new Dictionary<Guid, int>();
+        for (var i = 0; i < changes.Count; i++)
+        {
+            foreach (var removed in changes[i].TakesStepsOf)
+            {
+                if (kept.Contains(removed) || !targets.TryAdd(removed, i))
+                {
+                    return AssemblyErrors.PhasesDontMatch;
+                }
+
+                if (wanted.Value[i].Kind == PhaseKind.Test)
+                {
+                    return AssemblyErrors.PhaseTakesNoSteps;
+                }
+            }
+        }
+
+        if (_steps.Exists(s => !kept.Contains(s.PhaseId) && !targets.ContainsKey(s.PhaseId)))
+        {
+            return AssemblyErrors.StepsWithoutPhase;
+        }
+
+        List<AssemblyPhase> phases = [];
+        for (var i = 0; i < changes.Count; i++)
+        {
+            if (changes[i].Id is { } id)
+            {
+                current[id].Change(wanted.Value[i].Name, i);
+                phases.Add(current[id]);
+            }
+            else
+            {
+                // It follows the same rules as the list that was checked above.
+                phases.Add(AssemblyPhase.Create(Id, details[i], i).Value);
+            }
+        }
+
+        var position = 0;
+        foreach (
+            var step in _steps
+                .OrderBy(s => targets.ContainsKey(s.PhaseId))
+                .ThenBy(s => s.Position)
+                .ToList()
+        )
+        {
+            step.Move(
+                targets.TryGetValue(step.PhaseId, out var target)
+                    ? phases[target].Id
+                    : step.PhaseId,
+                position++
+            );
+        }
+
+        _phases.RemoveAll(p => !kept.Contains(p.Id));
+        _phases.AddRange(phases.Where(p => !current.ContainsKey(p.Id)));
+        return Result.Updated;
+    }
+
+    /// <summary>
     /// Follows a part that was itemized just now. Boards that are done used it whole. Open ones need what
     /// the project says now, or a whole one if the project doesn't use the part any more.
     /// </summary>

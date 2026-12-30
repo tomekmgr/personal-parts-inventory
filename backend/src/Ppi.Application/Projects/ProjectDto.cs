@@ -6,6 +6,7 @@ namespace Ppi.Application.Projects;
 
 /// <param name="FixedCosts">What each board costs besides its parts.</param>
 /// <param name="Phases">What new runs start with. Empty if the project has no phases of its own.</param>
+/// <param name="Flow">The mount order that the user saved from a run, or null.</param>
 /// <param name="SellPrice">What one board is sold for, or null.</param>
 public sealed record ProjectDto(
     Guid Id,
@@ -17,6 +18,7 @@ public sealed record ProjectDto(
     IReadOnlyList<ProjectLineDto> Lines,
     IReadOnlyList<FixedCostDto> FixedCosts,
     IReadOnlyList<DefaultPhaseDto> Phases,
+    ProjectFlowDto? Flow,
     decimal? SellPrice,
     string? SellCurrency
 )
@@ -49,10 +51,31 @@ public sealed record ProjectDto(
                     .Select(c => new FixedCostDto(c.Name, c.Amount, c.Currency)),
             ],
             [.. project.Phases.Select(DefaultPhaseDto.From)],
+            project.Flow is null ? null : ProjectFlowDto.From(project.Flow),
             project.SellPrice,
             project.SellCurrency
         );
 }
+
+/// <param name="Phases">The phases that the steps were in when the user saved them.</param>
+/// <param name="Steps">In mount order.</param>
+public sealed record ProjectFlowDto(
+    DateTimeOffset SavedAt,
+    IReadOnlyList<DefaultPhaseDto> Phases,
+    IReadOnlyList<FlowStepDto> Steps
+)
+{
+    public static ProjectFlowDto From(ProjectFlow flow) =>
+        new(
+            flow.SavedAt,
+            [.. flow.Phases.Select(DefaultPhaseDto.From)],
+            [.. flow.Steps.Select(s => new FlowStepDto(s.Phase, s.PartId, s.References, s.Value))]
+        );
+}
+
+/// <param name="Phase">The place of its phase in the phases of the flow, counted from 0.</param>
+/// <param name="PartId">The part that the run used. It can be gone from the inventory by now.</param>
+public sealed record FlowStepDto(int Phase, Guid? PartId, string? References, string? Value);
 
 /// <param name="Amount">What it adds to the cost of one board.</param>
 public sealed record FixedCostDto(string Name, decimal Amount, string Currency);

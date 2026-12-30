@@ -225,9 +225,11 @@ The dashboard keeps the parts that open runs still need out of what you can buil
 
 ### Choose the phases that runs start with
 
-On the page of a project, open the **Phases** tab and choose **Set phases for this project** to say which phases its new runs start with. On **New run** you can still change them, for that run only.
+Try things in a run first: change the order of the steps, and which phase each step is in. **Edit phases** renames, reorders, adds and removes phases while you build. If you remove a phase that has steps, you choose where they go, and what you placed stays placed. When it works, choose **Save to project** in the run. New runs of the project then start with the same phases, order and board picture, even if you delete all its runs. Later changes in a run stay in that run, until you choose **Save to project** again.
 
-A project without its own phases starts with those of its last run. Its first run starts with the phases under **Settings**. **Build again** always keeps the phases of the run that you repeat.
+To choose only the phases, open the **Phases** tab on the page of a project and choose **Set phases for this project**. There you can also remove what you saved. On **New run** you can still change them, for that run only.
+
+A project without its own phases starts with those of its last run. Its first run starts with the phases under **Settings**. **Build again** always keeps the phases and the order of the run that you repeat.
 
 ### Keep finished boards in stock
 

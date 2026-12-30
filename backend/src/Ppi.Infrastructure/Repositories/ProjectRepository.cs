@@ -10,6 +10,7 @@ internal sealed class ProjectRepository(PpiDbContext db) : IProjectRepository
         db
             .Projects.AsSplitQuery()
             .Include(p => p.FixedCosts)
+            .Include(p => p.Flow)
             .Include(p => p.Lines)
                 .ThenInclude(l => l.Part!)
                     .ThenInclude(p => p.SubstituteGroup!)
@@ -34,4 +35,9 @@ internal sealed class ProjectRepository(PpiDbContext db) : IProjectRepository
     public void Add(Project project) => db.Projects.Add(project);
 
     public void Remove(Project project) => db.Projects.Remove(project);
+
+    public Task<ProjectDrawing?> FindDrawingAsync(Guid projectId, CancellationToken ct) =>
+        db.ProjectDrawings.FirstOrDefaultAsync(d => d.ProjectId == projectId, ct);
+
+    public void AddDrawing(ProjectDrawing drawing) => db.ProjectDrawings.Add(drawing);
 }

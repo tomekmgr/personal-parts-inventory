@@ -1131,6 +1131,25 @@ dialog h2 {
   margin-top: 0;
   overflow-wrap: anywhere;
 }
+.phases-dialog {
+  width: 46rem;
+  max-width: calc(100vw - 2rem);
+}
+.phases-dialog .phases {
+  margin: 0 0 1rem;
+}
+.phases-dialog p {
+  margin: 0 0 0.75rem;
+}
+.phases-dialog .move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.phases-dialog .move select {
+  width: auto;
+}
 .picker {
   width: 40rem;
   max-width: calc(100vw - 2rem);

@@ -74,7 +74,7 @@ const line = (references: string | null, part: string | null, quantity = listRef
 })
 const project = (...lines: ProjectLine[]): Project => ({
   id: 'p', name: 'Station', notes: null, plannedQuantity: 2, createdAt: '', updatedAt: '', lines,
-  fixedCosts: [], phases: [], sellPrice: null, sellCurrency: null,
+  fixedCosts: [], phases: [], flow: null, sellPrice: null, sellCurrency: null,
 })
 const station = project(
   line('J1', 'socket'),
@@ -581,6 +581,171 @@ test('builds again with the flow of a chosen run', async () => {
   expect(started!.boards).toBe(6)
   expect(summary(started!.steps, started!.phases)).toEqual(['Top 1 J1', 'Top 3 C1, C2, C3', 'Top 1 U2', 'Bottom 1 D1', 'Top 1 U1'])
   expect(saved).toEqual(['/api/assembly-runs/r/drawing', JSON.stringify(drawing)])
+  wrapper.unmount()
+})
+
+test('starts from the flow of the project, also without any run', async () => {
+  const drawing = readIbom(ibomFile).drawing!
+  const own: Project = {
+    ...station,
+    plannedQuantity: 0,
+    // The user renamed the top side and added packaging after saving the flow.
+    phases: [{ name: 'Pack', kind: 'Other' }, { name: 'Bottom', kind: 'Bottom' }, { name: 'Front', kind: 'Top' }],
+    flow: {
+      savedAt: '2026-01-02T03:04:05Z',
+      phases: [{ name: 'Top side', kind: 'Top' }, { name: 'Bottom', kind: 'Bottom' }],
+      steps: [
+        { phase: 1, partId: 'socket', references: 'J1', value: null },
+        { phase: 0, partId: 'capacitor', references: 'C1, C2, C3', value: null },
+        { phase: 0, partId: null, references: 'U2', value: null },
+        { phase: 1, partId: 'led', references: 'D1', value: null },
+        { phase: 0, partId: 'chip', references: 'U1', value: null },
+      ],
+    },
+  }
+  let runs: unknown[] = []
+  let started: { phases: { kind: string }[]; steps: { phase: number; references: string; quantity: number }[] } | undefined
+  let copied: unknown
+  const read: string[] = []
+  fetchMock.mockImplementation(async (url, init) => {
+    if (init?.method === 'PUT') {
+      copied = [url, JSON.parse(init.body as string).data]
+      return new Response(null, { status: 204 })
+    }
+    if (init?.method === 'POST') {
+      started = JSON.parse(init.body as string)
+      return json(newRun(), 201)
+    }
+    read.push(String(url))
+    if (url === '/api/projects/p/drawing') return json({ data: JSON.stringify(drawing) })
+    if (url === '/api/projects') return json([{ id: 'p', name: 'Station' }])
+    if (url === '/api/projects/p') return json(own)
+    if (url === '/api/assembly-runs') return json(runs)
+    return json(newRun())
+  })
+  const first = await open('/assembly/new')
+  await first.wrapper.find('select').setValue('p')
+  await flushPromises()
+  expect(first.wrapper.find('.notice').text()).toContain('that you saved to the project on')
+  await first.wrapper.find('form').trigger('submit')
+  await flushPromises()
+
+  expect(summary(started!.steps, started!.phases)).toEqual(['Bottom 1 J1', 'Top 3 C1, C2, C3', 'Top 1 U2', 'Bottom 1 D1', 'Top 1 U1'])
+  expect(copied).toEqual(['/api/assembly-runs/r/drawing', JSON.stringify(drawing)])
+  first.wrapper.unmount()
+
+  // The last run doesn't count, except for the number of boards.
+  runs = [{ id: 'last', projectId: 'p', boards: 4 }]
+  const second = await open('/assembly/new')
+  await second.wrapper.find('select').setValue('p')
+  await flushPromises()
+  expect(second.wrapper.find<HTMLInputElement>('#boards').element.value).toBe('4')
+  expect(second.wrapper.find('.notice').text()).toContain('that you saved to the project on')
+  expect(read).not.toContain('/api/assembly-runs/last')
+  second.wrapper.unmount()
+
+  // "Build again" repeats the run that the user chose.
+  runs = [{ id: 'r', projectId: 'p', boards: 2 }]
+  const again = await open('/assembly/new?from=r')
+  expect(again.wrapper.findAll<HTMLInputElement>('.phases li input').map((input) => input.element.value)).toEqual(phases.map((phase) => phase.name))
+  expect(again.wrapper.find('.notice').text()).toContain('of your run from')
+  again.wrapper.unmount()
+})
+
+test('edits the phases of a run', async () => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false }
+  const run = newRun()
+  run.phases[1]!.checks = [{ board: 1, passed: true }]
+  const sent: { id: string | null; name: string; kind: string; takesStepsOf: string[] }[][] = []
+  let refuse = false
+  fetchMock.mockImplementation(async (url, init) => {
+    if (init?.method !== 'PUT') return json(String(url).endsWith('/drawing') ? { data: null } : run)
+    if (refuse) return json({ title: 'No' }, 500)
+    const { phases: list } = JSON.parse(init.body as string) as { phases: (typeof sent)[number] }
+    sent.push(list)
+    const added = (index: number) => `added ${index}`
+    list.forEach((item, index) => {
+      for (const step of run.steps) if (item.takesStepsOf.includes(step.phaseId)) step.phaseId = item.id ?? added(index)
+    })
+    run.phases = list.map(({ id, name, kind }, index) => ({
+      id: id ?? added(index), name, kind: kind as 'Top', checks: run.phases.find((phase) => phase.id === id)?.checks ?? [],
+    }))
+    return json(run)
+  })
+  const { wrapper, click } = await open('/assembly/r')
+  const names = () => wrapper.findAll('.stages [aria-pressed]').map((button) => button.text().replace(/ \d.*/, ''))
+  const dialog = () => wrapper.find<HTMLDialogElement>('.phases-dialog')
+  const save = async () => {
+    await dialog().find('form').trigger('submit')
+    await flushPromises()
+  }
+
+  await click('Edit phases')
+  await dialog().find('li input').setValue('Front')
+  await click('Move Test up')
+  await click('Packaging')
+  // Space types into the editor, and places nothing.
+  await pressSpace()
+  await save()
+  expect(dialog().element.open).toBe(false)
+  expect(names()).toEqual(['Test', 'Front', 'Bottom side', 'Packaging'])
+  expect(sent[0]!.map((phase) => phase.id)).toEqual(['Test', 'Top', 'Bottom', null])
+  expect(sent[0]!.flatMap((phase) => phase.takesStepsOf)).toEqual([])
+  expect(wrapper.find('.stages [aria-pressed=true]').text()).toContain('Front')
+
+  await click('Undo')
+  expect(names()).toEqual(['Top side', 'Test', 'Bottom side'])
+
+  // The steps of a phase that goes away need another one.
+  await click('Edit phases')
+  await click('Remove Top side')
+  await click('Remove Test')
+  expect(dialog().text()).toContain('2 steps of Top side go to')
+  expect(dialog().text()).toContain('what you marked on the boards in Test')
+  await click('Other work')
+  await dialog().find('.move select').setValue('new 2')
+  refuse = true
+  await save()
+  expect(dialog().element.open).toBe(true)
+  expect(dialog().find('.errors').exists()).toBe(true)
+  refuse = false
+  await save()
+  expect(sent.at(-1)!.map(({ id, takesStepsOf }) => [id, takesStepsOf])).toEqual([['Bottom', []], [null, ['Top']]])
+  expect(names()).toEqual(['Bottom side', 'Other work'])
+  expect(wrapper.findAll('button').find((button) => button.text() === 'Undo')!.attributes('disabled')).toBeDefined()
+  wrapper.unmount()
+})
+
+test('saves the flow of a run to its project only when asked', async () => {
+  const sent: string[] = []
+  const run = newRun()
+  let refuse = false
+  fetchMock.mockImplementation(async (url, init) => {
+    if (init?.method) sent.push(String(url).split('/').at(-1)!)
+    if (String(url).endsWith('/save-to-project'))
+      return refuse ? json({ title: 'No' }, 500) : new Response(null, { status: 204 })
+    return json(String(url).endsWith('/drawing') ? { data: null } : run)
+  })
+  const { wrapper, click } = await open('/assembly/r')
+  const saved = () => wrapper.findAll('button').some((button) => button.text() === 'Saved to project')
+  await click('Move Part C1 up')
+  expect(sent).toEqual(['order'])
+  await click('Save to project')
+  expect(sent).toEqual(['order', 'save-to-project'])
+  expect(saved()).toBe(true)
+  expect(wrapper.find('.saved').text()).toContain('New runs now start like this one.')
+
+  // Placing parts doesn't change the flow, but a new order does. The user decides whether to save that too.
+  await pressSpace()
+  expect(saved()).toBe(true)
+  await click('Move Part C1 up')
+  expect(saved()).toBe(false)
+
+  refuse = true
+  await click('Save to project')
+  expect(saved()).toBe(false)
+  expect(wrapper.find('.errors').exists()).toBe(true)
   wrapper.unmount()
 })
 
