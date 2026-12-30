@@ -253,6 +253,34 @@ textarea {
   text-transform: uppercase;
 }
 
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 1.75rem;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  margin-bottom: -1px;
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+.tabs button:hover {
+  color: var(--text);
+}
+.tabs [aria-selected='true'] {
+  border-color: var(--mask);
+  color: var(--text);
+}
+.tab-panel > :first-child,
+.tab-panel > section:first-child > h2 {
+  margin-top: 1.25rem;
+}
+
 .search {
   display: flex;
   flex-wrap: wrap;

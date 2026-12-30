@@ -150,6 +150,7 @@ test('starts runs with the phases of the project', async ({ page }) => {
   ).json()
 
   await page.goto(`/projects/${project.id}`)
+  await page.getByRole('tab', { name: 'Phases' }).click()
   await page.getByRole('button', { name: 'Set phases for this project' }).click()
   await page.getByRole('button', { name: 'Remove Test' }).click()
   await page.getByRole('group', { name: 'Add a phase' }).getByRole('button', { name: 'Packaging' }).click()

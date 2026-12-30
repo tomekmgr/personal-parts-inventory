@@ -269,6 +269,8 @@ test('edits a project and chooses a part for a line that had none', async () => 
   await page.find('dialog.picker li button').trigger('click')
   await labelled('Remove C1').trigger('click')
   await labelled('Remove Tubing').trigger('click')
+  await button('Costs and price').trigger('click')
+  await flushPromises()
   await button('Add a fixed cost').trigger('click')
   const [name, amount] = page.findAll('fieldset.fixed-cost').at(-1)!.findAll('input')
   expect(document.activeElement).toBe(name!.element)
@@ -290,6 +292,27 @@ test('edits a project and chooses a part for a line that had none', async () => 
   expect(sent('PUT', '/api/projects/1').lines).toEqual([
     { references: 'J1', value: 'Conn', footprint: null, partNumber: null, quantity: 1, unitsEach: null, partId: 'conn', newPart: null },
   ])
+})
+
+test('shows one tab at a time, and opens the one with a wrong field when saving', async () => {
+  serve({})
+  const { page, router, button, save } = await open('/projects/new?tab=costs')
+  const shown = () =>
+    page.findAll<HTMLElement>('[role=tabpanel]').filter((p) => p.element.style.display !== 'none').map((p) => p.attributes('id'))
+  expect(shown()).toEqual(['panel-costs'])
+
+  await page.find('input[placeholder="Weather station"]').setValue('Lamp')
+  await button('Add a fixed cost').trigger('click')
+  await page.find('#tab-costs').trigger('keydown', { key: 'ArrowRight' })
+  await flushPromises()
+  expect(shown()).toEqual(['panel-phases'])
+  expect(document.activeElement?.id).toBe('tab-phases')
+  expect(router.currentRoute.value.query.tab).toBe('phases')
+
+  await save()
+  expect(shown()).toEqual(['panel-costs'])
+  expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')).toEqual([])
+  expect(page.findAll('fieldset.fixed-cost')).toHaveLength(1)
 })
 
 test('lists how many parts and pieces a board has, and only mentions parts that are not chosen', async () => {

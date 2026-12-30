@@ -87,7 +87,7 @@ test('fills in the price of each project, and says so when it has none', async (
   await page.find('form.sale select').setValue('q')
   expect(price()).toBe('')
   expect(page.find('.hint').text()).toContain('Badge has no sell price yet.')
-  expect(page.find('.hint a').attributes('href')).toBe('/projects/q')
+  expect(page.find('.hint a').attributes('href')).toBe('/projects/q?tab=costs')
 })
 
 test('sells boards of a deleted project by its name', async () => {

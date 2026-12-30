@@ -183,7 +183,7 @@ onMounted(load)
       <p v-if="problem" class="errors" role="alert">{{ problem }}</p>
       <p class="muted">
         Changes here are only for this run. Set what new runs start with
-        <RouterLink :to="`/projects/${projectId}`">in the project</RouterLink>.
+        <RouterLink :to="`/projects/${projectId}?tab=phases`">in the project</RouterLink>.
       </p>
 
       <fieldset v-if="plan.notOnBoard.length" class="off-board">

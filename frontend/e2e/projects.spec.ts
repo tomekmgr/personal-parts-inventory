@@ -20,8 +20,14 @@ test('creates a project from a KiCad file and removes it', async ({ page }) => {
   await page.getByRole('link', { name }).click()
   await expect(page.getByLabel('References of row 1')).toHaveValue('C1,C2')
 
+  await page.getByRole('tab', { name: 'Costs and price' }).click()
+  await expect(page.getByLabel('References of row 1')).toBeHidden()
   await page.getByRole('button', { name: 'Add a fixed cost' }).click()
   await page.getByLabel('Name', { exact: true }).last().fill('Cables')
+  // The cost is still empty. Saving from another tab goes to it.
+  await page.getByRole('tab', { name: 'Phases' }).click()
+  await page.getByRole('button', { name: 'Save project' }).click()
+  await expect(page.getByLabel('Cost per board')).toBeFocused()
   await page.getByLabel('Cost per board').fill('5')
   await page.getByLabel('Sell price').fill('30')
   await page.getByRole('button', { name: 'Save project' }).click()
