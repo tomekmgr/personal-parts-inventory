@@ -19,6 +19,8 @@ internal sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         builder.Property(p => p.SellPrice).HasPrecision(18, Price.Decimals);
         builder.Property(p => p.SellCurrency).HasMaxLength(3);
 
+        builder.OwnsMany(p => p.Phases, phase => phase.MapToJson());
+
         builder.HasIndex(p => p.Name);
     }
 }

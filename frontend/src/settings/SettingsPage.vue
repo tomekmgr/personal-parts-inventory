@@ -3,15 +3,20 @@ import { RefreshCwIcon, SaveIcon, Trash2Icon } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import {
   deleteVendorKey,
+  getPhaseSettings,
   getPriceSettings,
   getVendorKey,
   messagesOf,
+  savePhaseSettings,
   savePriceSettings,
   saveVendorKey,
   updateVendorPrices,
+  type PhaseSettings,
   type PriceSettings,
   type VendorKey,
 } from '../api'
+import PhaseEditor from '../assembly/PhaseEditor.vue'
+import { phaseProblem, startPhases, type PlannedPhase } from '../assembly/steps'
 import { tme } from '../vendors'
 
 const key = ref<VendorKey | null>(null)
@@ -23,6 +28,9 @@ const vatRate = ref<number | ''>('')
 const busy = ref(false)
 const message = ref('')
 const priceMessage = ref('')
+const savedPhases = ref('')
+const phases = ref<PlannedPhase[]>([])
+const phaseMessage = ref('')
 const errors = ref<string[]>([])
 const errorBox = useTemplateRef('errorBox')
 
@@ -30,10 +38,13 @@ const pricesChanged = computed(
   () => includeVat.value !== prices.value?.includeVat || (vatRate.value === '' ? null : vatRate.value) !== prices.value.vatRate,
 )
 
+const phaseInput = computed(() => phases.value.map(({ name, kind }) => ({ name, kind })))
+const phasesChanged = computed(() => JSON.stringify(phaseInput.value) !== savedPhases.value)
+
 async function run(work: () => Promise<string>, shown = message) {
   busy.value = true
   errors.value = []
-  message.value = priceMessage.value = ''
+  message.value = priceMessage.value = phaseMessage.value = ''
   try {
     shown.value = await work()
   } catch (error) {
@@ -74,6 +85,17 @@ const savePrices = () =>
     return 'Saved.'
   }, priceMessage)
 
+function showPhases(settings: PhaseSettings) {
+  phases.value = startPhases(settings.phases)
+  savedPhases.value = JSON.stringify(phaseInput.value)
+}
+
+const savePhases = () =>
+  run(async () => {
+    showPhases(await savePhaseSettings({ phases: phaseInput.value }))
+    return 'Saved.'
+  }, phaseMessage)
+
 const updatePrices = () =>
   run(async () => {
     const { updated, notFound } = await updateVendorPrices(tme)
@@ -83,9 +105,10 @@ const updatePrices = () =>
 
 onMounted(() =>
   run(async () => {
-    const [savedKey, savedPrices] = await Promise.all([getVendorKey(tme), getPriceSettings()])
+    const [savedKey, savedPrices, defaults] = await Promise.all([getVendorKey(tme), getPriceSettings(), getPhaseSettings()])
     key.value = savedKey
     showPrices(savedPrices)
+    showPhases(defaults)
     return ''
   }),
 )
@@ -154,6 +177,20 @@ onMounted(() =>
         Update TME prices of all parts
       </button>
       <span role="status" class="muted">{{ priceMessage }}</span>
+    </div>
+  </form>
+
+  <form v-if="phases.length" @submit.prevent="savePhases">
+    <h2>Phases of a new assembly run</h2>
+    <p class="muted">
+      The first run of a project starts with these phases. Later runs start with those of the last run. A project can
+      also have its own phases, which you set on its page.
+    </p>
+    <PhaseEditor v-model="phases" />
+    <p v-if="phaseProblem(phases)" class="errors" role="alert">{{ phaseProblem(phases) }}</p>
+    <div class="buttons end">
+      <button type="submit" class="primary" :disabled="busy || !phasesChanged || !!phaseProblem(phases)"><SaveIcon /> Save</button>
+      <span role="status" class="muted">{{ phaseMessage }}</span>
     </div>
   </form>
 </template>

@@ -474,6 +474,16 @@ namespace Ppi.Infrastructure.Migrations
                     b.ToTable("PartVendors");
                 });
 
+            modelBuilder.Entity("Ppi.Domain.PhaseSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PhaseSettings");
+                });
+
             modelBuilder.Entity("Ppi.Domain.PriceSettings", b =>
                 {
                     b.Property<int>("Id")
@@ -910,6 +920,66 @@ namespace Ppi.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Vendor");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.PhaseSettings", b =>
+                {
+                    b.OwnsMany("Ppi.Domain.DefaultPhase", "Phases", b1 =>
+                        {
+                            b1.Property<int>("PhaseSettingsId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<string>("Kind")
+                                .IsRequired();
+
+                            b1.Property<string>("Name")
+                                .IsRequired();
+
+                            b1.HasKey("PhaseSettingsId", "__synthesizedOrdinal");
+
+                            b1.ToTable("PhaseSettings");
+
+                            b1
+                                .ToJson("Phases")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PhaseSettingsId");
+                        });
+
+                    b.Navigation("Phases");
+                });
+
+            modelBuilder.Entity("Ppi.Domain.Project", b =>
+                {
+                    b.OwnsMany("Ppi.Domain.DefaultPhase", "Phases", b1 =>
+                        {
+                            b1.Property<Guid>("ProjectId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAdd();
+
+                            b1.Property<string>("Kind")
+                                .IsRequired();
+
+                            b1.Property<string>("Name")
+                                .IsRequired();
+
+                            b1.HasKey("ProjectId", "__synthesizedOrdinal");
+
+                            b1.ToTable("Projects");
+
+                            b1
+                                .ToJson("Phases")
+                                .HasColumnType("jsonb");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ProjectId");
+                        });
+
+                    b.Navigation("Phases");
                 });
 
             modelBuilder.Entity("Ppi.Domain.ProjectLine", b =>

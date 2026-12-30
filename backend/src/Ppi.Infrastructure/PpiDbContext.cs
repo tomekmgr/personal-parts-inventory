@@ -9,6 +9,7 @@ public sealed class PpiDbContext(DbContextOptions<PpiDbContext> options) : DbCon
     public DbSet<Vendor> Vendors => Set<Vendor>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<PriceSettings> PriceSettings => Set<PriceSettings>();
+    public DbSet<PhaseSettings> PhaseSettings => Set<PhaseSettings>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<ProjectLine> ProjectLines => Set<ProjectLine>();
     public DbSet<FixedCost> FixedCosts => Set<FixedCost>();

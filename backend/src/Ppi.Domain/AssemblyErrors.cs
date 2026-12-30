@@ -67,6 +67,12 @@ public static class AssemblyErrors
     public static Error PhaseKindUnknown { get; } =
         Error.Validation("AssemblyRun.PhaseKindUnknown", "Choose what kind of phase it is.");
 
+    public static Error OnlyTests { get; } =
+        Error.Validation(
+            "AssemblyRun.OnlyTests",
+            "Add a phase that isn't a test, so that the parts have a place."
+        );
+
     public static Error PhaseUnknown { get; } =
         Error.Validation("AssemblyRun.PhaseUnknown", "Each step must be in a phase of the run.");
 

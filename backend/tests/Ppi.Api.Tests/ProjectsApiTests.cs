@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Ppi.Application.Parts;
 using Ppi.Application.Projects;
+using Ppi.Domain;
 
 namespace Ppi.Api.Tests;
 
@@ -161,6 +162,7 @@ public sealed class ProjectsApiTests(ApiFixture api)
                     },
                 ],
                 FixedCosts = [new("Tubing", 0.5m, "PLN"), new("Cables", 5m, "pln")],
+                Phases = [new("Bottom", PhaseKind.Bottom), new("Pack", PhaseKind.Other)],
                 SellPrice = 99.9m,
                 SellCurrency = "PLN",
             },
@@ -175,6 +177,10 @@ public sealed class ProjectsApiTests(ApiFixture api)
         var line = Assert.Single(updated.Lines);
         Assert.Equal((second.Id, 4), (line.Part!.Id, line.Quantity));
         Assert.Equal([new("Tubing", 0.5m, "PLN"), new("Cables", 5m, "PLN")], updated.FixedCosts);
+        Assert.Equal(
+            [new("Bottom", PhaseKind.Bottom), new("Pack", PhaseKind.Other)],
+            updated.Phases
+        );
         Assert.Equal((99.9m, "PLN"), (updated.SellPrice, updated.SellCurrency));
         var listed = await _client.GetFromJsonAsync<List<ProjectSummaryDto>>(
             "/api/projects",

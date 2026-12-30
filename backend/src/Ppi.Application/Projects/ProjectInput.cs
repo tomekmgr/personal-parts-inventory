@@ -1,4 +1,5 @@
 using ErrorOr;
+using Ppi.Application.Assembly;
 using Ppi.Application.Parts;
 using Ppi.Domain;
 
@@ -13,6 +14,9 @@ public sealed record ProjectInput
 
     /// <summary>What each board costs besides its parts.</summary>
     public IReadOnlyList<FixedCostInput?>? FixedCosts { get; init; }
+
+    /// <summary>What new runs start with, in this order. Leave it out if the project has no phases of its own.</summary>
+    public IReadOnlyList<AssemblyPhaseInput?>? Phases { get; init; }
 
     /// <summary>What one board is sold for. Leave it out if it isn't for sale.</summary>
     public decimal? SellPrice { get; init; }

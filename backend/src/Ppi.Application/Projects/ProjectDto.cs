@@ -5,6 +5,7 @@ using Ppi.Domain;
 namespace Ppi.Application.Projects;
 
 /// <param name="FixedCosts">What each board costs besides its parts.</param>
+/// <param name="Phases">What new runs start with. Empty if the project has no phases of its own.</param>
 /// <param name="SellPrice">What one board is sold for, or null.</param>
 public sealed record ProjectDto(
     Guid Id,
@@ -15,6 +16,7 @@ public sealed record ProjectDto(
     DateTimeOffset UpdatedAt,
     IReadOnlyList<ProjectLineDto> Lines,
     IReadOnlyList<FixedCostDto> FixedCosts,
+    IReadOnlyList<DefaultPhaseDto> Phases,
     decimal? SellPrice,
     string? SellCurrency
 )
@@ -46,6 +48,7 @@ public sealed record ProjectDto(
                     .FixedCosts.OrderBy(c => c.Position)
                     .Select(c => new FixedCostDto(c.Name, c.Amount, c.Currency)),
             ],
+            [.. project.Phases.Select(DefaultPhaseDto.From)],
             project.SellPrice,
             project.SellCurrency
         );

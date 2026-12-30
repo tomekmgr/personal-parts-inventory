@@ -6,8 +6,8 @@ import { useDragOrder } from './dragOrder'
 import type { PlannedPhase } from './steps'
 
 defineProps<{
-  /** How many steps each phase has, in the same order. */
-  steps: number[]
+  /** How many steps each phase has, in the same order. Leave it out if there are no steps yet. */
+  steps?: number[]
 }>()
 const phases = defineModel<PlannedPhase[]>({ required: true })
 
@@ -75,7 +75,7 @@ const stepsOf = (key: string, steps: number[]) => steps[phases.value.findIndex((
           @input="rename(phase.key, $event)"
         />
         <span class="muted">
-          {{ kinds[phase.kind] }}<template v-if="phase.kind !== 'Test'">, {{ stepsOf(phase.key, steps) || 'no' }} {{ stepsOf(phase.key, steps) === 1 ? 'step' : 'steps' }}</template>
+          {{ kinds[phase.kind] }}<template v-if="steps && phase.kind !== 'Test'">, {{ stepsOf(phase.key, steps) || 'no' }} {{ stepsOf(phase.key, steps) === 1 ? 'step' : 'steps' }}</template>
         </span>
         <button type="button" :aria-label="`Move ${phase.name} up`" :disabled="!index" @click="moveUp(phase.key)"><ArrowUpIcon /></button>
         <button type="button" :aria-label="`Remove ${phase.name}`" :disabled="phases.length === 1" @click="remove(phase.key)"><XIcon /></button>
