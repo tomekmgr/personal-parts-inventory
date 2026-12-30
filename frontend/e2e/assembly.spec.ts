@@ -86,6 +86,7 @@ test('builds boards from an iBOM file and takes the parts out of stock', async (
   await expect(row).toContainText('1.25 EUR')
 
   // The finished board is in stock, at the cost of its parts. The one that was set aside isn't.
+  await page.getByRole('button', { name: 'Build', exact: true }).click()
   await page.getByRole('link', { name: 'Finished', exact: true }).click()
   const group = page.locator('details').filter({ hasText: project.name })
   await expect(group.locator('summary')).toContainText('1 board, 0.75 EUR')

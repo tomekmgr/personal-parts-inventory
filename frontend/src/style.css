@@ -70,36 +70,69 @@ a {
   padding-inline: max(0px, (100% - var(--page)) / 2);
   background: #17624a;
 }
-.top a {
-  padding: 0.75rem 1.25rem;
+.top :is(a, button) {
+  padding: 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
   color: #fff;
+  line-height: 1.5;
   text-decoration: none;
 }
 .top .brand {
+  padding-inline: 1.25rem;
   font-weight: 650;
   white-space: nowrap;
 }
-.top a:not(.brand):hover {
-  text-decoration: underline;
-}
 .top nav {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  padding-right: 0.5rem;
 }
-.top nav a {
-  padding-inline: 0.75rem;
-}
-.top nav a:last-child {
-  padding-right: 1.25rem;
-}
-.top nav .router-link-active {
+.top nav :is(a, button):hover,
+.top nav .here {
   text-decoration: underline;
   text-underline-offset: 0.35em;
 }
-.top a:focus-visible {
+/* An icon can't be underlined as text. */
+.top .settings.here .lucide {
+  box-sizing: content-box;
+  padding-bottom: 0.2em;
+  border-bottom: 1px solid;
+  vertical-align: calc(-0.42em - 1px);
+}
+.top :is(a, button):focus-visible {
   outline-color: #fff;
   outline-offset: -4px;
+}
+.top .menu {
+  position: relative;
+}
+.top .menu button {
+  white-space: nowrap;
+}
+.top .menu [aria-expanded='true'] {
+  background: #0b3a2b;
+}
+.top .menu [aria-expanded='true'] .lucide {
+  rotate: 180deg;
+}
+/* Above the titles that stay in view while the page scrolls. */
+.top .menu ul {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  right: 0;
+  min-width: 10rem;
+  margin: 0;
+  padding: 0.35rem 0;
+  border-radius: 0 0 6px 6px;
+  background: #0b3a2b;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.25);
+  list-style: none;
+}
+.top .menu ul a {
+  display: block;
+  padding: 0.6rem 1rem;
 }
 
 button,
@@ -1242,7 +1275,7 @@ dialog::backdrop {
   body:has(.run) #app {
     display: contents;
   }
-  .top:has(~ main .run) a {
+  .top:has(~ main .run) :is(.brand, nav > a, button) {
     padding-block: 0.4rem;
   }
   main:has(.run) {
@@ -1427,6 +1460,7 @@ dialog::backdrop {
 /* On a phone, each part becomes a block with labelled values. */
 @media (max-width: 44rem) {
   .top {
+    position: relative;
     flex-direction: column;
   }
   .page-head {
@@ -1455,8 +1489,21 @@ dialog::backdrop {
     padding-bottom: 0;
   }
   .top nav {
-    justify-content: flex-start;
-    padding-left: 0.5rem;
+    justify-content: space-between;
+    padding-inline: 0.75rem;
+  }
+  /* Smaller on narrow phones, so that everything stays on one line. */
+  .top nav > a,
+  .top .menu button {
+    padding-inline: 0.3rem;
+    font-size: min(1rem, 4.1vw);
+  }
+  /* Beside the name of the app, so that the rest fits on one line. */
+  .top .settings {
+    position: absolute;
+    top: 0;
+    right: 0.75rem;
+    padding-bottom: 0;
   }
   .fields {
     grid-template-columns: 1fr;

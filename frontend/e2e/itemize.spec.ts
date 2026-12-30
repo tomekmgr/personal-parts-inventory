@@ -38,6 +38,7 @@ test('cuts pins from a strip for a project, and throws away what is too short', 
   await row.getByText('1 part missing').click()
   await expect(row.getByText('1 × 40 pins missing. 78 pins needed, 80 available')).toBeVisible()
 
+  await page.getByRole('button', { name: 'Build', exact: true }).click()
   await page.getByRole('link', { name: 'Projects' }).click()
   await page.getByRole('button', { name: `Remove ${project}` }).click()
   await page.getByRole('button', { name: 'Remove project' }).click()

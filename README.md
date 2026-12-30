@@ -352,7 +352,7 @@ Api uses Application and Infrastructure, Infrastructure uses Application, and Ap
 
 ### Frontend conventions
 
-- Every button that does something has an icon from [Lucide](https://lucide.dev/icons/) before its words, such as `<Trash2Icon /> Remove`. Use the same icon for the same action everywhere. Buttons that only pick from a list, such as a board or a phase, have none.
+- Every button that does something has an icon from [Lucide](https://lucide.dev/icons/) before its words, such as `<Trash2Icon /> Remove`. Use the same icon for the same action everywhere. Buttons that only pick from a list, such as a board or a phase, have none. The groups in the top menu, such as **Build**, only have an arrow that shows they open.
 
 ## License
 

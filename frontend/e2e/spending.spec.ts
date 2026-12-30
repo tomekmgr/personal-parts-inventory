@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 test('adds, corrects and removes spending', async ({ page }) => {
   const name = `Tubing ${Date.now()}`
   await page.goto('/')
+  await page.getByRole('button', { name: 'Money', exact: true }).click()
   await page.getByRole('link', { name: 'Spending' }).click()
   const form = page.getByRole('form', { name: 'Add spending' })
   await form.getByLabel('Spent on').fill(name)
