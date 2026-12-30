@@ -326,7 +326,25 @@ onMounted(async () => {
 </script>
 
 <template>
-  <h1>{{ id ? 'Edit project' : 'New project' }}</h1>
+  <div class="page-head stays">
+    <div>
+      <h1>{{ id ? 'Edit project' : 'New project' }}</h1>
+      <p v-if="bom && !matched" class="muted" role="status">Choose “Find parts” before you save.</p>
+      <p v-if="phasesProblem && openTab !== 'phases'" class="muted" role="status">Phases: {{ phasesProblem }}</p>
+    </div>
+    <div v-if="ready" class="buttons">
+      <button
+        type="submit"
+        form="project-form"
+        class="primary"
+        :disabled="busy !== null || (!!bom && !matched) || !!phasesProblem"
+      >
+        <SaveIcon />
+        {{ busy === 'save' ? 'Saving…' : 'Save project' }}
+      </button>
+      <RouterLink to="/projects" class="button"><XIcon /> Cancel</RouterLink>
+    </div>
+  </div>
 
   <div v-if="errors.length" ref="errorBox" class="errors" role="alert" tabindex="-1">
     <p v-for="message in errors" :key="message">{{ message }}</p>
@@ -334,7 +352,7 @@ onMounted(async () => {
   <p v-if="!ready && !errors.length" class="muted">Loading project…</p>
   <RouterLink v-if="!ready && errors.length" to="/projects" class="button"><ArrowLeftIcon /> Back to projects</RouterLink>
 
-  <form v-if="ready" ref="formElement" novalidate @submit.prevent="submit">
+  <form v-if="ready" id="project-form" ref="formElement" novalidate @submit.prevent="submit">
     <div class="fields">
       <label class="wide">
         Name
@@ -592,16 +610,6 @@ onMounted(async () => {
           <PlusIcon /> Set phases for this project
         </button>
       </template>
-    </div>
-
-    <div class="buttons end">
-      <button type="submit" class="primary" :disabled="busy !== null || (!!bom && !matched) || !!phasesProblem">
-        <SaveIcon />
-        {{ busy === 'save' ? 'Saving…' : 'Save project' }}
-      </button>
-      <RouterLink to="/projects" class="button"><XIcon /> Cancel</RouterLink>
-      <span v-if="bom && !matched" class="muted" role="status">Choose “Find parts” before you save.</span>
-      <span v-if="phasesProblem && openTab !== 'phases'" class="muted" role="status">Phases: {{ phasesProblem }}</span>
     </div>
   </form>
 

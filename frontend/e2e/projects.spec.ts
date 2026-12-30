@@ -19,6 +19,12 @@ test('creates a project from a KiCad file and removes it', async ({ page }) => {
 
   await page.getByRole('link', { name }).click()
   await expect(page.getByLabel('References of row 1')).toHaveValue('C1,C2')
+  // The button to save stays in view at the end of the page.
+  await page.setViewportSize({ width: 1280, height: 400 })
+  await page.getByRole('button', { name: 'Add a part' }).scrollIntoViewIfNeeded()
+  await page.mouse.wheel(0, 2000)
+  await expect(page.getByRole('heading', { name: 'Edit project' })).toBeInViewport()
+  await expect(page.getByRole('button', { name: 'Save project' })).toBeInViewport()
 
   await page.getByRole('tab', { name: 'Costs and price' }).click()
   await expect(page.getByLabel('References of row 1')).toBeHidden()

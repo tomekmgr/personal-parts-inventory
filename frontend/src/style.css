@@ -172,6 +172,27 @@ button:disabled {
 .page-head .saved {
   margin: -1rem 0 1.25rem;
 }
+/* The title and its buttons stay in view while the page scrolls. */
+.page-head.stays {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  align-items: center;
+  margin: 0 0 1rem;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.page-head.stays :is(h1, p) {
+  margin: 0;
+}
+.page-head.stays .buttons {
+  flex: none;
+}
+/* So that a field or message the page scrolls to isn't under the title. */
+:root:has(.page-head.stays) {
+  scroll-padding-top: 7rem;
+}
 .errors {
   margin-bottom: 1.25rem;
   padding: 0.75rem 1rem;
@@ -1399,6 +1420,17 @@ dialog::backdrop {
   }
   .page-head .saved {
     margin: 0;
+  }
+  .page-head.stays {
+    flex-wrap: nowrap;
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+  }
+  .page-head.stays h1 {
+    font-size: 1.1rem;
+  }
+  .page-head.stays :is(button, .button) {
+    padding-inline: 0.6rem;
   }
   .top .brand {
     padding-bottom: 0;
